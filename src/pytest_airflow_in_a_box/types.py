@@ -507,10 +507,11 @@ class CreateTaskInstance(Protocol):
         """Author, persist, run-create, and return one refreshed task instance.
 
         Parameters:
-            logical_date: datetime.datetime | UnsetType | None overriding the DagRun's
-                current UTC logical date. An explicit ``None`` requests a run with no
-                logical date at all -- Airflow 3.x only; the 2.x family raises
-                ``ValueError``.
+            logical_date: datetime.datetime | UnsetType | None. Omission defaults to the
+                Dag's start date for manual runs, or the timetable's first date for
+                automated runs, falling back to the start date then current UTC. An
+                explicit ``None`` requests a run with no logical date on Airflow 3.x;
+                the 2.x family raises ``ValueError``.
             execution_date: datetime.datetime | UnsetType | None accepted as the
                 Airflow 2 spelling of ``logical_date``, exactly as upstream
                 ``tests_common`` preserves it: the value becomes the DagRun's
@@ -524,8 +525,9 @@ class CreateTaskInstance(Protocol):
                 when ``None`` exactly as upstream does -- Airflow then leaves its
                 column default (``queued``).
             state: str | None assigned to the task instance's state.
-            run_id: str | None containing an explicit run identifier, or ``None`` for
-                a derived collision-safe one.
+            run_id: str | None containing an explicit run identifier. ``None`` uses
+                ``test`` when ``run_type`` is omitted, or a timetable-generated id when
+                it is supplied.
             run_type: str | None overriding the DagRun's run type; ``None`` keeps the
                 fixture default (``manual``).
             data_interval: Any | None containing an explicit DagRun data interval.

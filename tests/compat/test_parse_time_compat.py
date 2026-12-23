@@ -14,7 +14,7 @@ from typing import Any
 import pytest
 from airflow.sdk.execution_time.comms import ErrorResponse, ErrorType, GetConnection, GetVariable
 
-from pytest_airflow_in_a_box._compat import parse_time
+from pytest_airflow_in_a_box._compat import in_process, parse_time
 from pytest_airflow_in_a_box._compat.capabilities import AirflowCapabilities, resolve_capabilities
 from pytest_airflow_in_a_box._compat.parse_time import (
     SUPERVISOR_COMMS_ATTRIBUTE,
@@ -429,7 +429,7 @@ def test_supervision_resets_the_secret_cache(
 
         resets.append(object())
 
-    monkeypatch.setattr(parse_time, "_reset_secret_cache", _record_reset)
+    monkeypatch.setattr(in_process, "_reset_secret_cache", _record_reset)
 
     comms = ParseTimeComms(run_root=run_root)
     with parse_time_supervision(comms):
@@ -445,6 +445,6 @@ def test_reset_secret_cache_clears_airflows_cache() -> None:
     from airflow.sdk.execution_time.cache import SecretCache
 
     SecretCache._cache = {}
-    parse_time._reset_secret_cache()
+    in_process._reset_secret_cache()
 
     assert SecretCache._cache is None

@@ -449,6 +449,33 @@ def _build_runtime_task_instance(
     return _RuntimeTaskInstanceBuild(task_runner, runtime_ti)
 
 
+def _reset_secret_cache() -> None:
+    """Clear Airflow's secret cache and restore its configured state."""
+
+    from airflow.sdk.execution_time.cache import SecretCache
+
+    SecretCache.reset()
+    SecretCache.init()
+
+
+@contextlib.contextmanager
+def _supervisor_comms(task_runner: Any, comms: Any) -> Generator[None]:
+    """Install one supervisor with an isolated cache, restoring the previous endpoint."""
+
+    absent = object()
+    previous_comms = getattr(task_runner, "SUPERVISOR_COMMS", absent)
+    _reset_secret_cache()
+    task_runner.SUPERVISOR_COMMS = comms
+    try:
+        yield
+    finally:
+        if previous_comms is absent:
+            del task_runner.SUPERVISOR_COMMS
+        else:
+            task_runner.SUPERVISOR_COMMS = previous_comms
+        _reset_secret_cache()
+
+
 @contextlib.contextmanager
 def _installed_supervisor_comms(
     task_runner: Any, comms: FakeSupervisorComms | None
@@ -464,16 +491,8 @@ def _installed_supervisor_comms(
     """
 
     active_comms = comms if comms is not None else FakeSupervisorComms()
-    absent = object()
-    previous_comms = getattr(task_runner, "SUPERVISOR_COMMS", absent)
-    task_runner.SUPERVISOR_COMMS = active_comms
-    try:
+    with _supervisor_comms(task_runner, active_comms):
         yield active_comms
-    finally:
-        if previous_comms is absent:
-            del task_runner.SUPERVISOR_COMMS
-        else:
-            task_runner.SUPERVISOR_COMMS = previous_comms
 
 
 @isolated_process_state()

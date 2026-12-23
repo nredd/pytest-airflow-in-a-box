@@ -42,7 +42,11 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     TaskInstanceRunner,
     resolve_capabilities,
 )
-from pytest_airflow_in_a_box._compat.dag import expand_mapped_task_instances, task_is_mapped
+from pytest_airflow_in_a_box._compat.dag import (
+    _refresh_from_task,
+    expand_mapped_task_instances,
+    task_is_mapped,
+)
 from pytest_airflow_in_a_box._compat.registry import lookup_authoring_dag
 from pytest_airflow_in_a_box._process_state import isolated_process_state
 from pytest_airflow_in_a_box.results import DagRunResult, TaskResult, task_key
@@ -550,21 +554,6 @@ def ordered_task_instances(
             f"{missing_ids}"
         )
     return sorted(task_instances, key=lambda ti: (ranks[ti.task_id], ti.map_index))
-
-
-def _refresh_from_task(ti: Any, task: Any, dag_run: Any = None) -> None:
-    """Cross Airflow's authoring/scheduler operator typing boundary.
-
-    Parameters:
-        ti: Any containing an ORM TaskInstance.
-        task: Any containing an authoring or serialized operator.
-        dag_run: Any containing an optional DagRun for mutation hooks.
-    """
-
-    if dag_run is None:
-        ti.refresh_from_task(task)
-    else:
-        ti.refresh_from_task(task, dag_run=dag_run)
 
 
 def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:
