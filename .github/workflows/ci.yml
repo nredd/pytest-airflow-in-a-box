@@ -47,7 +47,8 @@ jobs:
         run: uv run ty check
       - name: Check repository hooks
         env:
-          CHANGELOG_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          CHANGELOG_BASE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
+          CHANGELOG_PUSH: ${{ github.event_name == 'push' }}
         run: uv run prek run --all-files
       - name: Build distributions
         run: uv run python -m build --installer uv

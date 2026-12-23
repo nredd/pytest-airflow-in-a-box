@@ -51,8 +51,9 @@ jobs:
         run: |
           set -euo pipefail
           echo "Waiting for ci.yml to complete for ${GITHUB_SHA}..."
-          for _ in $(seq 1 200); do
-            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
+          deadline=$((SECONDS + 6000))
+          while (( SECONDS < deadline )); do
+            conclusion="$(timeout "$((deadline - SECONDS))" gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
               --jq '.workflow_runs[0].conclusion // "missing"')"
             if [ "$conclusion" = "success" ]; then
               echo "CI succeeded for ${GITHUB_SHA}"
@@ -62,7 +63,10 @@ jobs:
               echo "CI has no successful completed run for ${GITHUB_SHA} (found: $conclusion); refusing to release" >&2
               exit 1
             fi
-            sleep 30
+            remaining=$((deadline - SECONDS))
+            if (( remaining > 0 )); then
+              sleep "$((remaining < 30 ? remaining : 30))"
+            fi
           done
           echo "Timed out waiting for CI to complete for ${GITHUB_SHA}" >&2
           exit 1

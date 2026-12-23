@@ -28,7 +28,11 @@ task = _resolve_task()
 
 
 def test_report_dir(pytestconfig) -> None:
-    """Preserve spaces and apostrophes through the action's PYTEST_ADDOPTS."""
+    """Preserve spaces and apostrophes through the action's PYTEST_ADDOPTS.
+
+    Parameters:
+        pytestconfig: pytest.Config containing the parsed action options.
+    """
     assert pytestconfig.getoption("airflow_report_dir").endswith("/action's smoke")
 
 

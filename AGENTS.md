@@ -39,7 +39,8 @@ native Windows support) -- use WSL2 or the devcontainer.
   to `main`, tags, and creates the GitHub release -- authenticated with a PAT (`RELEASE_PAT`
   secret) so the resulting push/tag/release trigger `ci.yml`/`release.yml` exactly as a
   human-driven release would. The published GitHub release precedes the PyPI upload;
-  `release.yml` waits for a successful `main` push CI run on the exact tagged commit
+  `release.yml` waits for a successful `main` push CI run on the exact tagged commit.
+  If a later push cancels that CI run, rerun CI for the tagged SHA, then rerun Release
 
 Everything goes through `uv`. There is no pytest ini section -- `defaults.py` supplies
 zero-ini defaults on purpose.
