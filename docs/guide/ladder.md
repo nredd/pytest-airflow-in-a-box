@@ -7,8 +7,8 @@ requires persisted metadata, relationships between tasks, or a worker-process bo
 | --- | --- | --- | --- | --- |
 | 0 | Render or inspect one task | No | Rendering or hand-driven `execute()` in a Task SDK context | No task lifecycle or persisted state |
 | 1 | Run one task | No | One operator through the in-process Task SDK lifecycle | No real ORM state or other tasks |
-| 2 | Persist one task | Yes | One real `TaskInstance`, including XCom, mapping, and persisted deferral | No ordering or whole-run settlement |
-| 3 | Run a whole Dag | Yes | A whole `DagRun`, task relationships, final states, and execution order | No automatic retries or process re-import |
+| 2 | Persist one task | Yes | One real `TaskInstance`, including XCom, mapping, and persisted deferral (`run_triggerer=True` resumes it) | No ordering or whole-run settlement |
+| 3 | Run a whole Dag | Yes | A whole `DagRun`, task relationships, final states, execution order, and resumed deferrals (`run_triggerer=True`) | No automatic retries or process re-import |
 | 4 | Cross the worker boundary | Yes + API | The same run after workers re-import the Dag and execute through a real executor | Serial dispatch; no executor-concurrency coverage |
 
 In practice: use rungs 0-1 for operator logic, rung 2 for one task's Airflow metadata, rung 3
@@ -106,6 +106,15 @@ assert result == {
 The mapping must cover every task instance. `skipped()`, `deferred()`, and `not_run()` are also
 available.
 
+### Deferred tasks in a whole run
+
+Pass `run_triggerer=True` to `dag_maker.run()` or `run_dag()` to fire each deferring task's
+persisted trigger and resume it before downstream states settle. Without it the task settles
+`deferred`. A whole run records exceptions raised by the trigger or the resume method in
+`result.errors` rather than raising them, so assert on `result`. A trigger that times out or
+yields no event raises `TriggerExecutionError`. See
+[Deferred tasks](deferrable-operators.md).
+
 ### Whole-DagRun execution
 
 Trigger-rule skips and upstream failures propagate before downstream tasks are visited.
@@ -122,11 +131,6 @@ Each task instance receives at most one attempt. A retry-configured failure sett
 Give multi-run tests distinct run IDs and logical dates. See [Fixtures](../reference/fixtures.md)
 for the full signatures and return contracts.
 
-The lower-level helpers in `pytest_airflow_in_a_box.taskinstance` expose four public failures:
-`DagRunDriveError` is the driver base class, `TaskResolutionError` means a runnable task could
-not be resolved, `TriggerExecutionError` means a persisted trigger failed, and
-`ExecutorRunError` means executor startup, dispatch, or settlement failed.
-
 ### Testing a Dag defined elsewhere
 
 Load the repository once with `dag_bag`, then pass the selected Dag to `run_dag`:
@@ -140,8 +144,8 @@ def test_orders_dag(dag_bag, run_dag):
 ```
 
 `run_dag` persists the Dag under its real `dag_id`. Tests that run the same ID concurrently on
-different xdist workers can collide, surfacing later as `DagPersistenceError`,
-`DagRunCreationError`, or a task-resolution failure. Group them with
+different xdist workers collide: `run_dag` finds the other worker's row and raises `ValueError`
+instead of overwriting it. Group them with
 `pytest.mark.xdist_group` and use `--dist loadgroup`. The marker has no effect under plain
 `-n auto`. Serial execution is safe because teardown completes before the next test starts.
 
@@ -171,7 +175,7 @@ Airflow 3.x.
 
 ## Off the ladder
 
-[`run_trigger`](deferrable-operators.md) executes one trigger without a database;
-`run_triggerer=True` resumes a persisted deferred task. The [REST API](rest-api.md) is a
-separate axis for code that calls a live Airflow endpoint. [Smoke Tests](smoke-tests.md) expand
-breadth rather than fidelity by checking the entire Dag corpus at parse time.
+[`run_trigger`](deferrable-operators.md) executes one trigger without a database. The
+[REST API](rest-api.md) is a separate axis for code that calls a live Airflow endpoint.
+[Smoke Tests](smoke-tests.md) expand breadth rather than fidelity by checking the entire Dag
+corpus at parse time.

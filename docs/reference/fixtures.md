@@ -80,6 +80,13 @@ database-global under xdist; precedence and collision rules live under
 See the [REST API guide](../guide/rest-api.md) for server behavior and
 [captured logs](../internals/test-environments.md#captured-logs) for `caplog` boundaries.
 
+## Driver exceptions
+
+The lower-level helpers in `pytest_airflow_in_a_box.taskinstance` expose four public failures:
+`DagRunDriveError` is the driver base class, `TaskResolutionError` means a runnable task could
+not be resolved, `TriggerExecutionError` means a persisted trigger failed, and
+`ExecutorRunError` means executor startup, dispatch, or settlement failed.
+
 ## Typing and activation
 
 Callable and structural contracts such as `DagMaker`, `RunDag`, `RunTask`, `TaskContext`, and

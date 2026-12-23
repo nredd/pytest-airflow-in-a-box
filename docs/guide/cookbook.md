@@ -12,16 +12,22 @@ the producer; Airflow queues events only for consumers already registered as sub
 
 ```python
 from airflow.providers.standard.operators.empty import EmptyOperator
-from airflow.sdk import Asset
+from airflow.sdk import Asset, BaseOperator
 from airflow.utils.state import DagRunState
 from airflow.utils.types import DagRunType
 
 from piab.assets import evaluate_asset_schedules
+from piab.taskinstance import execute_dag_run
+
+
+class EmitAssetOperator(BaseOperator):
+    def execute(self, context):
+        context["outlet_events"][self.outlets[0]].extra = {"rows": 3}
 
 
 def test_consumer_dagrun_is_created(dag_maker):
     asset = Asset(uri="asset://warehouse/answers")
-    with dag_maker(dag_id="consumer", schedule=[asset]):
+    with dag_maker(dag_id="consumer", schedule=[asset]) as consumer_dag:
         EmptyOperator(task_id="consume")
     with dag_maker(dag_id="producer"):
         EmitAssetOperator(task_id="emit", outlets=[asset])
@@ -32,6 +38,7 @@ def test_consumer_dagrun_is_created(dag_maker):
 
     assert consumer_run.run_type == DagRunType.ASSET_TRIGGERED
     assert consumer_run.state == DagRunState.QUEUED
+    assert execute_dag_run(consumer_run, consumer_dag, session=dag_maker.session).success
 ```
 
 The example uses Airflow 3 names. On Airflow 2.10 or newer, use `Dataset` and
@@ -42,8 +49,8 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 - Pass one `dag_id`, a collection, or `None`; `session=` is required.
 - It returns one unrun, queued `DagRun` per satisfied consumer, in evaluation order. An empty
   tuple means no named condition was satisfied.
-- Pass a returned run to
-  `pytest_airflow_in_a_box.taskinstance.execute_dag_run` to run the consumer too.
+- To run the consumer too, pass a returned run and its Dag:
+  `execute_dag_run(dag_run, dag, session=...)` from `pytest_airflow_in_a_box.taskinstance`.
 - `dag_ids=None` sweeps every pending consumer database-wide. That is serial-only
   for the same reason [`clear_db`](../internals/test-environments.md#the-disposable-metadata-database) is: another xdist worker's pending rows are
   indistinguishable from yours.
@@ -55,8 +62,7 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 Query an outlet event by its asset URI and complete task-instance identity. `AssetEvent` is a
 database-global, accumulating table (see
 [Seeded names are database-global](../internals/test-environments.md#seeding-variables-and-connections)), so an unscoped query can match a different
-test's event. Here, `EmitAssetOperator.execute` sets
-`context["outlet_events"][self.outlets[0]].extra = {"rows": 3}`:
+test's event. This reuses `EmitAssetOperator` from the previous recipe:
 
 ```python
 from airflow.models.asset import AssetEvent, AssetModel
@@ -292,11 +298,9 @@ fallback calls the older Task SDK supervisor when `BaseExecutor.run_workload` is
 Validate the class with [`check_component`](custom-components.md#execution-components), then
 exercise it through [`run_dag(..., executor=...)`](ladder.md#executor-driven-runs).
 
-## Elsewhere in this guide
+## Locating a test's own data files
 
-- Pinned-`Param` cases -- [Dag-file collection](smoke-tests.md#pinned-param-cases)
-- Deferred tasks -- [Deferred tasks](deferrable-operators.md)
-- Locating a test's own data files -- the plugin ships `airflow_home` and
-  `airflow_dags_folder` ([Where the run lives](../internals/test-environments.md#the-isolated-airflow_home)) and nothing for your repo's
-  `tests/` folder; use `request.path.parent`, or `pytestconfig.rootpath` /
-  `pytestconfig.inipath` for the repo-root and config-file cases
+The plugin ships `airflow_home` and `airflow_dags_folder`
+([Where the run lives](../internals/test-environments.md#the-isolated-airflow_home)) and nothing
+for your repo's `tests/` folder. Use `request.path.parent`, or `pytestconfig.rootpath` /
+`pytestconfig.inipath` for the repo-root and config-file cases.

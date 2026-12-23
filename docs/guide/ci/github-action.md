@@ -94,10 +94,11 @@ syntax produces a GitHub `::error::` annotation immediately.
 The action creates `<working-directory>/.venv-airflow-in-a-box` and downloads the constraints
 file for the requested Airflow and Python versions.
 
-For `extra: airflow3`, one constrained transaction installs the plugin, the exact
-`apache-airflow-core` release, and `apache-airflow-providers-sqlite>=4.1,<5`. Installing core
-instead of the `apache-airflow` meta-package avoids the default provider set while retaining
-the SQLite provider required by the default metadata backend.
+For `extra: airflow3`, one constrained transaction installs the plugin with its `airflow3`
+extra, the exact `apache-airflow-core` release, and `apache-airflow-providers-sqlite>=4.1,<5`,
+the provider required by the default metadata backend. The extra depends on the
+`apache-airflow` meta-package, so that is installed too. It pins `apache-airflow-core` exactly,
+so both land on the requested release.
 
 For `extra: airflow2`, Airflow is installed under its constraints first. The plugin and
 `pytest>=8,<9` are then installed without those constraints because Airflow 2 constraints can

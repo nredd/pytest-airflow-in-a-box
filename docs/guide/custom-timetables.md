@@ -82,6 +82,9 @@ For a Dag authored in the test, pass a custom timetable instance through `schedu
 `dag_maker` registers it before persistence and exposes the reconstructed scheduler timetable:
 
 ```python
+from airflow.providers.standard.operators.empty import EmptyOperator
+
+
 def test_dag_uses_my_timetable(dag_maker):
     with dag_maker(schedule=WorkdayTimetable(hours=2)):
         EmptyOperator(task_id="scheduled")

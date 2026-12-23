@@ -53,12 +53,15 @@ def test_deferred_operator_resumes(dag_maker):
 
 The runner reconstructs the trigger from the persisted `Trigger` row's `classpath` and
 `kwargs`; it does not reuse the object created by `execute()`. Dropped constructor arguments,
-payload mismatches, and exceptions from the trigger or resume method therefore fail the test.
+payload mismatches, and exceptions from the trigger or resume method therefore surface:
+`dag_maker.run_ti` raises them.
 
 Without `run_triggerer=True`, a deferring task simply settles `deferred`. For a whole-Dag
 assertion, pass the same keyword to `dag_maker.run(...)` or
 [`run_dag(...)`](ladder.md#a-whole-dagrun-real-state); the runner resumes each deferring task
-before settling downstream states.
+before settling downstream states. Whole-Dag runs do not raise those task failures; they
+collect them in `result.errors`, so assert `result.success` or `not result.errors`. A trigger
+that times out or yields no event still raises `TriggerExecutionError`.
 
 ## What is not modeled
 

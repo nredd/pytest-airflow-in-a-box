@@ -57,13 +57,13 @@ Dags (`dag_maker`), single operators without a database (`run_task`), and matche
 ## Installation
 
 ```console
-uv add --dev "pytest-airflow-in-a-box[airflow3,xdist]"
+uv add --dev "pytest-airflow-in-a-box[airflow3]"
 ```
 
-The plugin does not depend on Airflow directly: the Airflow 2.x monolith and the 3.x core both
-install under the name `apache-airflow`, so a hard plugin pin would corrupt whichever family you did not
-choose. The `airflow3` extra pins `apache-airflow>=3.1,<4`, matching the dependency restriction
-in `pyproject.toml`. Projects that already pin Airflow themselves -- for example through
+The plugin does not depend on Airflow directly: the Airflow 2.x monolith (`apache-airflow`) and
+the 3.x core (`apache-airflow-core`) both install the `airflow` package, so a hard plugin pin
+would corrupt whichever family you did not choose. The `airflow3` extra pins
+`apache-airflow>=3.1,<4`, matching the dependency restriction in `pyproject.toml`. Projects that already pin Airflow themselves -- for example through
 Airflow's published constraints files -- install the plugin bare. Every extra and common
 combination is listed under
 [Dependencies and extras](https://nredd.github.io/pytest-airflow-in-a-box/reference/dependencies/).
@@ -117,13 +117,13 @@ Typed fixtures, grouped by the job:
 
 | Job | Reach for |
 | --- | --- |
-| Run one operator with no database | `run_task`, `render_task`, `task_context` |
+| Run one operator with no database | `run_task`, `render_task`, `task_context` (3.x only) |
 | Run a real `DagRun` and assert on it | `dag_maker`, `run_dag`, `dag_bag` |
 | Give the run its environment | `airflow_home`, `airflow_configure`, `airflow_variables`, `airflow_connections` |
-| Register a custom component for one test | `airflow_components` |
-| Assert on what a task logged | `cap_structlog` |
+| Register a custom component for one test | `airflow_components` (3.x only) |
+| Assert on what a task logged | `cap_structlog` (3.x only) |
 | Check every Dag at once | `dag_corpus` |
-| Talk to a live Airflow API | `api_client`, `api_base_url` |
+| Talk to a live Airflow API | `api_client`, `api_server_url` (3.x only) |
 
 Every fixture, its return type, and its scope:
 [Fixtures](https://nredd.github.io/pytest-airflow-in-a-box/reference/fixtures/). Markers are
