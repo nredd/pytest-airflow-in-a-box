@@ -262,7 +262,7 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
             return [(None, item) for item in items]
 
     bundles = ModuleType("airflow.dag_processing.bundles.local")
-    bundles.__dict__["LocalDagBundle"] = lambda *, name, path: SimpleNamespace(path=path)
+    bundles.__dict__["LocalDagBundle"] = lambda **kwargs: SimpleNamespace(path=kwargs["path"])
     importers = ModuleType("airflow.sdk.importers")
     importers.__dict__["DagImportError"] = _ImportError
     importers.__dict__["get_importer_registry"] = _Registry

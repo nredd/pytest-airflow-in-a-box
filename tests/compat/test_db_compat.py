@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import importlib
+from contextlib import nullcontext
+from types import SimpleNamespace
+from unittest.mock import MagicMock
 
 import pytest
 import sqlalchemy
@@ -94,7 +97,8 @@ def test_optional_specs_match_certified_release_shape() -> None:
         expected_presence = {
             ("airflow.models.xcom", "XComModelV1"): minor >= (3, 4),
             ("airflow.models.xcom", "XComModelV2"): minor >= (3, 4),
-            ("airflow.models.renderedtifields", "LegacyRenderedTaskInstanceFields"): minor >= (3, 4),
+            ("airflow.models.renderedtifields", "LegacyRenderedTaskInstanceFields"): minor
+            >= (3, 4),
             ("airflow.models.taskmap", "TaskMap"): minor < (3, 4),
             ("airflow.models.taskinstancehistory", "TaskInstanceHistory"): minor < (3, 4),
             ("airflow.models.taskinstance", "LegacyTaskDataOwner"): minor >= (3, 4),
@@ -173,3 +177,20 @@ def test_v2_registry_mirrors_the_group_sequence() -> None:
 
     assert v2_groups == v3_groups
     assert {group.value for group in TableGroup} == set(v2_groups)
+
+
+def test_clear_tables_skips_read_only_union_models(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Never delete from Airflow 3.4's `XComModel`, a union subquery of V1 and V2.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the registry and the session.
+    """
+
+    union = SimpleNamespace(__table__=sqlalchemy.select(sqlalchemy.literal(1)).subquery())
+    session = MagicMock()
+    monkeypatch.setattr(compat_db, "_resolve_spec", lambda _spec: union)
+    monkeypatch.setattr(compat_db, "create_session", lambda: nullcontext(session))
+
+    compat_db.clear_tables(["xcom"])
+
+    session.execute.assert_not_called()

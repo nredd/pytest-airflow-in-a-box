@@ -12,6 +12,7 @@ from dataclasses import replace
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -902,6 +903,34 @@ class _FakeV2CleanupSession:
 
     def commit(self) -> None:
         self.committed = True
+
+
+@pytest.mark.parametrize("per_attempt_rows", [False, True])
+def test_archived_attempts_are_deleted_with_their_run(
+    monkeypatch: pytest.MonkeyPatch, per_attempt_rows: bool
+) -> None:
+    """Delete Airflow 3.4's archived attempts, which no run cascade reaches.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the model doubles.
+        per_attempt_rows: bool selecting the 3.4 `TaskInstance` shape.
+    """
+
+    from airflow.models.taskinstance import TaskInstance
+
+    if per_attempt_rows:
+        monkeypatch.setattr(TaskInstance, "working_set", True, raising=False)
+    else:
+        monkeypatch.delattr(TaskInstance, "working_set", raising=False)
+    delete = MagicMock()
+    monkeypatch.setattr("sqlalchemy.delete", delete)
+    session = MagicMock()
+
+    dag_module._delete_archived_attempts(session, "dag", "run")
+
+    assert session.execute.call_count == int(per_attempt_rows)
+    if per_attempt_rows:
+        delete.return_value.filter_by.assert_called_once_with(dag_id="dag", run_id="run")
 
 
 @pytest.mark.usefixtures("v2_capabilities")

@@ -8,6 +8,7 @@ References:
 
 from __future__ import annotations
 
+import importlib
 import os
 import time
 from datetime import timedelta
@@ -214,15 +215,16 @@ def _list_definition_files(path: Path, *, safe_mode: bool) -> list[str]:
     """
 
     from airflow.dag_processing.bundles.local import LocalDagBundle
-    from airflow.sdk.importers import DagImportError, get_importer_registry
     from airflow.utils.file import find_enclosing_file
 
+    # Absent before 3.4, so a static import would not type-check on the locked release.
+    importers = importlib.import_module("airflow.sdk.importers")
     bundle = LocalDagBundle(name="dags-folder", path=os.fspath(path))
     files: dict[str, None] = {}
-    for _importer, item in get_importer_registry().list_dag_definitions(
+    for _importer, item in importers.get_importer_registry().list_dag_definitions(
         bundle, safe_mode=safe_mode
     ):
-        if isinstance(item, DagImportError):
+        if isinstance(item, importers.DagImportError):
             location = path / item.source_reference
         else:
             location = Path(repr(item))

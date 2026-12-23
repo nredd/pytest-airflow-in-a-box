@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import sys
 import importlib
+import sys
 from datetime import datetime, timezone
-from unittest.mock import MagicMock
 from types import ModuleType, SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -889,9 +889,7 @@ def test_mapped_expansion_expands_from_the_first_task_instance(
     """Expand through the task instance on Airflow 3.4, tolerating no rows."""
 
     calls: list[Any] = []
-    first = SimpleNamespace(
-        task=None, expand_mapped_task=lambda *, session: calls.append(session)
-    )
+    first = SimpleNamespace(task=None, expand_mapped_task=lambda *, session: calls.append(session))
     taskinstance = ModuleType("airflow.models.taskinstance")
     taskinstance.__dict__["TaskInstance"] = SimpleNamespace(expand_mapped_task=None, map_index=0)
     monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
