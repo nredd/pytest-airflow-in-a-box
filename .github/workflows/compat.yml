@@ -191,8 +191,8 @@ jobs:
           if [ -n "${{ matrix.pytest-spec }}" ]; then
             uv pip install --python .venv-ci/bin/python "${{ matrix.pytest-spec }}"
           fi
-          # The nested fan-out measurement contract exercises pytest-cov itself.
-          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          # The nested fan-out and changelog tests exercise pytest-cov and towncrier.
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
           uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
@@ -249,8 +249,8 @@ jobs:
             --editable ".[xdist]" \
             "apache-airflow-core==${AIRFLOW_VERSION}" \
             "apache-airflow-providers-sqlite>=4.1,<5"
-          # Keep the musl suite's measurement tools identical to the regular legs.
-          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          # Keep the musl suite's test tools identical to the regular legs.
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
           uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests

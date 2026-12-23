@@ -175,7 +175,7 @@ jobs:
             --editable ".[postgres,xdist]" \
             "apache-airflow-core==${AIRFLOW_VERSION}" \
             "apache-airflow-providers-sqlite>=4.1,<5"
-          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
           uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
