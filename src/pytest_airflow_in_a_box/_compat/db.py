@@ -146,6 +146,8 @@ _IMPLIED: dict[str, tuple[str, ...]] = {
     "backfill": ("runs",),
 }
 
+_XCOM_UNION_SPEC: ModelSpec = ("airflow.models.xcom", "XComModel")
+
 # Present only on some certified releases; skipped where unresolvable and
 # pinned per release by the compat suite. 3.4 replaced `TaskMap` and
 # `TaskInstanceHistory` with per-attempt storage (split XCom and rendered-field
@@ -402,7 +404,10 @@ def clear_tables(groups: Collection[str]) -> None:
                     else:
                         target = _resolve_spec(spec)
                     # 3.4's `XComModel` is a read-only union of the V1 and V2 tables.
-                    if isinstance(getattr(target, "__table__", None), Subquery):
+                    # Any other unmapped target must fail the cleanup.
+                    if spec == _XCOM_UNION_SPEC and isinstance(
+                        getattr(target, "__table__", None), Subquery
+                    ):
                         continue
                     # 3.4 hides archived TaskInstance attempts from ORM statements
                     # unless asked; older releases ignore the option.

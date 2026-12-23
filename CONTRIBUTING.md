@@ -55,7 +55,7 @@ its development pin: the fan-out measurement contract runs a nested `pytest --co
 
 `make test` enforces 100% branch coverage (`fail_under = 100` in
 `[tool.coverage.report]`), checked locally per-run and in CI as the union across the
-whole 24-leg compat matrix. Two things make that number honest instead of a lie:
+whole 27-leg compat matrix. Two things make that number honest instead of a lie:
 
 - **Subprocess measurement.** Many tests drive the plugin through pytester's
   `runpytest_subprocess`, which spawns a real child interpreter. `make test` installs a
@@ -76,7 +76,7 @@ whole 24-leg compat matrix. Two things make that number honest instead of a lie:
 
 `tests/enduser/` is the consumer contract: every test there carries module-level
 `pytestmark = pytest.mark.compat` and runs across the full compat matrix (Airflow
-3.1.0-3.3.0 x Python 3.10-3.14, plus the pytest-floor/macOS/arm/musl legs -- see
+3.1.0-3.4.1 x Python 3.10-3.14, plus the pytest-floor/macOS/arm/musl legs -- see
 `.github/workflows/compat.yml`). Those legs run under `-n auto --dist loadgroup`, so a
 new test must be xdist-safe: give it a `dag_id` no other test uses, and do not reset the
 whole database. `make test` is serial, so it will not catch a parallel-only break --

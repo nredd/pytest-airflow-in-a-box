@@ -12,7 +12,11 @@ import pytest
 from airflow.utils.state import TaskInstanceState
 
 from pytest_airflow_in_a_box._compat import taskrun
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, TaskInstanceRunner
+from pytest_airflow_in_a_box._compat.capabilities import (
+    AirflowFamily,
+    TaskInstanceRunner,
+    TaskInstanceStorage,
+)
 from pytest_airflow_in_a_box.taskinstance import (
     DEFAULT_TRIGGER_TIMEOUT,
     TaskResolutionError,
@@ -201,6 +205,7 @@ def _capabilities(
         family=(AirflowFamily.V2 if runner is TaskInstanceRunner.LEGACY_RUN else AirflowFamily.V3),
         task_instance_runner=runner,
         refresh_from_task_supports_dag_run=dag_run_refresh,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
     )
 
 
@@ -460,14 +465,14 @@ def test_never_started_successor_keeps_its_attempt_number(
         monkeypatch: pytest.MonkeyPatch installing Airflow runner doubles.
     """
 
-    from airflow.models.taskinstance import TaskInstance
-
-    monkeypatch.setattr(TaskInstance, "working_set", True, raising=False)
     ti: Any = _TaskInstance()
     ti.try_number = 2
     ti.start_date = None
     session: Any = _Session()
     _prepare_sdk_runner(monkeypatch, SimpleNamespace(error=None))
+    capabilities = _capabilities(TaskInstanceRunner.SDK_RUN_TASK)
+    capabilities.task_instance_storage = TaskInstanceStorage.PER_ATTEMPT
+    monkeypatch.setattr(taskrun, "resolve_capabilities", lambda: capabilities)
 
     task: Any = object()
     run_task_instance(ti, task, session=session)

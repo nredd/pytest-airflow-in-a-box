@@ -141,6 +141,29 @@ class AirflowCompatibilityError(RuntimeError):
     """Report an unsupported or structurally incompatible Airflow installation."""
 
 
+class DagImporterRegistry(Enum):
+    """Module owning the Dag importer registry, and so the shape of its listing."""
+
+    FILES = "airflow.dag_processing.importers"
+    DEFINITIONS = "airflow.sdk.importers"
+
+
+class TaskInstanceStorage(Enum):
+    """How task-instance attempts are persisted."""
+
+    # One row per task instance, reused by every attempt.
+    SINGLE_ROW = "single-row"
+    # 3.4: a retry or clear archives the row and inserts a successor attempt.
+    PER_ATTEMPT = "per-attempt"
+
+
+class MappedExpansion(Enum):
+    """Airflow 3.x class owning scheduler-side mapped task expansion."""
+
+    TASK_MAP = "TaskMap.expand_mapped_task"
+    TASK_INSTANCE = "TaskInstance.expand_mapped_task"
+
+
 class DagBagLocation(str, Enum):
     """Closed set of certified canonical ``DagBag`` module locations."""
 
@@ -322,6 +345,11 @@ class AirflowCapabilities:
             way `sdk_listener_manager_available` does, so a future release silently
             reverting the parameter is caught at `resolve_capabilities()` time rather
             than only inside a user's own conformance check output.
+        dag_importer_registry: DagImporterRegistry | None naming the Dag importer
+            registry module; None where the DagBag location predates one.
+        task_instance_storage: TaskInstanceStorage naming how attempts persist.
+        mapped_expansion: MappedExpansion | None naming the class that expands mapped
+            tasks; None on 2.x, where the operator expands itself.
         plugins_manager: PluginsManagerShape | None naming the certified
             `airflow.plugins_manager` cache mechanism; None on 2.x. Derived from
             `release` alone (the 3.1 -> 3.2 break applies uniformly), not independently
@@ -363,6 +391,9 @@ class AirflowCapabilities:
     executor_contract: ExecutorContract | None
     sdk_listener_manager_available: bool
     task_instance_mutation_hook_supports_dag_run: bool
+    dag_importer_registry: DagImporterRegistry | None
+    task_instance_storage: TaskInstanceStorage
+    mapped_expansion: MappedExpansion | None
     plugins_manager: PluginsManagerShape | None
     shared_module_loading: SharedModuleLoading | None
     certification: CertificationTier = CertificationTier.CERTIFIED
@@ -440,6 +471,59 @@ def _shared_module_loading(release: Release) -> SharedModuleLoading:
     return SharedModuleLoading.DUPLICATED
 
 
+# 3.2 introduced the importer registry; 3.4 moved it to the Task SDK and replaced
+# one-row-per-instance storage, taking mapped expansion with it.
+DAG_IMPORTER_REGISTRY_ADDED: Release = (3, 2, 0)
+PER_ATTEMPT_STORAGE_BREAK: Release = (3, 4, 0)
+
+
+def _dag_importer_registry(release: Release) -> DagImporterRegistry | None:
+    """Derive the certified importer registry for one 3.x release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the certified base release.
+
+    Returns:
+        DagImporterRegistry | None naming the registry module, if the release has one.
+    """
+
+    if release < DAG_IMPORTER_REGISTRY_ADDED:
+        return None
+    if release < PER_ATTEMPT_STORAGE_BREAK:
+        return DagImporterRegistry.FILES
+    return DagImporterRegistry.DEFINITIONS
+
+
+def _task_instance_storage(release: Release) -> TaskInstanceStorage:
+    """Derive the certified attempt storage for one 3.x release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the certified base release.
+
+    Returns:
+        TaskInstanceStorage naming how attempts persist.
+    """
+
+    if release < PER_ATTEMPT_STORAGE_BREAK:
+        return TaskInstanceStorage.SINGLE_ROW
+    return TaskInstanceStorage.PER_ATTEMPT
+
+
+def _mapped_expansion(release: Release) -> MappedExpansion:
+    """Derive the certified mapped-expansion owner for one 3.x release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the certified base release.
+
+    Returns:
+        MappedExpansion naming the expanding class.
+    """
+
+    if release < PER_ATTEMPT_STORAGE_BREAK:
+        return MappedExpansion.TASK_MAP
+    return MappedExpansion.TASK_INSTANCE
+
+
 def _certify_v3(
     release: Release,
     *,
@@ -507,6 +591,9 @@ def _certify_v3(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
+        dag_importer_registry=_dag_importer_registry(release),
+        task_instance_storage=_task_instance_storage(release),
+        mapped_expansion=_mapped_expansion(release),
         plugins_manager=_plugins_manager_shape(release),
         shared_module_loading=_shared_module_loading(release),
     )
@@ -553,6 +640,9 @@ def _certify_v2(release: Release) -> AirflowCapabilities:
         executor_contract=None,
         sdk_listener_manager_available=False,
         task_instance_mutation_hook_supports_dag_run=False,
+        dag_importer_registry=None,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+        mapped_expansion=None,
         plugins_manager=None,
         shared_module_loading=None,
     )
@@ -1536,6 +1626,33 @@ def _probe_dag_bag(version: str) -> tuple[DagBagLocation, object]:
     return DagBagLocation.DAG_PROCESSING, dag_bag
 
 
+def _probe_dag_importer_registry(version: str) -> DagImporterRegistry:
+    """Resolve which module owns the Dag importer registry.
+
+    Parameters:
+        version: str reported by package metadata.
+
+    Returns:
+        DagImporterRegistry naming the first module exposing `get_importer_registry`.
+
+    Raises:
+        AirflowCompatibilityError: Neither registry resolves.
+    """
+
+    failure: Exception = ImportError("no Dag importer registry")
+    for registry in DagImporterRegistry:
+        symbol = f"{registry.value}.get_importer_registry"
+        try:
+            _ = import_module(registry.value).get_importer_registry
+        except (ImportError, AttributeError) as error:
+            failure = error
+            continue
+        except Exception as error:
+            _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, error)
+        return registry
+    _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, failure)
+
+
 def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
     """Resolve the canonical SerializedDAG location by capability.
 
@@ -1765,6 +1882,9 @@ _PROBED_FIELD_LABELS: dict[str, str] = {
     "executor_contract": "BaseExecutor attribute contract",
     "sdk_listener_manager_available": "airflow.sdk.listener manager",
     "task_instance_mutation_hook_supports_dag_run": "task_instance_mutation_hook.dag_run",
+    "dag_importer_registry": "Dag importer registry",
+    "task_instance_storage": "TaskInstance attempt storage",
+    "mapped_expansion": "mapped task expansion",
 }
 
 
@@ -1890,6 +2010,19 @@ def _resolve_uncached(
             _probe_task_instance_mutation_hook_supports_dag_run(installed_version)
         )
     serialized_dag_location = _probe_serialized_dag(installed_version)
+    dag_importer_registry: DagImporterRegistry | None = None
+    if dag_bag_location is DagBagLocation.DAG_PROCESSING:
+        dag_importer_registry = _probe_dag_importer_registry(installed_version)
+    task_instance_storage = TaskInstanceStorage.SINGLE_ROW
+    mapped_expansion: MappedExpansion | None = None
+    if is_v3:
+        if hasattr(task_instance, "working_set"):
+            task_instance_storage = TaskInstanceStorage.PER_ATTEMPT
+        mapped_expansion = (
+            MappedExpansion.TASK_INSTANCE
+            if hasattr(task_instance, "expand_mapped_task")
+            else MappedExpansion.TASK_MAP
+        )
 
     observed = AirflowCapabilities(
         release=release,
@@ -1927,6 +2060,9 @@ def _resolve_uncached(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
+        dag_importer_registry=dag_importer_registry,
+        task_instance_storage=task_instance_storage,
+        mapped_expansion=mapped_expansion,
         plugins_manager=_plugins_manager_shape(release) if is_v3 else None,
         shared_module_loading=_shared_module_loading(release) if is_v3 else None,
         certification=tier,

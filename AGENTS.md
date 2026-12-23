@@ -11,7 +11,7 @@ DB (SQLite WAL by default, testcontainers Postgres via `--airflow-db-backend=pos
 and exposes typed fixtures for Dags, DagRuns, task instances, sessions, and a live REST
 API. Airflow import and DB migration are lazy -- the plugin is inert for non-Airflow runs.
 
-Supports CPython 3.10-3.14 and Airflow 3.1-3.3. Windows is unsupported (Airflow has no
+Supports CPython 3.10-3.14 and Airflow 3.1-3.4. Windows is unsupported (Airflow has no
 native Windows support) -- use WSL2 or the devcontainer.
 
 ## Commands

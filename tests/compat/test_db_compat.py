@@ -5,6 +5,7 @@ from __future__ import annotations
 import importlib
 from contextlib import nullcontext
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
@@ -12,7 +13,7 @@ import sqlalchemy
 
 from pytest_airflow_in_a_box._compat import db as compat_db
 from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, installed_family
-from pytest_airflow_in_a_box.db import TableGroup
+from pytest_airflow_in_a_box.db import DatabaseCleanupError, TableGroup
 
 
 def test_registry_groups_match_public_enum() -> None:
@@ -179,7 +180,9 @@ def test_v2_registry_mirrors_the_group_sequence() -> None:
     assert {group.value for group in TableGroup} == set(v2_groups)
 
 
-def test_clear_tables_skips_read_only_union_models(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_clear_tables_skips_only_the_read_only_xcom_union(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Never delete from Airflow 3.4's `XComModel`, a union subquery of V1 and V2.
 
     Parameters:
@@ -188,9 +191,26 @@ def test_clear_tables_skips_read_only_union_models(monkeypatch: pytest.MonkeyPat
 
     union = SimpleNamespace(__table__=sqlalchemy.select(sqlalchemy.literal(1)).subquery())
     session = MagicMock()
-    monkeypatch.setattr(compat_db, "_resolve_spec", lambda _spec: union)
+    session.execute.side_effect = AssertionError("delete reached")
+    monkeypatch.setattr(sqlalchemy, "delete", MagicMock())
+
+    def _resolve(spec: tuple[str, str]) -> Any:
+        """Resolve every spec to the union, hiding the V1 and V2 tables.
+
+        Parameters:
+            spec: tuple[str, str] naming the requested model.
+        """
+
+        if spec[1].startswith("XComModelV"):
+            raise ImportError(spec[1])
+        return union
+
+    monkeypatch.setattr(compat_db, "_resolve_spec", _resolve)
     monkeypatch.setattr(compat_db, "create_session", lambda: nullcontext(session))
 
     compat_db.clear_tables(["xcom"])
 
-    session.execute.assert_not_called()
+    assert session.execute.call_count == 0
+
+    with pytest.raises(DatabaseCleanupError, match="`logs`"):
+        compat_db.clear_tables(["logs"])

@@ -15,7 +15,11 @@ from datetime import timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, NamedTuple
 
-from pytest_airflow_in_a_box._compat.capabilities import DagBagLocation, resolve_capabilities
+from pytest_airflow_in_a_box._compat.capabilities import (
+    DagBagLocation,
+    DagImporterRegistry,
+    resolve_capabilities,
+)
 from pytest_airflow_in_a_box._compat.parse_time import parse_time_supervision
 
 if TYPE_CHECKING:
@@ -191,10 +195,9 @@ def list_dag_file_paths(path: str | Path, *, safe_mode: bool = False) -> list[st
         from airflow.utils.file import list_py_file_paths
 
         return list_py_file_paths(resolved_path, safe_mode=safe_mode)
-    try:
-        from airflow.dag_processing.importers import get_importer_registry
-    except ImportError:
+    if capabilities.dag_importer_registry is DagImporterRegistry.DEFINITIONS:
         return _list_definition_files(resolved_path, safe_mode=safe_mode)
+    from airflow.dag_processing.importers import get_importer_registry
 
     return get_importer_registry().list_dag_files(resolved_path, safe_mode=safe_mode)
 

@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from dataclasses import replace
 from datetime import datetime, timezone
-from types import ModuleType, SimpleNamespace
+from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -21,6 +21,7 @@ from pytest_airflow_in_a_box._compat import dag as dag_module
 from pytest_airflow_in_a_box._compat.capabilities import (
     _CERTIFIED_CAPABILITIES,
     AirflowFamily,
+    TaskInstanceStorage,
     TimezoneLocation,
 )
 
@@ -916,10 +917,14 @@ def test_archived_attempts_are_deleted_with_their_run(
         per_attempt_rows: bool selecting the 3.4 `TaskInstance` shape.
     """
 
-    taskinstance = ModuleType("airflow.models.taskinstance")
-    model = SimpleNamespace(working_set=True) if per_attempt_rows else SimpleNamespace()
-    taskinstance.__dict__["TaskInstance"] = model
-    monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
+    storage = (
+        TaskInstanceStorage.PER_ATTEMPT if per_attempt_rows else TaskInstanceStorage.SINGLE_ROW
+    )
+    monkeypatch.setattr(
+        dag_module,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(task_instance_storage=storage),
+    )
     delete = MagicMock()
     monkeypatch.setattr("sqlalchemy.delete", delete)
     session = MagicMock()

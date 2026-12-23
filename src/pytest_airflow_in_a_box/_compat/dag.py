@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
+    MappedExpansion,
+    TaskInstanceStorage,
     resolve_capabilities,
 )
 from pytest_airflow_in_a_box._compat.components import _is_timetable
@@ -1416,11 +1418,10 @@ def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> No
         session.commit()
         return
 
-    from airflow.models.taskinstance import TaskInstance
-
-    if hasattr(TaskInstance, "expand_mapped_task"):
+    if resolve_capabilities().mapped_expansion is MappedExpansion.TASK_INSTANCE:
         # 3.4 moved expansion from `TaskMap` onto the task instance; the first
         # live instance is the placeholder, or a sibling of the missing indexes.
+        from airflow.models.taskinstance import TaskInstance
         from sqlalchemy import select
 
         first = session.scalars(
@@ -1500,10 +1501,9 @@ def _delete_archived_attempts(session: Session, dag_id: str, run_id: str) -> Non
         run_id: str identifying the deleted run.
     """
 
-    from airflow.models.taskinstance import TaskInstance
-
-    if not hasattr(TaskInstance, "working_set"):
+    if resolve_capabilities().task_instance_storage is not TaskInstanceStorage.PER_ATTEMPT:
         return
+    from airflow.models.taskinstance import TaskInstance
     from sqlalchemy import delete
 
     session.execute(

@@ -177,7 +177,8 @@ operators that render from *inside* `execute()`.
 `run()` and `run_ti()` make one attempt. A retryable failure settles `up_for_retry`; they do not
 wait and requeue it. On Airflow 3, drive the next attempt against the same `DagRun`:
 
-1. Execute the first attempt and assert its failure, state, retry deadline, and callback.
+1. Execute the first attempt and assert its failure, state, and callback. The retry deadline is
+   only readable before Airflow 3.4, which moves the failed `end_date` to an archived attempt.
 2. Call `run_ti(..., ignore_ti_state=True, ignore_task_deps=True)` to bypass the existing state
    and "Not In Retry Period" dependency.
 
@@ -186,8 +187,8 @@ sees `1`, a genuine retry advances the existing counter, and deferral/resumption
 rescheduling keeps the same attempt. Creating a DagRun alone leaves its instances at `0`.
 Airflow 3.4 stores each attempt
 as its own row, so after a failure with retries left the instance already reads the next
-`try_number`, with no `start_date` yet. Do not increment counters manually. Already scheduled or queued instances retain the counter
-assigned by their scheduler. Airflow 2 keeps its native attempt bookkeeping.
+`try_number`, with no `start_date` yet. Do not increment counters manually. Already scheduled or
+queued instances retain the counter assigned by their scheduler. Airflow 2 keeps its native attempt bookkeeping.
 
 ```python
 from datetime import timedelta

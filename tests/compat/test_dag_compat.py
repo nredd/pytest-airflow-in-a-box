@@ -15,6 +15,7 @@ from pytest_airflow_in_a_box._compat import dag as dag_compat
 from pytest_airflow_in_a_box._compat import registry
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
+    MappedExpansion,
     SecretsResolution,
     TimezoneLocation,
 )
@@ -862,17 +863,25 @@ def test_mapped_expansion_is_a_noop_for_regular_tasks() -> None:
 def test_mapped_expansion_commits_scheduler_instances(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Expand a mapped scheduler task through `TaskMap` before Airflow 3.4."""
+    """Expand a mapped scheduler task through `TaskMap` before Airflow 3.4.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing capabilities and the `TaskMap` double.
+    """
 
     calls: list[tuple[Any, str, Any]] = []
     taskmap = ModuleType("airflow.models.taskmap")
     taskmap.__dict__["TaskMap"] = SimpleNamespace(
         expand_mapped_task=lambda task, run_id, *, session: calls.append((task, run_id, session))
     )
-    taskinstance = ModuleType("airflow.models.taskinstance")
-    taskinstance.__dict__["TaskInstance"] = object
     monkeypatch.setitem(sys.modules, "airflow.models.taskmap", taskmap)
-    monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
+    monkeypatch.setattr(
+        dag_compat,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(
+            family=AirflowFamily.V3, mapped_expansion=MappedExpansion.TASK_MAP
+        ),
+    )
     task = SimpleNamespace(is_mapped=True)
     session: Any = _Session()
 
@@ -886,13 +895,25 @@ def test_mapped_expansion_commits_scheduler_instances(
 def test_mapped_expansion_expands_from_the_first_task_instance(
     monkeypatch: pytest.MonkeyPatch, persisted: bool
 ) -> None:
-    """Expand through the task instance on Airflow 3.4, tolerating no rows."""
+    """Expand through the task instance on Airflow 3.4, tolerating no rows.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing capabilities and the model double.
+        persisted: bool indicating whether the run has a task instance to expand.
+    """
 
     calls: list[Any] = []
     first = SimpleNamespace(task=None, expand_mapped_task=lambda *, session: calls.append(session))
     taskinstance = ModuleType("airflow.models.taskinstance")
-    taskinstance.__dict__["TaskInstance"] = SimpleNamespace(expand_mapped_task=None, map_index=0)
+    taskinstance.__dict__["TaskInstance"] = SimpleNamespace(map_index=0)
     monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
+    monkeypatch.setattr(
+        dag_compat,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(
+            family=AirflowFamily.V3, mapped_expansion=MappedExpansion.TASK_INSTANCE
+        ),
+    )
     monkeypatch.setattr("sqlalchemy.select", MagicMock())
     session = MagicMock()
     session.scalars.return_value.first.return_value = first if persisted else None

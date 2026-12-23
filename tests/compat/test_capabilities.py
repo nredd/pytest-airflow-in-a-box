@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -19,13 +20,16 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     ApiSurface,
     AssetUniqueKeyLocation,
     DagBagLocation,
+    DagImporterRegistry,
     DagRunInterface,
     ExecutorContract,
+    MappedExpansion,
     ParamsLocation,
     PluginsManagerShape,
     SecretsResolution,
     SharedModuleLoading,
     TaskInstanceRunner,
+    TaskInstanceStorage,
     TimezoneLocation,
 )
 
@@ -259,6 +263,9 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         task_instance = _SdkTaskInstance if release[:2] == (3, 2) else _DagRunAwareTaskInstance
         modules["airflow.dag_processing.dagbag"] = SimpleNamespace(DagBag=dag_bag)
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=task_instance)
+        modules["airflow.dag_processing.importers"] = SimpleNamespace(
+            get_importer_registry=_callable_symbol
+        )
         modules["airflow.serialization.definitions.dag"] = SimpleNamespace(
             SerializedDAG=generic_class
         )
@@ -382,6 +389,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -412,6 +422,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -442,6 +455,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -472,6 +488,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -502,6 +521,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -532,6 +554,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -562,6 +587,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -592,6 +620,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=None,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
                 shared_module_loading=SharedModuleLoading.SINGLE,
             ),
@@ -622,6 +653,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=DagImporterRegistry.FILES,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
                 shared_module_loading=SharedModuleLoading.DUPLICATED,
             ),
@@ -652,6 +686,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=DagImporterRegistry.FILES,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
                 shared_module_loading=SharedModuleLoading.DUPLICATED,
             ),
@@ -682,6 +719,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
+                dag_importer_registry=DagImporterRegistry.FILES,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
                 shared_module_loading=SharedModuleLoading.DUPLICATED,
             ),
@@ -712,6 +752,9 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_3,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=True,
+                dag_importer_registry=DagImporterRegistry.FILES,
+                task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+                mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
                 shared_module_loading=SharedModuleLoading.DUPLICATED,
             ),
@@ -1186,6 +1229,9 @@ def test_resolves_certified_v2_release_capabilities(
         executor_contract=None,
         sdk_listener_manager_available=False,
         task_instance_mutation_hook_supports_dag_run=False,
+        dag_importer_registry=None,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+        mapped_expansion=None,
         plugins_manager=None,
         shared_module_loading=None,
     )
@@ -1974,3 +2020,61 @@ def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
     result = pytester.runpytest_subprocess("-q")
 
     result.assert_outcomes(passed=1)
+
+
+def test_probes_the_per_attempt_shapes(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Certify Airflow 3.4's relocated registry, attempt storage, and expansion.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+    """
+
+    modules = _fake_modules((3, 3, 0))
+    del modules["airflow.dag_processing.importers"]
+    modules["airflow.sdk.importers"] = SimpleNamespace(get_importer_registry=_callable_symbol)
+    modules["airflow.models.taskinstance"].TaskInstance = type(
+        "_PerAttemptTaskInstance",
+        (_DagRunAwareTaskInstance,),
+        {"working_set": True, "expand_mapped_task": _callable_symbol},
+    )
+    _install_fake_environment(monkeypatch, "3.4.1", modules)
+
+    resolved = capability_module.resolve_capabilities()
+
+    assert resolved.dag_importer_registry is DagImporterRegistry.DEFINITIONS
+    assert resolved.task_instance_storage is TaskInstanceStorage.PER_ATTEMPT
+    assert resolved.mapped_expansion is MappedExpansion.TASK_INSTANCE
+
+
+@pytest.mark.parametrize(
+    ("failure", "expected"),
+    [
+        (ImportError("moved"), "airflow.sdk.importers.get_importer_registry"),
+        (RuntimeError("broken"), "airflow.dag_processing.importers.get_importer_registry"),
+    ],
+)
+def test_importer_registry_probe_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, failure: Exception, expected: str
+) -> None:
+    """Name the registry when neither location resolves or one fails to import.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the module importer.
+        failure: Exception raised by every import.
+        expected: str naming the reported symbol.
+    """
+
+    def import_failure(name: str) -> object:
+        """Raise the configured failure for any module.
+
+        Parameters:
+            name: str naming the requested module.
+        """
+
+        del name
+        raise failure
+
+    monkeypatch.setattr(capability_module, "import_module", import_failure)
+
+    with pytest.raises(AirflowCompatibilityError, match=re.escape(expected)):
+        capability_module._probe_dag_importer_registry("3.4.1")

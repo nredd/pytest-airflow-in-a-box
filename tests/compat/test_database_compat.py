@@ -15,13 +15,16 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     ApiSurface,
     AssetUniqueKeyLocation,
     DagBagLocation,
+    DagImporterRegistry,
     DagRunInterface,
     ExecutorContract,
+    MappedExpansion,
     ParamsLocation,
     PluginsManagerShape,
     SecretsResolution,
     SharedModuleLoading,
     TaskInstanceRunner,
+    TaskInstanceStorage,
     TimezoneLocation,
 )
 from pytest_airflow_in_a_box._compat.database import DatabaseInitializationError
@@ -66,6 +69,9 @@ def _capabilities() -> AirflowCapabilities:
         executor_contract=ExecutorContract.V3_3,
         sdk_listener_manager_available=True,
         task_instance_mutation_hook_supports_dag_run=True,
+        dag_importer_registry=DagImporterRegistry.FILES,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+        mapped_expansion=MappedExpansion.TASK_MAP,
         plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
         shared_module_loading=SharedModuleLoading.DUPLICATED,
     )

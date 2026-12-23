@@ -11,7 +11,10 @@ from typing import Any, ClassVar
 import pytest
 
 from pytest_airflow_in_a_box._compat import dagbag as dagbag_module
-from pytest_airflow_in_a_box._compat.capabilities import DagBagLocation
+from pytest_airflow_in_a_box._compat.capabilities import (
+    DagBagLocation,
+    DagImporterRegistry,
+)
 from pytest_airflow_in_a_box._compat.dagbag import (
     DagBagConstructionError,
     build_dag_bag,
@@ -216,7 +219,10 @@ def test_list_dag_file_paths_dispatches_on_dag_processing_location(
     monkeypatch.setattr(
         dagbag_module,
         "resolve_capabilities",
-        lambda: SimpleNamespace(dag_bag_location=DagBagLocation.DAG_PROCESSING),
+        lambda: SimpleNamespace(
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_importer_registry=DagImporterRegistry.FILES,
+        ),
     )
 
     result = list_dag_file_paths(tmp_path, safe_mode=True)
@@ -230,7 +236,12 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Resolve Airflow 3.4 definitions, members, and errors to their files once each."""
+    """Resolve Airflow 3.4 definitions, members, and errors to their files once each.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the Dag files.
+        monkeypatch: pytest.MonkeyPatch installing the Airflow doubles.
+    """
 
     archive = tmp_path / "packaged.zip"
     plain = tmp_path / "plain.py"
@@ -239,13 +250,27 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
 
     class _ImportError:
         def __init__(self, source_reference: str) -> None:
+            """Record the failing source.
+
+            Parameters:
+                source_reference: str naming the file relative to the bundle.
+            """
+
             self.source_reference = source_reference
 
     class _Definition:
         def __init__(self, location: Path) -> None:
+            """Record the definition's location.
+
+            Parameters:
+                location: pathlib.Path of the file or zip member.
+            """
+
             self.location = location
 
         def __repr__(self) -> str:
+            """Report the location, as Airflow's definitions do."""
+
             return str(self.location)
 
     items = [
@@ -258,6 +283,13 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
 
     class _Registry:
         def list_dag_definitions(self, bundle: Any, *, safe_mode: bool) -> Any:
+            """Check the forwarded arguments and return the fixed listing.
+
+            Parameters:
+                bundle: Any carrying the listed path.
+                safe_mode: bool forwarded from the caller.
+            """
+
             assert (bundle.path, safe_mode) == (str(tmp_path.resolve()), False)
             return [(None, item) for item in items]
 
@@ -270,14 +302,16 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
     utils_file.__dict__["find_enclosing_file"] = lambda path: next(
         (candidate for candidate in (path, *path.parents) if candidate.is_file()), None
     )
-    monkeypatch.setitem(sys.modules, "airflow.dag_processing.importers", None)
     monkeypatch.setitem(sys.modules, "airflow.dag_processing.bundles.local", bundles)
     monkeypatch.setitem(sys.modules, "airflow.sdk.importers", importers)
     monkeypatch.setitem(sys.modules, "airflow.utils.file", utils_file)
     monkeypatch.setattr(
         dagbag_module,
         "resolve_capabilities",
-        lambda: SimpleNamespace(dag_bag_location=DagBagLocation.DAG_PROCESSING),
+        lambda: SimpleNamespace(
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_importer_registry=DagImporterRegistry.DEFINITIONS,
+        ),
     )
 
     result = list_dag_file_paths(tmp_path)
@@ -396,7 +430,10 @@ def test_build_partial_dag_bag_constructs_with_collect_dags_disabled(
     monkeypatch.setattr(
         dagbag_module,
         "resolve_capabilities",
-        lambda: SimpleNamespace(dag_bag_location=DagBagLocation.DAG_PROCESSING),
+        lambda: SimpleNamespace(
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_importer_registry=DagImporterRegistry.FILES,
+        ),
     )
 
     dag_bag, stats = build_partial_dag_bag(tmp_path, [])
@@ -474,7 +511,10 @@ def test_build_partial_dag_bag_wraps_process_file_failures(
     monkeypatch.setattr(
         dagbag_module,
         "resolve_capabilities",
-        lambda: SimpleNamespace(dag_bag_location=DagBagLocation.DAG_PROCESSING),
+        lambda: SimpleNamespace(
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_importer_registry=DagImporterRegistry.FILES,
+        ),
     )
     broken = tmp_path / "broken.py"
     stub_partial_dagbag_modules.responses = {str(broken): RuntimeError("boom")}

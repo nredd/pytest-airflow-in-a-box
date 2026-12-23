@@ -531,8 +531,6 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
 
     retried_marker = tmp_path / "retried"
 
-    from airflow.models.taskinstance import TaskInstance
-
     def _mark_retried(context: Any) -> None:
         del context
         retried_marker.write_text("retried", encoding="utf-8")
@@ -554,8 +552,8 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
 
     ti = dag_maker.create_ti("flaky", dag_run)
     assert ti.state == TaskInstanceState.UP_FOR_RETRY
-    if hasattr(TaskInstance, "working_set"):
-        # 3.4 archives the failed attempt and hands the retry its own row.
+    if ti.end_date is None:
+        # 3.4 archives the failed attempt and hands the retry its own unstarted row.
         assert ti.try_number == 2
         assert ti.start_date is None
     else:

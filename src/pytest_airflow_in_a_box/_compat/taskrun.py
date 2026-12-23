@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
     TaskInstanceRunner,
+    TaskInstanceStorage,
     resolve_capabilities,
 )
 from pytest_airflow_in_a_box._compat.dag import (
@@ -285,11 +286,7 @@ def _run_sdk_task_instance(
     # The in-process runner serves the Execution API through separate DB sessions.
     active_session.commit()
     previous_state = ti.state
-    # 3.4 stores attempts as rows: a retry or clear yields a successor that
-    # already carries its `try_number` and has never started.
-    fresh_successor = (
-        hasattr(TaskInstance, "working_set") and ti.try_number > 0 and ti.start_date is None
-    )
+    fresh_successor = is_unstarted_successor(ti)
     should_run = ti.check_and_change_state_before_execution(
         ignore_depends_on_past=ignore_depends_on_past,
         ignore_task_deps=ignore_task_deps,
@@ -460,6 +457,26 @@ def _resume_deferred_task_instance(
     Trigger.submit_event(trigger_id, event, session=session)
     session.commit()
     _refresh_task_instance(ti, session)
+
+
+def is_unstarted_successor(ti: Any) -> bool:
+    """Report whether an attempt already carries the number it will run under.
+
+    Under per-attempt storage a retry or clear yields a successor row with its
+    `try_number` assigned and no start, so it must not be advanced again.
+
+    Parameters:
+        ti: Any containing an ORM TaskInstance.
+
+    Returns:
+        bool marking a never-started successor attempt.
+    """
+
+    return (
+        resolve_capabilities().task_instance_storage is TaskInstanceStorage.PER_ATTEMPT
+        and ti.try_number > 0
+        and ti.start_date is None
+    )
 
 
 @isolated_process_state()
