@@ -169,18 +169,26 @@ def test_mirror_plugin_adds_no_second_registration(pytester: pytest.Pytester) ->
     """
 
     pytester.makepyfile(
-        """
+        '''
+        import pytest
+
         import painbox.plugin
 
 
-        def test_registration(request):
+        def test_registration(request: pytest.FixtureRequest) -> None:
+            """Inspect the live plugin manager.
+
+            Parameters:
+                request: pytest.FixtureRequest exposing the session config.
+            """
+
             manager = request.config.pluginmanager
             canonical = manager.get_plugin("pytest_airflow_in_a_box")
 
             assert canonical.__name__ == "pytest_airflow_in_a_box.plugin"
             assert manager.get_hookcallers(canonical)
             assert not manager.get_hookcallers(manager.get_plugin("painbox.plugin"))
-        """
+        '''
     )
 
     result = pytester.runpytest_subprocess("-p", "painbox.plugin")

@@ -16,12 +16,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from pytest_airflow_in_a_box import plugin as _plugin
+from pytest_airflow_in_a_box.plugin import __all__ as __all__
 
 if TYPE_CHECKING:
     from pytest_airflow_in_a_box.plugin import *
-    from pytest_airflow_in_a_box.plugin import __all__ as __all__
 else:
-    from pytest_airflow_in_a_box.plugin import __all__ as __all__
 
     def __getattr__(name: str) -> object:
         """Resolve one public plugin name from the canonical module.

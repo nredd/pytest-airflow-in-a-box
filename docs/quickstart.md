@@ -102,7 +102,8 @@ Two limits of the mirror:
 - Point `monkeypatch` targets at `pytest_airflow_in_a_box`. The mirror holds its own name
   bindings, so patching through it does not reach the real module.
 - `painbox.plugin` registers nothing with pytest. The plugin loads through its own entry
-  point, so `-p painbox.plugin` is not needed and does not enable anything.
+  point, so `-p painbox.plugin` is not needed and does not enable anything. With
+  `PYTEST_DISABLE_PLUGIN_AUTOLOAD` set, pass `-p pytest_airflow_in_a_box.plugin`.
 
 ## Verify branching behavior
 
