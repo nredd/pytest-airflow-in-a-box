@@ -146,6 +146,53 @@ def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
     result.assert_outcomes(passed=6)
 
 
+def test_dag_bag_first_restores_timeout_before_corpus_serialization(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Restore the prior timeout after a smoke-enabled `dag_bag` parse.
+
+    Parameters:
+        pytester: pytest.Pytester running a Dag-bag-first smoke session.
+        monkeypatch: pytest.MonkeyPatch setting the original import timeout.
+    """
+    monkeypatch.setenv("AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT", "123")
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(
+        "import os\nfrom airflow.sdk import DAG\n"
+        'some_dag = DAG(dag_id="seen_" + os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"])\n',
+        encoding="utf-8",
+    )
+    pytester.makeini("[pytest]\nairflow_dag_parse_timeout = 5\n")
+    pytester.makepyfile(
+        """
+        import os
+
+        def test_bag_then_corpus(dag_bag, request, monkeypatch):
+            from pytest_airflow_in_a_box import parallel_dagbag
+
+            assert "seen_5.0" in dag_bag.dags
+            assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
+            serializer = parallel_dagbag._get_dag_serializer()
+
+            class CheckedSerializer:
+                @staticmethod
+                def serialize_dag(dag):
+                    assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
+                    return serializer.serialize_dag(dag)
+
+            monkeypatch.setattr(parallel_dagbag, "_get_dag_serializer", lambda: CheckedSerializer)
+            corpus = request.getfixturevalue("dag_corpus")
+            assert corpus.dags["seen_5.0"].serialized is not None
+            assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
+        """
+    )
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
+    )
+    result.assert_outcomes(passed=8)
+
+
 def test_corpus_restores_configured_parse_timeout(pytester: pytest.Pytester) -> None:
     """A fixture-only parse does not leak the smoke parse timeout into later tests.
 

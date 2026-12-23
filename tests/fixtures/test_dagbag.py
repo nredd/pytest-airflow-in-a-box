@@ -355,6 +355,10 @@ def test_cached_dag_bag_applies_parse_timeout_when_smoke_enabled(
     Regression test for issue #85: `dag_bag` may be the one to parse the Dag folder
     while the smoke catalog is enabled, and the smoke corpus builder can later reuse that
     DagBag -- the configured timeout must still be honored regardless of which one parses.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch isolating the environment and parser.
+        tmp_path: pathlib.Path containing the test Dag folder.
     """
 
     sentinel: Any = SimpleNamespace(dags={}, import_errors={})
@@ -375,8 +379,53 @@ def test_cached_dag_bag_applies_parse_timeout_when_smoke_enabled(
     result = fixtures_dagbag._cached_dag_bag(session, config)
 
     assert result is sentinel
-    assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "5.0"
+    assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "999"
     assert session.stash[fixtures_dagbag.LIVE_DAG_BAG_LOOKUPS_KEY] == (lookup,)
+
+
+@pytest.mark.parametrize("previous", [None, "999"])
+def test_cached_dag_bag_restores_timeout_when_parse_fails(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, previous: str | None
+) -> None:
+    """Restore the previous import timeout when a smoke-enabled parse raises.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch isolating the environment and parser.
+        tmp_path: pathlib.Path containing the test Dag folder.
+        previous: str | None containing the original timeout, if set.
+    """
+    name = "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"
+    monkeypatch.delenv(name, raising=False)
+    if previous is not None:
+        monkeypatch.setenv(name, previous)
+    config = _fake_config(tmp_path=tmp_path, airflow_smoke=True, parse_timeout="5")
+    monkeypatch.setattr(
+        fixtures_dagbag,
+        "get_bootstrap_state",
+        lambda _config: SimpleNamespace(root=tmp_path, dags_folder=tmp_path),
+    )
+
+    def fail_parse(_folder: Path, **_kwargs: object) -> Any:
+        """Raise while the smoke timeout is installed.
+
+        Parameters:
+            _folder: pathlib.Path containing Dag files.
+            _kwargs: dict[str, object] containing parser options.
+
+        Returns:
+            Any, though this function always raises.
+
+        Raises:
+            RuntimeError: Always, to exercise restoration on failure.
+        """
+        assert os.environ[name] == "5.0"
+        raise RuntimeError("parse failed")
+
+    monkeypatch.setattr(fixtures_dagbag, "build_dag_bag", fail_parse)
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+    with pytest.raises(RuntimeError, match="parse failed"):
+        fixtures_dagbag._cached_dag_bag(session, config)
+    assert os.environ.get(name) == previous
 
 
 def test_cached_dag_bag_ignores_parse_timeout_when_smoke_out_of_scope(

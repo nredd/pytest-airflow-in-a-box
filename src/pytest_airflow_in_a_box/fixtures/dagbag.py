@@ -6,7 +6,6 @@ References:
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
@@ -61,13 +60,11 @@ def _dag_folder(config: pytest.Config) -> Path:
 def _cached_dag_bag(session: pytest.Session, config: pytest.Config) -> DagBag:
     """Parse and process-cache a live DagBag for one worker session.
 
-    The bundled smoke catalog's corpus builder (`smoke.py`) reuses this DagBag instead of
-    parsing the Dag folder a second time, if `dag_bag` already ran in this process.
-    When the catalog is enabled and in scope for this run, applies its configured per-file
-    parse timeout before parsing, so the timeout is honored regardless of which of the two
-    parses first -- and records runtime secrets lookups during the parse for the same
-    reason, so `test_no_top_level_variable_access`'s runtime findings do not depend on
-    which parse wins.
+    The shared corpus builder (`dagcorpus.py`) reuses this DagBag instead of parsing the
+    Dag folder a second time, if `dag_bag` already ran in this process. When the smoke
+    catalog is enabled and in scope, applies its per-file timeout during parsing and restores
+    the previous environment afterward. Records runtime secrets lookups during the parse so
+    `test_no_top_level_variable_access`'s findings do not depend on which parse wins.
 
     Parameters:
         session: pytest.Session used to cache the parsed DagBag.
@@ -82,12 +79,15 @@ def _cached_dag_bag(session: pytest.Session, config: pytest.Config) -> DagBag:
     """
 
     if LIVE_DAG_BAG_KEY not in session.stash:
-        # Local import breaks a cycle: smoke.py imports from this module at load time.
+        # Local imports break cycles: both modules import this module at load time.
+        from pytest_airflow_in_a_box.dagcorpus import _parse_timeout_override
         from pytest_airflow_in_a_box.smoke import _parse_timeout, _smoke_enabled, _smoke_in_scope
 
         if _smoke_enabled(config) and _smoke_in_scope(config):
-            os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] = str(_parse_timeout(config))
-            with record_secrets_lookups(_dag_folder(config)) as recorded:
+            with (
+                _parse_timeout_override(_parse_timeout(config)),
+                record_secrets_lookups(_dag_folder(config)) as recorded,
+            ):
                 session.stash[LIVE_DAG_BAG_KEY] = build_dag_bag(
                     _dag_folder(config), comms=parse_time_comms(config)
                 )

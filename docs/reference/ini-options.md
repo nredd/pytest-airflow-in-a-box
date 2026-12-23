@@ -196,9 +196,9 @@ the rest of bootstrap's environment surface. Each error names the supported plug
 
 `core.dagbag_import_timeout` is allowed on ordinary runs but rejected while the smoke catalog
 is enabled. Set `airflow_dag_parse_timeout` then, because it controls Airflow's import timeout,
-the plugin watchdog, and the slowpoke threshold together. For fixture-only corpus runs, the
-previous `core.dagbag_import_timeout` environment value is restored after parsing, including
-when parsing fails.
+the plugin watchdog, and the slowpoke threshold together. The previous
+`core.dagbag_import_timeout` environment value is restored after a corpus parse or a
+smoke-enabled `dag_bag` parse, including when parsing fails.
 
 For test- and fixture-scoped alternatives, see
 [configuration scopes](../internals/test-environments.md#overriding-configuration) and the

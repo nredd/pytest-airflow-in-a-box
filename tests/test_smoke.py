@@ -2168,6 +2168,9 @@ def test_smoke_disable_rejects_unknown_item_name_even_when_out_of_scope(
 
     `_disabled_smoke_items` must run before `_smoke_in_scope` decides whether the catalog
     is collected; otherwise a file-scoped positional could hide a typo'd item name.
+
+    Parameters:
+        pytester: pytest.Pytester running the file-scoped test session.
     """
 
     _write_dags(pytester, valid=VALID_DAG)
