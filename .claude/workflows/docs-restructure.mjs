@@ -23,8 +23,7 @@ Components:       guide/custom-components.md, guide/custom-components-wiring.md,
 In the box:       reference/fixtures.md, reference/markers.md, reference/diagnostics.md
 Migration:        guide/migration/index.md, guide/migration/strict.md,
                   guide/migration/ruff-air-rules.md, guide/migration/outcome-diff.md,
-                  guide/migration/baseline-artifact.md, guide/migration/orchestrator.md,
-                  guide/migration/orchestrator-in-ci.md
+                  guide/migration/baseline-artifact.md
 Under the hood:   internals/compat-layer.md, internals/bootstrap-env-ownership.md,
                   internals/tests-common-parity.md, internals/parse-time-secrets.md,
                   internals/dag-corpus.md, development.md
@@ -32,8 +31,7 @@ Under the hood:   internals/compat-layer.md, internals/bootstrap-env-ownership.m
 DELETED: reference/defaults.md (merged into guide/configuration.md)
 ALREADY MOVED for you via git mv (edit in place, do not re-create):
   guide/migration-strict.md      -> guide/migration/strict.md
-  guide/migration-diff.md        -> guide/migration/outcome-diff.md
-  guide/migration-orchestrator.md-> guide/migration/orchestrator.md`
+  guide/migration-diff.md        -> guide/migration/outcome-diff.md`
 
 const RULES = `HOUSE RULES -- non-negotiable:
 
@@ -221,21 +219,17 @@ check catches. Paste a REAL report -- run \`uv run pytest --airflow-doctor\` and
 output, do not invent one. Verify against doctor.py.
 NOTE: reference/fixtures.md is verdict KEEP -- do not rewrite it. Only fix links to moved paths.` },
 
-  { label: 'migration', issues: '#318, #319, #320, #310',
-    files: 'guide/migration/index.md, guide/migration/strict.md, guide/migration/ruff-air-rules.md, guide/migration/outcome-diff.md, guide/migration/baseline-artifact.md, guide/migration/orchestrator.md, guide/migration/orchestrator-in-ci.md',
-    brief: `The whole Airflow 2->3 subtree. strict.md, outcome-diff.md and orchestrator.md are
-ALREADY at these paths via git mv -- edit in place, do not create them.
+  { label: 'migration', issues: '#318, #319',
+    files: 'guide/migration/index.md, guide/migration/strict.md, guide/migration/ruff-air-rules.md, guide/migration/outcome-diff.md, guide/migration/baseline-artifact.md',
+    brief: `The whole Airflow 2->3 subtree. strict.md and outcome-diff.md are ALREADY at these
+paths via git mv -- edit in place, do not create them.
 guide/migration/index.md is NEW and is the section landing page. It states the funnel order
-ONCE: strict -> outcome-diff -> orchestrator -> orchestrator-in-ci. mkdocs section labels hold
-no prose, which is exactly why this page exists.
+ONCE: strict -> outcome-diff. mkdocs section labels hold no prose.
 strict.md (#318): split -- pairing migration-strict with ruff's AIR rules moves to
 ruff-air-rules.md.
 outcome-diff.md (#319): split -- the baseline artifact CONTRACT moves to baseline-artifact.md.
-orchestrator.md (#320): lead with the provisioning problem it solves. Cut "What it does not do"
-to one sentence.
-orchestrator-in-ci.md (#310) is NEW, from the README's migration-orchestrator section: running
-both Airflow families in separate environments using the record and baseline pytest flags.
-Verify everything against the retained migration modules in src/.` },
+Explain running both Airflow families in separate environments using the record and baseline
+pytest flags. Verify everything against the retained migration modules in src/.` },
 
   { label: 'compat-layer', issues: '#284',
     files: 'internals/compat-layer.md',
@@ -298,8 +292,8 @@ Do this:
    linking file. The three migration pages and the two new subdirectories moved, so inbound
    links from anywhere in docs/ are the likely breakage. Fix them
 3. Confirm reference/defaults.md is deleted and nothing still links to it
-4. Fix any link pointing at guide/migration-strict.md, guide/migration-diff.md, or
-   guide/migration-orchestrator.md -- those paths no longer exist
+4. Fix any link pointing at guide/migration-strict.md or guide/migration-diff.md -- those
+   paths no longer exist
 5. Check for duplicated content across the split pairs -- if two pages now both explain the
    same mechanism at length, leave the better one and cut the other to a cross-link
 6. Do NOT touch mkdocs.yml or README.md

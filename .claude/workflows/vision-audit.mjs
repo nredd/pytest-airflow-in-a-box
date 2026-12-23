@@ -13,7 +13,7 @@ export const meta = {
 }
 
 // ---------------------------------------------------------------------------
-// Units under trial: 27 docs pages (mkdocs nav) + 11 README sections.
+// Units under trial: 26 docs pages (mkdocs nav) + 10 README sections.
 // ---------------------------------------------------------------------------
 
 const GUIDE = [
@@ -37,7 +37,6 @@ const GUIDE = [
   ['cluster-policies', 'Cluster policies'],
   ['rest-api', 'Live REST API'],
   ['migration-diff', 'Migration outcome diff'],
-  ['migration-orchestrator', 'Migration diff orchestrator'],
   ['cookbook', 'Cookbook'],
 ]
 
@@ -56,7 +55,6 @@ const README_SECTIONS = [
   ['readme-requirements', 'Requirements', 193, 217],
   ['readme-installation', 'Installation', 218, 276],
   ['readme-github-action', 'GitHub Action', 277, 342],
-  ['readme-migration-orchestrator', 'Migration diff orchestrator', 343, 357],
   ['readme-documentation', 'Documentation', 358, 365],
   ['readme-development', 'Development', 366, 384],
   ['readme-manifesto', 'Manifesto', 389, 400],

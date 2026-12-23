@@ -1,9 +1,7 @@
 """Select, xfail-mark, and compare against a `--airflow-baseline` migration artifact.
 
 `compute_categories` is the pure, importable seven-bucket comparison over two already
-loaded `Artifact` values -- the function a sibling migration-orchestrator plugin
-(issue #44) is expected to import directly, so it stays free of any pytest hook
-plumbing.
+loaded `Artifact` values, separate from pytest hook plumbing.
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#pytest.hookspec.pytest_collection_modifyitems

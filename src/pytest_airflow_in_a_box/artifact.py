@@ -1,9 +1,8 @@
 """Migration outcome diff artifact schema, versioned from 1.
 
 This is the public schema module `--airflow-record`/`--airflow-baseline` (issue #42)
-writes and reads, and the module a sibling migration-orchestrator plugin (issue #44) is
-expected to import directly: the `Outcome` enum, the `OutcomeEntry`/`Artifact` typed
-shapes, and `write_artifact`/`load_artifact`. Nothing here imports Airflow or resolves
+writes and reads: the `Outcome` enum, the `OutcomeEntry`/`Artifact` typed shapes, and
+`write_artifact`/`load_artifact`. Nothing here imports Airflow or resolves
 Airflow version/family metadata -- that resolution is a recording concern that lives in
 `record.py`, keeping this module a pure schema plus JSON I/O boundary.
 

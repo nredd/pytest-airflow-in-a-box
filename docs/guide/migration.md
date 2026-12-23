@@ -61,23 +61,29 @@ absent. Prefer Airflow 2.11 for this pass because it contains the final 2.x depr
 
 Provision independent environments from the project root. This example uses Python 3.12,
 Airflow 2.11.2 and 3.3.0, `uv`, and this plugin's local checkout. Substitute your project's
-plugin dependency if the checkout is not the project under test. Install your test suite's
-other dependencies in both environments too.
+plugin dependency if the checkout is not the project under test. This example selects a
+small shared test module from the checkout; replace that path with your own cross-family
+suite and install its other dependencies in both environments.
 
 ```console
-uv venv --python 3.12 .airflow2
-uv pip install --python .airflow2/bin/python 'apache-airflow==2.11.2' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-2.11.2/constraints-3.12.txt'
-uv pip install --python .airflow2/bin/python -e '.[airflow2]'
-uv venv --python 3.12 .airflow3
-uv pip install --python .airflow3/bin/python 'apache-airflow==3.3.0' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-3.3.0/constraints-3.12.txt'
-uv pip install --python .airflow3/bin/python -e '.[airflow3]'
-.airflow2/bin/python -m pytest --airflow-record=baseline.json
-.airflow3/bin/python -m pytest --airflow-baseline=baseline.json --airflow-record=live.json
+work_dir="$(mktemp -d)"
+uv venv --python 3.12 "$work_dir/airflow2"
+uv pip install --python "$work_dir/airflow2/bin/python" 'apache-airflow==2.11.2' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-2.11.2/constraints-3.12.txt'
+uv pip install --python "$work_dir/airflow2/bin/python" -e '.[airflow2]'
+uv venv --python 3.12 "$work_dir/airflow3"
+uv pip install --python "$work_dir/airflow3/bin/python" 'apache-airflow==3.3.0' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-3.3.0/constraints-3.12.txt'
+uv pip install --python "$work_dir/airflow3/bin/python" -e '.[airflow3]'
+"$work_dir/airflow2/bin/python" -m pytest tests/enduser/test_migration_diff_compat.py --airflow-record="$work_dir/baseline.json"
+"$work_dir/airflow2/bin/python" -c 'from pathlib import Path; from pytest_airflow_in_a_box.artifact import load_artifact; import sys; sys.exit(0 if load_artifact(Path(sys.argv[1]))["complete"] else "Incomplete baseline")' "$work_dir/baseline.json" && \
+"$work_dir/airflow3/bin/python" -m pytest tests/enduser/test_migration_diff_compat.py --airflow-baseline="$work_dir/baseline.json" --airflow-record="$work_dir/live.json"
 ```
 
 The separate plugin install allows its pytest requirement to supersede Airflow's constraints.
-Run both commands from the same directory with the same test selection. Pytest's exit status
-still reflects test failures; inspect the comparison summary and artifacts independently.
+The fresh directory ensures neither artifact is left over from a previous run. Before comparing,
+verify that the baseline exists, is valid, and has `complete: true`, as the command above does;
+stop if that check fails. Run both pytest commands from the same directory with the same test
+selection. Pytest's exit status still reflects test failures; inspect the comparison summary
+and artifacts independently. Retain any artifacts you need before removing the temporary directory.
 
 The comparison distinguishes regressions from failures that already existed, fixes, family-
 gated tests, and added or missing node IDs. Node IDs match exactly, so give parametrized tests
