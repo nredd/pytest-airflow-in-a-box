@@ -33,6 +33,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Collection
+from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import (
@@ -241,8 +242,6 @@ def _pending_v2_dag_ids(session: Session) -> tuple[str, ...]:
         tuple[str, ...] containing distinct target Dag identifiers.
     """
 
-    from importlib import import_module
-
     from sqlalchemy import select
 
     # Imported dynamically: `airflow.models.dataset` does not exist on a 3.x-only
@@ -274,8 +273,6 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
             installed 2.x release predates the 2.10 ``dataset_condition`` timetable
             attribute this evaluation reads.
     """
-
-    from importlib import import_module
 
     from airflow.utils.state import DagRunState
     from sqlalchemy import delete, func, select

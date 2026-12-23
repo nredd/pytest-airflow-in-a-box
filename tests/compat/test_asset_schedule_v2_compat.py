@@ -12,7 +12,6 @@ established fake-probe technique one level deeper.
 
 from __future__ import annotations
 
-import sys
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from typing import Any
@@ -95,7 +94,7 @@ class FakeDatasetTriggeredTimetable:
 
 @pytest.fixture
 def fake_dataset_module(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """Install the fake `airflow.models.dataset` and `dagrun` modules for one test.
+    """Substitute dataset and DagRun imports only within the compat module.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch installing the fake modules.
@@ -110,11 +109,25 @@ def fake_dataset_module(monkeypatch: pytest.MonkeyPatch) -> Any:
         DagScheduleDatasetReference=FakeDagScheduleDatasetReference,
         DagScheduleDatasetAliasReference=FakeDagScheduleDatasetAliasReference,
     )
-    monkeypatch.setitem(sys.modules, "airflow.models.dataset", fake_module)
-    monkeypatch.setitem(
-        sys.modules, "airflow.models.dagrun", SimpleNamespace(DagRun=FakeDagRunModel)
-    )
+    real_import = schedule_module.import_module
+
+    def import_fake(name: str) -> Any:
+        if name == "airflow.models.dataset":
+            return fake_module
+        if name == "airflow.models.dagrun":
+            return SimpleNamespace(DagRun=FakeDagRunModel)
+        return real_import(name)
+
+    monkeypatch.setattr(schedule_module, "import_module", import_fake)
     return fake_module
+
+
+@pytest.mark.usefixtures("fake_dataset_module")
+def test_fake_dataset_module_does_not_replace_airflow_dagrun() -> None:
+    """Keep real Airflow imports isolated from the compat test double."""
+    from airflow.models.dagrun import DagRun
+
+    assert DagRun is not FakeDagRunModel
 
 
 @pytest.fixture
