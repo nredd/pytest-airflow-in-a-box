@@ -416,12 +416,12 @@ def _marker_attribute(module_name: str, name: str) -> str | None:
         name: str containing `"impl"` or `"spec"`.
 
     Returns:
-        str | None containing the marker attribute, or None when its module is unavailable.
+        str | None containing the marker attribute, or None when the marker is unavailable.
     """
 
     try:
         hookimpl = import_module(module_name).hookimpl
-    except ImportError:
+    except (ImportError, AttributeError):
         return None
     return f"{hookimpl.project_name}_{name}"
 

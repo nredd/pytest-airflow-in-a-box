@@ -66,14 +66,11 @@ whole 24-leg compat matrix. Two things make that number honest instead of a lie:
   run pytest` skips this and will undercount coverage -- use `make test` (or `uv run
   coverage run -m pytest` with the same env vars) when you need a real number.
 - **Probe doubles for platform-only branches.** Code that branches on OS (e.g.
-  `storage/locate.py`'s `ctypes.CDLL`/`ctypes.windll` calls) is covered by faking the
-  platform object, not by adding an OS-specific CI leg. See
-  `tests/storage/test_locate.py` for the pattern: `_FakeLinuxLibc`/`_FakeDarwinLibc`
-  monkeypatch `ctypes.CDLL` to hit the Linux/Darwin `statfs` branches, and
-  `test_windows_drive_probe_with_fake_windll` forces `os.name = "nt"` and monkeypatches
-  `ctypes.windll` to hit the Windows branch -- all reachable and asserted on whatever OS
-  CI happens to run on. Reuse this pattern rather than skipping coverage on
-  platform-specific code.
+  `storage/locate.py`'s `ctypes.CDLL` calls) is covered by faking the platform object,
+  not by adding an OS-specific CI leg. See `tests/storage/test_locate.py` for the
+  pattern: `_FakeLinuxLibc`/`_FakeDarwinLibc` monkeypatch `ctypes.CDLL` to hit the
+  Linux/Darwin `statfs` branches on any CI platform. Reuse this pattern rather than
+  skipping coverage on platform-specific code.
 
 ## Adding a compat-suite test
 

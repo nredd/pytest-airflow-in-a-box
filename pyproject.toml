@@ -226,7 +226,7 @@ piab = [
 ]
 
 [tool.coverage.report]
-# Full bar restored 2026-08-07: subprocess measurement plus fake-libc/windll
+# Full bar restored 2026-08-07: subprocess measurement plus fake-libc
 # probes made every platform branch reachable on any single platform.
 fail_under = 100
 show_missing = true

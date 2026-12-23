@@ -7,7 +7,7 @@ import sys
 from collections.abc import Iterator
 from importlib import metadata
 from pathlib import Path
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
@@ -1633,7 +1633,7 @@ def test_v3_checks_degrade_conservatively_when_their_airflow_submodule_is_unimpo
     `_provider_owning_distribution`'s docstring for the same distinction from the other
     direction) -- an uncertified installed release (a pre-release build, or a future
     release this project has not certified yet) that has moved or removed one of these
-    internal submodules must degrade the same conservative way `_listener_hookspecs`
+    internal submodules must degrade the same conservative way `_hookspecs`
     already does for a listener hookspec module, not raise out of `check_component` for
     an environment reason that has nothing to do with the checked component.
     `monkeypatch.setitem(sys.modules, name, None)` is the standard way to make Python's
@@ -1655,6 +1655,7 @@ def test_v3_checks_degrade_conservatively_when_their_airflow_submodule_is_unimpo
 @pytest.mark.parametrize(
     ("classifier_name", "blocked_module"),
     [
+        ("_is_listener", "airflow.listeners"),
         ("_is_xcom", "airflow.sdk.bases.xcom"),
         ("_is_weight_strategy", "airflow.task.priority_strategy"),
         ("_is_notifier", "airflow.sdk.bases.notifier"),
@@ -1694,16 +1695,33 @@ def test_listener_checks_degrade_when_marker_module_is_unimportable(
     assert list(compat_components._check_listener_sdk_manager_only(object())) == []
 
 
+@pytest.mark.parametrize("module_name", ["airflow.listeners", "airflow.policies"])
+def test_marker_attribute_degrades_when_hookimpl_is_missing(
+    monkeypatch: pytest.MonkeyPatch, module_name: str
+) -> None:
+    """Return None when a marker module has no hook implementation marker.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the marker module.
+        module_name: str naming the marker module to replace.
+    """
+
+    monkeypatch.setitem(sys.modules, module_name, ModuleType(module_name))
+    assert compat_components._marker_attribute(module_name, "impl") is None
+
+
 def test_policy_hookspecs_degrades_conservatively_when_airflow_policies_is_unimportable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Return an empty mapping, not raise, when `airflow.policies` cannot import.
 
     Calling the two policy checker functions end-to-end with `airflow.policies` blocked
-    cannot reach this codepath: `_policy_hookimpls` (called first by both checkers)
-    degrades to an empty tuple for the same reason, and both checkers return early on an
-    empty `impls` before ever calling `_policy_hookspecs`. This unit-level call is the
-    only way to actually exercise this function's own guard.
+    cannot reach this codepath: `_hookimpls` (called first by both checkers) degrades
+    to an empty tuple for the same reason, and both checkers return early on an empty
+    `impls` before ever calling `_hookspecs`. This unit-level call exercises its guard.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch blocking the policy marker module.
     """
 
     monkeypatch.setitem(sys.modules, "airflow.policies", None)
@@ -1714,7 +1732,11 @@ def test_policy_hookspecs_degrades_conservatively_when_airflow_policies_is_unimp
 def test_policy_hookimpls_degrades_conservatively_when_airflow_policies_is_unimportable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Return an empty tuple, not raise, when `airflow.policies` cannot import."""
+    """Return an empty tuple, not raise, when `airflow.policies` cannot import.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch blocking the policy marker module.
+    """
 
     monkeypatch.setitem(sys.modules, "airflow.policies", None)
 
@@ -1727,7 +1749,11 @@ def test_policy_hookimpls_degrades_conservatively_when_airflow_policies_is_unimp
 def test_is_policy_degrades_conservatively_when_airflow_policies_is_unimportable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Return False, not raise, when `airflow.policies` cannot import."""
+    """Return False, not raise, when `airflow.policies` cannot import.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch blocking the policy marker module.
+    """
 
     monkeypatch.setitem(sys.modules, "airflow.policies", None)
 

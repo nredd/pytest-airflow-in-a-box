@@ -233,7 +233,7 @@ jobs:
           pattern: coverage-*
           merge-multiple: true
       - name: Combine and report
-        # Every 3.x leg runs the full suite with fake-libc/windll probes; the three
+        # Every 3.x leg runs the full suite with fake-libc probes; the three
         # `airflow2` legs run only `tests/enduser` (the consumer contract -- labeled
         # `consumer contract only` in the checks list and `-enduser` in artifact
         # names), so the 100% bar holds as the UNION across legs, with the 2.x-only

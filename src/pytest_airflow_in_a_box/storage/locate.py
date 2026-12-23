@@ -424,7 +424,7 @@ def is_network_filesystem(
     """Determine whether a path has network filesystem semantics.
 
     macOS classification uses the Darwin ``statfs(2)`` type name and ``MNT_LOCAL``
-    flag. Unprobeable macOS paths and unknown Windows drives are conservatively
+    flag. Unprobeable macOS paths and unsupported platforms are conservatively
     treated as network-backed.
 
     Parameters:
