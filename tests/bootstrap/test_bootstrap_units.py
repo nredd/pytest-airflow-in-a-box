@@ -474,6 +474,28 @@ def test_worker_environment_mismatch_fails_loudly(
         bootstrap.load_initial_state(config, [])
 
 
+def test_worker_executor_drift_without_an_override_fails_loudly(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Report an executor change that no ``airflow_config`` line declares.
+
+    Parameters:
+        tmp_path: pathlib.Path receiving the run artifact layout.
+        monkeypatch: pytest.MonkeyPatch installing the mismatched environment.
+    """
+
+    state = replace(_artifact_state(tmp_path / "run"), executor="LocalExecutor")
+    _inherit(state, monkeypatch)
+    monkeypatch.setenv("AIRFLOW__CORE__EXECUTOR", "CeleryExecutor")
+
+    ini: dict[str, object] = {"airflow_config": [], "airflow_worker_env_drift": "error"}
+    config: Any = SimpleNamespace(getini=ini.__getitem__, stash=pytest.Stash())
+
+    with pytest.raises(pytest.UsageError, match="disagrees with state: `AIRFLOW__CORE__EXECUTOR`"):
+        bootstrap.load_initial_state(config, [])
+
+
 def test_worker_environment_mismatch_on_plugins_folder_fails_loudly(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

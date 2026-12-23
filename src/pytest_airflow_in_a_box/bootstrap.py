@@ -1054,6 +1054,15 @@ def load_initial_state(config: pytest.Config, args: list[str]) -> BootstrapState
     mismatched = sorted(
         name for name, value in expected_environment.items() if os.environ.get(name) != value
     )
+    if EXECUTOR_ENVIRONMENT_VARIABLE in mismatched:
+        # Deferred: `ini_config` imports this module.
+        from pytest_airflow_in_a_box.ini_config import parse_ini_overrides
+
+        # The controller applied `airflow_config` on top of bootstrap, and the executor is
+        # the one variable both set, so inheriting the declared override is not drift.
+        declared = parse_ini_overrides(config).get(("core", "executor"))
+        if declared is not None and os.environ.get(EXECUTOR_ENVIRONMENT_VARIABLE) == declared:
+            mismatched.remove(EXECUTOR_ENVIRONMENT_VARIABLE)
     if mismatched:
         # Resolved only on the drift path: a healthy run must not be aborted by a
         # malformed value for an option that would never have been consulted.

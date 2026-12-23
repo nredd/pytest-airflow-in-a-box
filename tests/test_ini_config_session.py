@@ -41,6 +41,39 @@ def test_overrides_reach_the_configuration_parser(pytester: pytest.Pytester) -> 
     result.assert_outcomes(passed=1)
 
 
+def test_executor_override_wins_over_airflow_executor_under_xdist(
+    pytester: pytest.Pytester,
+) -> None:
+    """Keep the documented ``airflow_config`` precedence on xdist workers.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+    """
+
+    pytester.makefile(
+        ".ini",
+        pytest="""
+        [pytest]
+        airflow_executor = SequentialExecutor
+        airflow_config =
+            core.executor = LocalExecutor
+        """,
+    )
+    pytester.makepyfile(
+        """
+        from airflow.configuration import conf
+
+
+        def test_declared_override_wins():
+            assert conf.get("core", "executor") == "LocalExecutor"
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-q", "-n", "2")
+
+    result.assert_outcomes(passed=1)
+
+
 def test_overrides_precede_consumer_conftest_import(pytester: pytest.Pytester) -> None:
     """Assign every declared variable before pytest imports a single consumer conftest.
 
