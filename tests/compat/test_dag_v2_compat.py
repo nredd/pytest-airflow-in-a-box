@@ -891,7 +891,7 @@ class _FakeV2CleanupSession:
         """Return the fake row for one key.
 
         Parameters:
-            model: object ignored.
+            model: object whose class name determines the fake row.
             key: object naming the row.
 
         Returns:

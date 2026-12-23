@@ -519,11 +519,9 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
     the same persisted `TaskInstance` is what advances it past `up_for_retry`.
     `ignore_task_deps` bypasses Airflow's own "Not In Retry Period" dependency, which
     would otherwise hold the instance for the real `retry_delay` -- state math, not a
-    wall-clock wait. Bumping `try_number` before each `run_ti` call mirrors the same
-    scheduler-shaped step Airflow's own `Dag.test()` takes before every attempt
-    (`airflow.sdk.definitions.dag`), including the first, since a direct `run_ti` call
-    does not; skipping the first bump would leave `try_number` one behind Airflow's own
-    bookkeeping and understate how close a retry is to exhausting `max_tries`. Airflow
+    wall-clock wait. `run_ti` itself advances `try_number` for a new attempt, mirroring
+    the scheduler-shaped step Airflow's own `Dag.test()` takes before every attempt
+    (`airflow.sdk.definitions.dag`), so the caller never increments it by hand. Airflow
     2.x's pre-2.10 `try_number` is a read-only derived property rather than a plain
     column, so this recipe is 3.x-only -- matching the `airflow.sdk` import the doc
     example already requires.
