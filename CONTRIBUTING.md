@@ -29,8 +29,8 @@ make all
 uv run prek run --all-files
 ```
 
-`make all` chains `format`, `lint`, `type`, `test`, `lock`, and `build` -- it is the same
-pipeline CI runs. `make help` lists every target with a one-line description.
+`make all` is described in [Run the gate](docs/development.md#run-the-gate).
+`make help` lists every target with a one-line description.
 
 Changes require tests, complete type annotations, and documentation for public behavior.
 Fix type and lint failures at the source; inline suppression directives (`noqa`, `type:

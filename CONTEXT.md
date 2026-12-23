@@ -32,8 +32,9 @@ directly, with a property pre-seeded, is the test seam for a check -- no monkeyp
 The portable, fan-out-eligible representation of one parsed Dag folder (`dagcorpus.py`):
 `dags` (a `dag_id`-keyed map of `CorpusDag` records -- tags, tasks, `fileloc`,
 `can_be_scheduled`, `catchup`, and, when serialized, `serialized`), `import_errors`,
-`dagbag_stats`, and `runtime_lookups`. The same value backs both the public `dag_corpus`
-fixture and the bundled smoke catalog's `SmokeContext.corpus`.
+`dagbag_stats`, and `runtime_lookups`. `dags`/`import_errors` are read-only
+`MappingProxyType` views, not plain `dict`s. The same value backs both the public
+`dag_corpus` fixture and the bundled smoke catalog's `SmokeContext.corpus` (see ADR 0004).
 
 **dag_corpus**:
 The public, session-scoped fixture wrapping `get_dag_corpus`. For repository-defined checks

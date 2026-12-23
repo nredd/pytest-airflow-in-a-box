@@ -58,7 +58,7 @@ Two options sound alike because they feed different consumers:
 
 | Option | Feeds |
 | --- | --- |
-| `--dag-folder` / `airflow_dags_folder` | `dag_bag`, `run_dag`, the smoke catalog, and `dag_corpus` |
+| `--dag-folder` / `airflow_dags_folder` | `dag_bag`, executor-driven `run_dag`, the smoke catalog, and `dag_corpus` |
 | `--collect-dag-folder` / `airflow_collect_dags_folder` | Per-file Dag collection |
 
 ## Dag coverage

@@ -23,7 +23,8 @@ structural `DagModelRow` protocol rather than the ORM class), and `sync_dagbag_t
 (upstream's mutate-then-resync shape, re-running the persistence sequence without
 `persist_dag`'s delete-on-failure cleanup).
 
-Run-id and date defaults are covered by [ADR 0003](0003-dag-maker-run-default-parity.md).
+The run-id decision is superseded by [ADR 0003](0003-dag-maker-run-default-parity.md), which
+also covers date defaults.
 
 Consequences: `serialized=` / `need_serialized_dag` no longer change behavior (a suite
 can no longer assert "not serialized" via `serialized_dag is None` after exit); the

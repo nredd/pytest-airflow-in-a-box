@@ -34,7 +34,7 @@ creates, never the explicit base itself. It rejects an explicit network or unkno
 unless `--allow-network-airflow-home` acknowledges SQLite's locking risk.
 
 Retention defaults to `failed`: keep the run directory after any non-passing exit, including a
-crash. A passing run and a run that collects no tests count as clean, so both remove it. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
+crash, except a run that collects no tests, which counts as clean like a passing run. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
 roots with `--airflow-home-retention-count` (default `3`). A retained directory is always
 reported. Postgres containers stop regardless of retention.
 
