@@ -518,8 +518,8 @@ def test_timetable_serialize_not_json_rejects_a_non_dict_payload() -> None:
 
 
 # ---------------------------------------------------------------------------
-# Phase 1b: xcom, weight-strategy, notifier, secrets-backend, policy, plugin,
-# and provider checks and classifiers
+# Phase 1b: xcom, weight-strategy, notifier, secrets-backend, policy, and plugin
+# checks and classifiers
 # ---------------------------------------------------------------------------
 
 

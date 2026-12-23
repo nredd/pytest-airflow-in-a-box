@@ -17,7 +17,7 @@ Use this plugin when your team owns Airflow behavior that must work before deplo
 
 - Run and inspect Dags from your repository.
 - Exercise custom operators, hooks, sensors, TaskFlow decorators, or connection types.
-- Validate timetables, listeners, executors, policies, providers, and other extensions.
+- Validate timetables, listeners, executors, policies, and other extensions.
 - Test code against a live Airflow REST API.
 - Keep one test suite working while migrating from Airflow 2 to 3.
 

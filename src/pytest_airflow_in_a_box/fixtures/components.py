@@ -38,11 +38,11 @@ LOGGER = logging.getLogger(__name__)
 # The kinds `round_trip()` can classify unambiguously: each takes a bare component
 # positionally and nothing else structurally identifies it. `POLICY` is excluded on
 # purpose -- it has no bare-component form, only `**hookname_to_callable` -- and so are
-# the remaining static-check-only kinds (`XCOM`, `NOTIFIER`, `PROVIDER`), which
+# the remaining static-check-only kinds (`XCOM`, `NOTIFIER`), which
 # `ComponentRegistry` never registers at all: an XCom backend is configured once for
-# the whole run via the `airflow_xcom_backend` ini (#112), and a notifier/provider is
-# referenced directly in Dag code, never through a process-global registry a sandbox
-# would need to revert. `TIMETABLE` and `WEIGHT_STRATEGY` joined in #114: Dag
+# the whole run via the `airflow_xcom_backend` ini (#112), and a notifier is referenced
+# directly in Dag code, never through a process-global registry a sandbox would need
+# to revert. `TIMETABLE` and `WEIGHT_STRATEGY` joined in #114: Dag
 # serialization resolves both by qualname through the plugins manager, so both have a
 # real registration for the sandbox to make and revert.
 _ROUND_TRIP_KINDS = (

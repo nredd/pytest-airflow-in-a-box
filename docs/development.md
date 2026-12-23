@@ -53,7 +53,7 @@ operators, TaskFlow and mapping, hooks and connections, SQLite provider SQL, sen
 deferral, callbacks and retries, assets, provider packages, `DagBag`/collection,
 logging, `xdist`, and REST API CRUD.
 
-Provider discovery gets two angles: `tests/enduser/test_isolated_discovery.py` (marked
+Provider discovery: `tests/enduser/test_isolated_discovery.py` (marked
 `airflow_isolated`) registers a provider's `apache_airflow_provider` entry point through a
 synthetic distribution in a one-shot child process and resolves it through a live
 `ProvidersManager`, and `check_component`'s `ComponentKind.PROVIDER` checks catch the same

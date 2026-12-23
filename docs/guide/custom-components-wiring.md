@@ -95,7 +95,9 @@ Install a real package into the test environment and assert that Airflow's manag
 Only this path verifies the entry points in the built package.
 
 Before packaging -- or for mutually exclusive distributions -- use `airflow_isolated` to create
-synthetic distribution metadata in a one-shot child:
+synthetic distribution metadata in a one-shot child. The returned provider information must
+use the marker's PEP 503-normalized `name` as its `package-name` (for example,
+`My_Provider` becomes `my-provider`):
 
 ```python
 import pytest
