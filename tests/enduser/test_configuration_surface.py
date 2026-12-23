@@ -22,7 +22,7 @@ from pathlib import Path
 
 import pytest
 
-from piab.types import AirflowConfigure
+from painbox.types import AirflowConfigure
 
 pytestmark = pytest.mark.compat
 

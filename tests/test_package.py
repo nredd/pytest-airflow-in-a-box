@@ -361,18 +361,18 @@ def test_component_helpers_do_not_import_airflow() -> None:
 
 
 def test_alias_resolves_public_submodules_lazily() -> None:
-    """Resolve `piab.<module>` on demand without breaking the inert bare import.
+    """Resolve `painbox.<module>` on demand without breaking the inert bare import.
 
     The bare `import pytest_airflow_in_a_box` must stay Airflow-free, and the first
     attribute access must import the submodule via the PEP 562 `__getattr__` -- the
     subprocess keeps both checks unpolluted by this test module's own imports.
     """
     script = (
-        "import sys; import pytest_airflow_in_a_box as piab; "
+        "import sys; import pytest_airflow_in_a_box as painbox; "
         "assert 'pytest_airflow_in_a_box.matchers' not in sys.modules; "
         "assert 'airflow' not in sys.modules; "
-        "assert piab.matchers.succeeded(21) is not None; "
-        "assert piab.matchers is sys.modules['pytest_airflow_in_a_box.matchers']"
+        "assert painbox.matchers.succeeded(21) is not None; "
+        "assert painbox.matchers is sys.modules['pytest_airflow_in_a_box.matchers']"
     )
 
     subprocess.check_output([sys.executable, "-c", script], text=True)
@@ -394,11 +394,11 @@ def test_alias_rejects_nonexistent_names() -> None:
         _ = pytest_airflow_in_a_box.nonexistent
 
 
-@pytest.mark.parametrize("package_name", ["pytest_airflow_in_a_box", "piab"])
+@pytest.mark.parametrize("package_name", ["pytest_airflow_in_a_box", "painbox"])
 def test_type_checking_reexports_match_public_modules(package_name: str) -> None:
     """Keep each package's `TYPE_CHECKING` re-export block synchronized with the source tree.
 
-    The block gives `piab.<module>` attribute access real static types; a public module
+    The block gives `painbox.<module>` attribute access real static types; a public module
     missing from it silently degrades to `Any` in consumer annotations, so the name set
     must equal the globbed public modules and subpackages, and every name must resolve
     at runtime through `__getattr__`.

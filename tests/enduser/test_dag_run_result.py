@@ -19,7 +19,7 @@ import pytest
 from airflow.triggers.base import BaseTrigger, TriggerEvent
 from airflow.utils.state import DagRunState, TaskInstanceState
 
-from piab.matchers import (
+from painbox.matchers import (
     deferred,
     failed,
     not_run,
@@ -27,8 +27,8 @@ from piab.matchers import (
     succeeded,
     upstream_failed,
 )
-from piab.taskinstance import execute_dag_run
-from piab.types import DagMaker
+from painbox.taskinstance import execute_dag_run
+from painbox.types import DagMaker
 
 pytestmark = [pytest.mark.compat, pytest.mark.db_test]
 

@@ -173,7 +173,7 @@ def test_a_dag_outside_the_dag_folder_is_refused_before_any_metadata_is_written(
         import pytest
         from airflow.sdk import DAG, task
 
-        from piab.taskinstance import ExecutorRunError
+        from painbox.taskinstance import ExecutorRunError
 
 
         def _build_dag():

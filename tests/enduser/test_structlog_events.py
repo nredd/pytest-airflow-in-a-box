@@ -6,8 +6,8 @@ import pytest
 import structlog
 from airflow.sdk import task
 
-from piab.logging import StructlogCapture
-from piab.types import DagMaker
+from painbox.logging import StructlogCapture
+from painbox.types import DagMaker
 
 pytestmark = [pytest.mark.compat, pytest.mark.db_test]
 

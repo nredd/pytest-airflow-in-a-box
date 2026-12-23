@@ -18,8 +18,8 @@ import pytest
 from airflow.models.renderedtifields import RenderedTaskInstanceFields
 from airflow.utils.state import TaskInstanceState
 
-from piab.matchers import rendered
-from piab.types import DagMaker, RenderTask, RunTask
+from painbox.matchers import rendered
+from painbox.types import DagMaker, RenderTask, RunTask
 
 pytestmark = pytest.mark.compat
 

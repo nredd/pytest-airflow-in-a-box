@@ -16,8 +16,8 @@ from airflow.sdk import Asset, BaseOperator
 from airflow.utils.state import DagRunState
 from airflow.utils.types import DagRunType
 
-from piab.assets import evaluate_asset_schedules
-from piab.taskinstance import execute_dag_run
+from painbox.assets import evaluate_asset_schedules
+from painbox.taskinstance import execute_dag_run
 
 
 class EmitAssetOperator(BaseOperator):
@@ -50,7 +50,7 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 - It returns one unrun, queued `DagRun` per satisfied consumer, in evaluation order. An empty
   tuple means no named condition was satisfied.
 - To run the consumer too, pass a returned run and its Dag:
-  `execute_dag_run(dag_run, dag, session=...)` from `piab.taskinstance`.
+  `execute_dag_run(dag_run, dag, session=...)` from `painbox.taskinstance`.
 - `dag_ids=None` sweeps every pending consumer database-wide. That is serial-only
   for the same reason [`clear_db`](../internals/test-environments.md#the-disposable-metadata-database) is: another xdist worker's pending rows are
   indistinguishable from yours.

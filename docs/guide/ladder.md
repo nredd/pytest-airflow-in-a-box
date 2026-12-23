@@ -94,7 +94,7 @@ dispatch.
 Outcome matchers keep a complete run contract compact:
 
 ```python
-from piab.matchers import failed, succeeded, upstream_failed
+from painbox.matchers import failed, succeeded, upstream_failed
 
 assert result == {
     "produce": succeeded(21),

@@ -19,8 +19,8 @@ import pytest
 from airflow.triggers.base import BaseTrigger, TriggerEvent
 from airflow.utils.state import TaskInstanceState
 
-from piab.taskinstance import TriggerExecutionError, run_trigger
-from piab.types import DagMaker
+from painbox.taskinstance import TriggerExecutionError, run_trigger
+from painbox.types import DagMaker
 
 pytestmark = pytest.mark.compat
 

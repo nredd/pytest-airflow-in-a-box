@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
 
-from piab.matchers import skipped, succeeded
-from piab.types import DagMaker, RunTask
+from painbox.matchers import skipped, succeeded
+from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
 

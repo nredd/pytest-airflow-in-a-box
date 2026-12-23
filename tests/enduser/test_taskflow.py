@@ -16,7 +16,7 @@ from typing import Any
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
 
-from piab.types import DagMaker, RunTask
+from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
 

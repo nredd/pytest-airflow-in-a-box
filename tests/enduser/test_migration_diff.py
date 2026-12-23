@@ -17,7 +17,7 @@ from textwrap import dedent
 
 import pytest
 
-from piab import artifact
+from painbox import artifact
 
 
 def _suite(*, pass_body: str = "assert True") -> str:

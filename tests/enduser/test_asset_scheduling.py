@@ -17,8 +17,8 @@ import pytest
 from airflow.utils.state import DagRunState
 from airflow.utils.types import DagRunType
 
-from piab.assets import evaluate_asset_schedules
-from piab.types import DagMaker
+from painbox.assets import evaluate_asset_schedules
+from painbox.types import DagMaker
 from pytest_airflow_in_a_box._compat.asset_schedule import DATASET_CONDITION_REQUIRED_ABOVE
 from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, resolve_capabilities
 

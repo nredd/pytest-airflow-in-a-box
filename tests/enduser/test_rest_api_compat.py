@@ -8,8 +8,8 @@ from typing import Any
 import pytest
 from airflow.providers.standard.operators.empty import EmptyOperator
 
-from piab.fixtures.api import AirflowApiClient
-from piab.types import AirflowConnections, DagMaker
+from painbox.fixtures.api import AirflowApiClient
+from painbox.types import AirflowConnections, DagMaker
 
 pytestmark = [pytest.mark.compat, pytest.mark.api_test, pytest.mark.db_test]
 

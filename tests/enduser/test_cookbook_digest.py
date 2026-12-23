@@ -13,7 +13,7 @@ from airflow.models.asset import AssetEvent, AssetModel
 from airflow.sdk import Asset, BaseOperator
 from sqlalchemy import select
 
-from piab.types import DagMaker
+from painbox.types import DagMaker
 
 pytestmark = pytest.mark.compat
 

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Any, cast
 import pytest
 
 if TYPE_CHECKING:
-    from piab.types import ComponentRegistry, DagMaker
+    from painbox.types import ComponentRegistry, DagMaker
 
 pytestmark = pytest.mark.compat
 

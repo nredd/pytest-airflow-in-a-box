@@ -124,14 +124,14 @@ __all__ = ("__version__",)
 
 
 def __getattr__(name: str) -> ModuleType:
-    """Resolve public submodules lazily so `import pytest_airflow_in_a_box as piab` works.
+    """Resolve public submodules lazily so `import pytest_airflow_in_a_box as painbox` works.
 
     Eagerly importing submodules here would defeat the import-light contract, and
-    `from piab.module import name` off a bare alias cannot work at all -- `as` only binds a
-    local name while `from X import Y` re-resolves `X` through `sys.modules` by its literal
-    string (the shipped `piab` mirror package covers that spelling instead). Attribute
-    access off the alias (`piab.matchers.succeeded`) is what this supports, per PEP 562;
-    the `TYPE_CHECKING` re-exports above give the same attributes real static types.
+    `from painbox.module import name` off a bare alias cannot work at all -- `as` only binds
+    a local name while `from X import Y` re-resolves `X` through `sys.modules` by its
+    literal string (the shipped `painbox` mirror package covers that spelling instead).
+    Attribute access off the alias (`painbox.matchers.succeeded`) is what this supports, per
+    PEP 562; the `TYPE_CHECKING` re-exports above give the same attributes real static types.
 
     Parameters:
         name: str attribute requested on the package.

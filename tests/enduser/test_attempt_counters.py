@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from test_triggers import DeferredOperator
 
-from piab.matchers import succeeded
-from piab.types import DagMaker
+from painbox.matchers import succeeded
+from painbox.types import DagMaker
 
 pytestmark = [pytest.mark.compat, pytest.mark.requires_airflow3]
 

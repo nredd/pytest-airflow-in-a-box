@@ -17,7 +17,7 @@ Trigger-only tests cannot catch broken serialization or a mismatched resume payl
 loop. It needs no triggerer job, `DagRun`, or metadata database:
 
 ```python
-from piab.taskinstance import run_trigger
+from painbox.taskinstance import run_trigger
 
 
 def test_trigger_fires():
