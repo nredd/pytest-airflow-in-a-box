@@ -10,7 +10,7 @@ from __future__ import annotations
 import sys
 from dataclasses import replace
 from datetime import datetime, timezone
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
 
@@ -916,12 +916,10 @@ def test_archived_attempts_are_deleted_with_their_run(
         per_attempt_rows: bool selecting the 3.4 `TaskInstance` shape.
     """
 
-    from airflow.models.taskinstance import TaskInstance
-
-    if per_attempt_rows:
-        monkeypatch.setattr(TaskInstance, "working_set", True, raising=False)
-    else:
-        monkeypatch.delattr(TaskInstance, "working_set", raising=False)
+    taskinstance = ModuleType("airflow.models.taskinstance")
+    model = SimpleNamespace(working_set=True) if per_attempt_rows else SimpleNamespace()
+    taskinstance.__dict__["TaskInstance"] = model
+    monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
     delete = MagicMock()
     monkeypatch.setattr("sqlalchemy.delete", delete)
     session = MagicMock()
