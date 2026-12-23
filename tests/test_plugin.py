@@ -105,7 +105,7 @@ def test_incompatibility_renders_per_test_errors_under_xdist(
     pytester.makeconftest(_BROKEN_INSTALLATION_CONFTEST)
     pytester.makepyfile(test_broken=_DATABASE_SUITE)
 
-    result = pytester.runpytest_subprocess("-n", "2")
+    result = pytester.runpytest_subprocess("-n", "2", "--tb=short")
 
     result.assert_outcomes(errors=2)
     output = result.stdout.str() + result.stderr.str()

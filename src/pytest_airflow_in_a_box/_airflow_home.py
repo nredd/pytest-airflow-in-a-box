@@ -12,8 +12,7 @@ backend. ``retain_airflow_home`` resolves a retention policy -- ``all`` / ``fail
 ``none``, defaulting to ``failed`` -- that decides whether ``bootstrap``'s
 ``shutil.rmtree`` runs at all, and ``terminal_summary`` reports a surviving directory
 next to the run's failures rather than only in the startup header. The vocabulary and
-the default deliberately mirror pytest's own ``tmp_path_retention_policy``, which
-``defaults.INI_DEFAULTS`` already re-registers a ``failed`` default for.
+the default deliberately mirror pytest's own ``tmp_path_retention_policy``.
 
 The cleanup closure receives no arguments and never sees the session outcome, so it is
 threaded through the config stash in two steps. ``mark_session_started`` writes a

@@ -41,8 +41,8 @@ native Windows support) -- use WSL2.
   `release.yml` waits for a successful `main` push CI run on the exact tagged commit.
   If a later push cancels that CI run, rerun CI for the tagged SHA, then rerun Release
 
-Everything goes through `uv`. There is no pytest ini section -- `defaults.py` supplies
-zero-ini defaults on purpose.
+Everything goes through `uv`. The repo's pytest settings live in
+`[tool.pytest.ini_options]`; the plugin overrides no pytest default.
 
 ## Hard rules
 
@@ -78,7 +78,7 @@ zero-ini defaults on purpose.
 - `db.py` -- registry-driven metadata DB cleanup (`clear_db`, `TableGroup`)
 - `components.py` -- registry-driven static conformance checks for custom timetables,
   listeners, and executors (`check_component`, `ComponentKind`)
-- `defaults.py` -- zero-ini pytest defaults and narrowed warning filters
+- `defaults.py` -- warning filters for the booted Airflow stack
 - `ini_config.py` -- the `airflow_config` ini option: grammar, bootstrap-owned denylist,
   and pre-conftest application
 - `smoke.py` / `doctor.py` / `dagcorpus.py` --

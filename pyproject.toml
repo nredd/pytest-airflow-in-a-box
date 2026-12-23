@@ -106,6 +106,14 @@ conflicts = [
     ],
 ]
 
+[tool.pytest.ini_options]
+addopts = ["--tb=short", "-ra", "--durations=20"]
+tmp_path_retention_policy = "failed"
+filterwarnings = [
+    "error::pytest.PytestCollectionWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
+
 [tool.ruff]
 required-version = "==0.17.8"
 target-version = "py311"

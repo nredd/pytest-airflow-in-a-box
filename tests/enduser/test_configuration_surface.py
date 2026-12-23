@@ -7,9 +7,8 @@ family-independent -- they read pytest configuration and the plugin's own bootst
 touch neither the metadata database nor any versioned Airflow internal -- so nothing here is
 gated behind `requires_airflow3`.
 
-This repo deliberately ships no pytest ini section of its own (`defaults.py` supplies zero-ini
-defaults), so the declarative half is exercised through a nested session with a real ini file
-rather than by declaring overrides here.
+The declarative half is exercised through a nested session with a real ini file
+rather than by declaring overrides in this repo's own config.
 
 References:
     https://github.com/nredd/pytest-airflow-in-a-box/issues/202

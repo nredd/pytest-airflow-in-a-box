@@ -36,10 +36,7 @@ from pytest_airflow_in_a_box.certification import warn_if_airflow_uncertified
 from pytest_airflow_in_a_box.defaults import (
     apply_bootstrap_warning_filters,
     apply_default_filterwarnings,
-    apply_filterwarnings,
-    apply_option_defaults,
     register_default_filterwarnings_option,
-    register_ini_defaults,
 )
 from pytest_airflow_in_a_box.doctor import render_doctor_report
 from pytest_airflow_in_a_box.fixtures import (
@@ -126,12 +123,8 @@ __all__ = (
 )
 
 
-@pytest.hookimpl(trylast=True)
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Register bootstrap options before pytest's early command-line parse.
-
-    Runs ``trylast`` so re-registered builtin ini defaults land after
-    pytest's own registrations; the last registration for a name wins.
 
     Parameters:
         parser: pytest.Parser receiving command-line and ini options.
@@ -311,7 +304,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     record.register_options(parser)
     baseline.register_options(parser)
     register_default_filterwarnings_option(parser)
-    register_ini_defaults(parser)
 
 
 def pytest_load_initial_conftests(
@@ -398,8 +390,6 @@ def pytest_configure(config: pytest.Config) -> None:
     validate_smoke_conflict(config)
     configure_report_dir(config)
     configure_reporting(config)
-    apply_option_defaults(config)
-    apply_filterwarnings(config)
     apply_default_filterwarnings(config)
     record.configure(config)
     warn_if_migration_strict_is_a_noop(config)

@@ -105,7 +105,7 @@ selection.
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
-| `airflow_default_filterwarnings` | linelist | `ignore:No path_separator found in configuration:DeprecationWarning` | Warning filters replayed inside metadata bootstrap and prepended to pytest's `filterwarnings`. Defining this option, even as empty, replaces the default. |
+| `airflow_default_filterwarnings` | linelist | alembic `path_separator`, Flask-AppBuilder, Flask-SQLAlchemy and Starlette 422 deprecation ignores | Warning filters replayed inside metadata bootstrap and prepended to pytest's `filterwarnings`. Defining this option, even as empty, replaces the default. |
 
 Lines use pytest's `filterwarnings` syntax and are parsed during configuration, so malformed
 values are usage errors rather than failures during database bootstrap.
@@ -126,16 +126,8 @@ for everything else.
 | `-m EXPR`, `-k EXPR`, `--deselect=NODEID` | Select generated smoke items through normal pytest collection; see [smoke selection](smoke.md#selection-and-configuration). |
 | `--cov=SOURCE`, `--no-cov` | Owned by pytest-cov. Doctor reads them only to diagnose whether the Dag folder is measured; see [coverage verdicts](diagnostics.md#coverage-verdicts). |
 | `--log-file=PATH`, `--log-file-level=LEVEL`, `--log-level=LEVEL`, `--junit-xml=PATH` | Explicit destinations or levels override values derived from `--airflow-report-dir`; see [report artifacts](../guide/ci/github-action.md#report-artifacts). |
-| `--tb=STYLE`, `-r CHARS`, `--durations=N` | Pytest built-ins whose untouched defaults become `short`, `a`, and `20`. Any non-default explicit value survives. |
 | `-q`, `--no-header` | Suppress the plugin's `AIRFLOW_HOME` session-header line along with pytest's normal header. |
 | `--max-warnings=N` | Pytest raises this failure after retention is decided; use `--airflow-home-retention=all` when investigating such a run. [Known retention edge](../internals/test-environments.md#the-isolated-airflow_home) |
-
-The plugin also re-registers two pytest builtin ini names. User values still win:
-
-| INI option | Pytest default | Plugin default |
-| --- | --- | --- |
-| `tmp_path_retention_policy` | `all` | `failed` |
-| `tmp_path_retention_count` | `3` | `3` |
 
 ## `airflow_config`
 

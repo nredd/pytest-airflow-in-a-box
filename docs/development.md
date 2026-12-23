@@ -68,14 +68,14 @@ FileNotFoundError: .../pytest-current
 ```
 
 The race is pytest's cleanup of the dangling `pytest-current` symlink in the shared
-`pytest-of-<user>/` root. This plugin's zero-ini
-`tmp_path_retention_policy = "failed"` default -- pytest's own is `"all"` -- makes the race more
-likely than in a bare pytest installation. The isolated `AIRFLOW_HOME` is not involved; it is
+`pytest-of-<user>/` root. This repo's
+`tmp_path_retention_policy = "failed"` setting -- pytest's own default is `"all"` -- makes the
+race more likely. The isolated `AIRFLOW_HOME` is not involved; it is
 a per-session `mkdtemp` outside `pytest-of-<user>/`.
 
 Two ways to avoid it, cheapest first:
 
-- `pytest -o tmp_path_retention_policy=all` restores pytest's own default for that run and
+- `pytest -o tmp_path_retention_policy=all` overrides it for that run and
   removes the precondition at no storage cost.
 - `PYTEST_DEBUG_TEMPROOT=<dir>` relocates pytest's own `pytest-of-<user>/` root without
   touching `TMPDIR`, so it does not affect where `AIRFLOW_HOME` lands.
