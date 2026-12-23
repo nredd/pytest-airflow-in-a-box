@@ -60,7 +60,7 @@ Without `run_triggerer=True`, a deferring task simply settles `deferred`. For a 
 assertion, pass the same keyword to `dag_maker.run(...)` or
 [`run_dag(...)`](ladder.md#a-whole-dagrun-real-state); the runner resumes each deferring task
 before settling downstream states. Whole-Dag runs do not raise those task failures; they
-collect them in `result.errors`, so assert `result.success` or `not result.errors`. A trigger
+collect them in `result.errors`, so assert `not result.errors`. A trigger
 that times out or yields no event still raises `TriggerExecutionError`.
 
 ## What is not modeled

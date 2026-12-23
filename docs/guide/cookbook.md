@@ -50,7 +50,7 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 - It returns one unrun, queued `DagRun` per satisfied consumer, in evaluation order. An empty
   tuple means no named condition was satisfied.
 - To run the consumer too, pass a returned run and its Dag:
-  `execute_dag_run(dag_run, dag, session=...)` from `pytest_airflow_in_a_box.taskinstance`.
+  `execute_dag_run(dag_run, dag, session=...)` from `piab.taskinstance`.
 - `dag_ids=None` sweeps every pending consumer database-wide. That is serial-only
   for the same reason [`clear_db`](../internals/test-environments.md#the-disposable-metadata-database) is: another xdist worker's pending rows are
   indistinguishable from yours.

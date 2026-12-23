@@ -108,12 +108,8 @@ available.
 
 ### Deferred tasks in a whole run
 
-Pass `run_triggerer=True` to `dag_maker.run()` or `run_dag()` to fire each deferring task's
-persisted trigger and resume it before downstream states settle. Without it the task settles
-`deferred`. A whole run records exceptions raised by the trigger or the resume method in
-`result.errors` rather than raising them, so assert on `result`. A trigger that times out or
-yields no event raises `TriggerExecutionError`. See
-[Deferred tasks](deferrable-operators.md).
+Pass `run_triggerer=True` to `dag_maker.run()` or `run_dag()` to resume deferring tasks within
+the run. See [Deferred tasks](deferrable-operators.md).
 
 ### Whole-DagRun execution
 
@@ -144,9 +140,10 @@ def test_orders_dag(dag_bag, run_dag):
 ```
 
 `run_dag` persists the Dag under its real `dag_id`. Tests that run the same ID concurrently on
-different xdist workers collide: `run_dag` finds the other worker's row and raises `ValueError`
-instead of overwriting it. Group them with
-`pytest.mark.xdist_group` and use `--dist loadgroup`. The marker has no effect under plain
+different xdist workers collide. `run_dag` raises `ValueError` rather than overwrite a row it
+finds at preflight. Simultaneous registrations can both pass that check and fail with
+`DagPersistenceError` instead. Group them with `pytest.mark.xdist_group` and use
+`--dist loadgroup`. The marker has no effect under plain
 `-n auto`. Serial execution is safe because teardown completes before the next test starts.
 
 ## Executor-driven runs
