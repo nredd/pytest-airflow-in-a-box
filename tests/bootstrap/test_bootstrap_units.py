@@ -1001,8 +1001,7 @@ def test_plugins_source_resolves_a_configured_path(tmp_path: Path) -> None:
 def test_plugins_source_resolves_a_relative_path_against_the_rootpath(tmp_path: Path) -> None:
     """Anchor a relative ini value to `config.rootpath`, not the process CWD.
 
-    Matches the convention already used by `airflow_dags_folder`,
-    `airflow_environments`.
+    Matches the convention already used by `airflow_dags_folder`.
     A CWD-relative resolution would silently vary with the invocation directory and,
     since a relative symlink target resolves relative to the symlink's own directory
     rather than the CWD, would create dangling links pointing nowhere near the source.

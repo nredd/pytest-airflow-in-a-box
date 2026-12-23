@@ -7,7 +7,6 @@ References:
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Protocol
 
 import pytest
@@ -21,7 +20,6 @@ MARKER_DESCRIPTIONS = (
     "api_test: start the isolated Airflow REST API server lazily and publish `api.base_url`",
     "compat: exercise the public plugin surface across certified runtimes",
     "db_test: require the isolated Airflow metadata database (triggers lazy database init)",
-    "environment(name): run only when the named environment's sentinel path exists",
     "need_serialized_dag([enabled]): accepted for upstream compatibility; every Dag "
     "serializes at persistence, so `dag_maker.serialized_dag` no longer needs it",
     "postgres: require a provisioned Postgres metadata database",
@@ -31,7 +29,6 @@ MARKER_DESCRIPTIONS = (
 )
 
 DATABASE_MARKER_NAMES = ("api_test", "db_test")
-ENVIRONMENT_MARKER_NAME = "environment"
 FAMILY_MARKERS: dict[str, AirflowFamily] = {
     "requires_airflow2": AirflowFamily.V2,
     "requires_airflow3": AirflowFamily.V3,
@@ -42,7 +39,6 @@ _FAMILY_LABELS: dict[AirflowFamily, str] = {
     AirflowFamily.V2: "Airflow 2.x",
     AirflowFamily.V3: "Airflow 3.x",
 }
-_ENVIRONMENTS_KEY = pytest.StashKey[dict[str, Path]]()
 
 
 class MarkedNode(Protocol):
@@ -100,79 +96,41 @@ def read_bool_marker(node: MarkedNode, name: str, *, default: bool) -> bool:
     return value
 
 
-def environment_sentinels(config: pytest.Config) -> dict[str, Path]:
-    """Read and cache the configured environment sentinel table.
+def reject_removed_environment_marker(item: MarkedNode) -> None:
+    """Fail an item still carrying the removed `environment` marker.
 
-    Entries come from the ``airflow_environments`` ini line list as
-    ``name = path`` pairs; relative paths resolve against the pytest root.
+    pytest only warns about an unknown marker, so the test would otherwise run without
+    the gate it declares.
+
+    Parameters:
+        item: MarkedNode possibly carrying the removed marker.
+
+    Raises:
+        pytest.fail.Exception: The item carries the marker.
+    """
+
+    if item.get_closest_marker("environment") is not None:
+        pytest.fail(
+            "Marker `environment` was removed; use `pytest.mark.skipif` on the sentinel path",
+            pytrace=False,
+        )
+
+
+def reject_removed_environment_ini(config: pytest.Config) -> None:
+    """Reject the removed `airflow_environments` ini option.
 
     Parameters:
         config: pytest.Config containing the parsed ini configuration.
 
-    Returns:
-        dict[str, pathlib.Path] mapping environment names to sentinel paths.
-
     Raises:
-        pytest.UsageError: An entry is malformed or duplicated.
+        pytest.UsageError: The option is still set.
     """
 
-    if _ENVIRONMENTS_KEY in config.stash:
-        return config.stash[_ENVIRONMENTS_KEY]
-
-    lines: object = config.getini("airflow_environments")
-    if not isinstance(lines, list):
-        raise pytest.UsageError("Ini option `airflow_environments` must be a list of lines")
-    table: dict[str, Path] = {}
-    for line in lines:
-        if not isinstance(line, str):
-            raise pytest.UsageError(
-                f"Ini option `airflow_environments` line must be a string: '{line}'"
-            )
-        name, separator, value = (part.strip() for part in line.partition("="))
-        if not separator or not name or not value:
-            raise pytest.UsageError(
-                f"Ini option `airflow_environments` line must be `name = path`: '{line}'"
-            )
-        if name in table:
-            raise pytest.UsageError(f"Duplicate test environment name: `{name}`")
-        path = Path(value)
-        table[name] = path if path.is_absolute() else config.rootpath / path
-    config.stash[_ENVIRONMENTS_KEY] = table
-    return table
-
-
-def apply_environment_gate(item: pytest.Item) -> None:
-    """Skip one test whose declared environment sentinel is absent.
-
-    Parameters:
-        item: pytest.Item possibly carrying the ``environment`` marker.
-
-    Raises:
-        pytest.UsageError: The marker is malformed or names an unknown environment.
-        pytest.skip.Exception: The environment's sentinel path does not exist.
-    """
-
-    marker = item.get_closest_marker(ENVIRONMENT_MARKER_NAME)
-    if marker is None:
-        return
-    if marker.kwargs or len(marker.args) != 1:
+    if config.getini("airflow_environments"):
         raise pytest.UsageError(
-            f"Marker `{ENVIRONMENT_MARKER_NAME}` requires exactly one environment name"
+            "Ini option `airflow_environments` was removed with the `environment` marker; "
+            "delete it and use `pytest.mark.skipif`"
         )
-    name = marker.args[0]
-    if not isinstance(name, str) or not name:
-        raise pytest.UsageError(
-            f"Marker `{ENVIRONMENT_MARKER_NAME}` argument must be a non-empty string: '{name}'"
-        )
-    sentinels = environment_sentinels(item.config)
-    if name not in sentinels:
-        known = ", ".join(f"`{key}`" for key in sorted(sentinels)) or "none configured"
-        raise pytest.UsageError(
-            f"Unknown test environment `{name}`; configured environments: {known}"
-        )
-    sentinel = sentinels[name]
-    if not sentinel.exists():
-        pytest.skip(f"environment `{name}` unavailable; sentinel missing: '{sentinel}'")
 
 
 def apply_family_gate(item: pytest.Item) -> None:
@@ -228,10 +186,10 @@ def would_family_gate(item: pytest.Item) -> bool:
 
 __all__ = (
     "MarkedNode",
-    "apply_environment_gate",
     "apply_family_gate",
-    "environment_sentinels",
     "read_bool_marker",
     "register_markers",
+    "reject_removed_environment_ini",
+    "reject_removed_environment_marker",
     "would_family_gate",
 )

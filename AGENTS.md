@@ -102,8 +102,7 @@ resolves names lazily, so pytest finds no fixtures or hooks in it.
 `fixtures/`, `storage/`, `enduser/`). `tests/dags/` is a Dag corpus -- data, not test
 modules (`broken.py` is intentionally broken). Many tests drive the plugin through
 pytester `runpytest_subprocess`, which is why the coverage `.pth` exists. Markers:
-`db_test`, `api_test`, `postgres`, `compat`, `smoke`, `need_serialized_dag`,
-`environment`.
+`db_test`, `api_test`, `postgres`, `compat`, `smoke`, `need_serialized_dag`.
 
 ## Style
 

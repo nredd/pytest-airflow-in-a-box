@@ -685,8 +685,7 @@ def _plugins_source(config: pytest.Config) -> Path | None:
 
     A relative value is anchored to ``config.rootpath``, matching normal pytest
     configuration-file semantics and the same convention already used by
-    ``airflow_dags_folder`` and ``airflow_environments``
-    -- not to the process's current working directory,
+    ``airflow_dags_folder`` -- not to the process's current working directory,
     which would otherwise silently vary with the invocation directory and, since a
     relative symlink target resolves relative to the symlink's own directory rather than
     the CWD, would create dangling links pointing nowhere near the configured source.

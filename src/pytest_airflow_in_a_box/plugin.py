@@ -84,9 +84,10 @@ from pytest_airflow_in_a_box.logging import (
 )
 from pytest_airflow_in_a_box.markers import (
     DATABASE_MARKER_NAMES,
-    apply_environment_gate,
     apply_family_gate,
     register_markers,
+    reject_removed_environment_ini,
+    reject_removed_environment_marker,
 )
 from pytest_airflow_in_a_box.migration_strict import (
     apply_migration_strict_filterwarnings,
@@ -240,7 +241,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
     )
     parser.addini(
         "airflow_environments",
-        "Test environment sentinel paths as `name = path` lines.",
+        "Removed; setting it is an error.",
         type="linelist",
         default=[],
     )
@@ -385,6 +386,7 @@ def pytest_configure(config: pytest.Config) -> None:
     _airflow_home.resolve_retention_policy(config)
     _airflow_home.resolve_retention_count(config)
     register_markers(config)
+    reject_removed_environment_ini(config)
     validate_configure(config)
     smoke.reject_removed_options(config)
     validate_smoke_conflict(config)
@@ -964,13 +966,8 @@ def _requires_database_at_collection(item: pytest.Item) -> bool:
         return False
     try:
         apply_family_gate(item)
-        apply_environment_gate(item)
     except pytest.skip.Exception:
         return False
-    except pytest.UsageError:
-        # A malformed or unknown environment marker must fail at setup, not
-        # abort collection; the database still initializes for the run.
-        return True
     return True
 
 
@@ -1100,7 +1097,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     """
 
     apply_family_gate(item)
-    apply_environment_gate(item)
+    reject_removed_environment_marker(item)
     apply_xdist_refusal(item)
     if _requires_database(item):
         _ensure_database_or_usage_error(item.config, get_bootstrap_state(item.config).root)

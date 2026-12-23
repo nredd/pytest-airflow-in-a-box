@@ -69,7 +69,6 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 | `airflow_secrets_backend` | string | `""` | Value written to `[secrets] backend` before Airflow import. |
 | `airflow_secrets_backend_kwargs` | string | `""` | Value written to `[secrets] backend_kwargs` before Airflow import. |
 | `airflow_pools` | linelist | `[]` | `name = slots` entries seeded before the pool-reference smoke check. |
-| `airflow_environments` | linelist | `[]` | `name = path` sentinels consumed by the [`environment` marker](markers.md#environment-gate-environmentname). |
 | `airflow_config` | linelist | `[]` | Early `section.key = value` overrides; grammar and ownership rules are [below](#airflow_config). |
 | `allow_network_airflow_home` | bool | `False` | Allows an explicit Airflow storage base on a network or unclassified filesystem. |
 | `airflow_worker_env_drift` | string | `error` | `error` or `repair` when a worker or isolated child inherits mutated bootstrap-owned variables; see [environment ownership](../internals/test-environments.md#pytest-xdist-and-environment-ownership). |

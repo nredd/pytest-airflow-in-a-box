@@ -138,11 +138,11 @@ def test_public_surface_is_explicit() -> None:
     assert logging.__all__ == ("StructlogCapture", "ensure_handlers")
     assert markers.__all__ == (
         "MarkedNode",
-        "apply_environment_gate",
         "apply_family_gate",
-        "environment_sentinels",
         "read_bool_marker",
         "register_markers",
+        "reject_removed_environment_ini",
+        "reject_removed_environment_marker",
         "would_family_gate",
     )
     assert artifact.__all__ == (

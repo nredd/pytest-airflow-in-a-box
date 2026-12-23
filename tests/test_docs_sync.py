@@ -211,7 +211,7 @@ def test_every_registered_marker_is_documented(description: str) -> None:
     """
     name = description.split("(", 1)[0].split(":", 1)[0]
     page = MARKERS_PAGE.read_text(encoding="utf-8")
-    # A marker that takes arguments is documented in its call form, e.g. `environment(name)`,
+    # A marker that takes arguments is documented in its call form, e.g. `airflow_isolated(...)`,
     # so accept a backtick or an opening paren as the closing delimiter.
     documented = re.search(rf"`{re.escape(name)}[`(]", page)
     assert documented, (
