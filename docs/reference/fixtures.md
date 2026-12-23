@@ -66,7 +66,7 @@ database-global under xdist; precedence and collision rules live under
 | `airflow_configure` | session · 2.x + 3.x | none | `AirflowConfigure` applies runtime overrides until teardown. Use ini for values that must precede every Dag parse; see [configuration scopes](../internals/test-environments.md#overriding-configuration). |
 | `airflow_components` | function · 3.x only | none | `ComponentRegistry` provides reversible test registration. It does not prove [production discovery](../guide/custom-components-wiring.md#runtime-component-registration). |
 | `airflow_home` | session · 2.x + 3.x | none | `pathlib.Path` for this run's disposable `AIRFLOW_HOME`. The same-named ini option selects its parent directory, not this exact path. |
-| `airflow_dags_folder` | session · 2.x + 3.x | none | `pathlib.Path` that `dag_bag`, `run_dag`, `dag_corpus`, and smoke checks parse. It is distinct from the per-file collection folder; see [the two Dag folder options](../guide/smoke-tests.md#the-two-dag-folder-options). |
+| `airflow_dags_folder` | session · 2.x + 3.x | none | `pathlib.Path` that `dag_bag`, `dag_corpus`, and smoke checks parse. `run_dag(executor=...)` requires the Dag file to be inside it; in-process `run_dag` does not read it. It is not Airflow's `core.dags_folder`, and is distinct from the per-file collection folder; see [the two Dag folder options](../guide/smoke-tests.md#the-two-dag-folder-options). |
 
 ## REST API and logging
 

@@ -34,7 +34,7 @@ creates, never the explicit base itself. It rejects an explicit network or unkno
 unless `--allow-network-airflow-home` acknowledges SQLite's locking risk.
 
 Retention defaults to `failed`: keep the run directory after any non-passing exit, including a
-crash. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
+crash. A passing run and a run that collects no tests count as clean, so both remove it. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
 roots with `--airflow-home-retention-count` (default `3`). A retained directory is always
 reported. Postgres containers stop regardless of retention.
 
@@ -46,7 +46,9 @@ storage rung, and backend for its own diagnostic run.
 
 ## The disposable metadata database
 
-Database setup is lazy: tests that do not request a database-backed fixture never migrate one.
+Database setup is lazy: a run migrates one only when something needs it: a database-backed
+fixture, a `db_test` or `api_test` marker, or a Dag corpus build (`dag_corpus` or the smoke
+catalog) unless `--airflow-parse-secrets=off`.
 The default backend is one SQLite file for the run, tuned with WAL journaling,
 `synchronous = OFF`, and an in-memory temporary store. It is fast, but serializes writers and
 cannot reproduce row locks or concurrent-write behavior.

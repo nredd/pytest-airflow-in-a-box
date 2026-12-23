@@ -23,25 +23,14 @@ structural `DagModelRow` protocol rather than the ORM class), and `sync_dagbag_t
 (upstream's mutate-then-resync shape, re-running the persistence sequence without
 `persist_dag`'s delete-on-failure cleanup).
 
-Run-id conventions also stay divergent on purpose: fixture-created runs keep
-`manual__pytest-airflow-in-a-box-<dag_id>-<hash>` instead of upstream's `test` /
-logical-date-derived ids. The hashed id is the xdist collision mitigation for
-same-`dag_id` contention; upstream's fixed `test` id would reintroduce exactly the
-cross-worker row collisions the naming scheme exists to prevent. The drift scans put this
-class at a flat ~50 upstream-test failures at every certified version -- a price we accept.
-
-> SUPERSEDED IN PART by [ADR 0003](0003-dag-maker-run-default-parity.md): the paragraph
-> above is reversed -- `dag_maker` now follows upstream's run-id and date defaults, and
-> the hashed id survives only in `run_dag`. 0003 records why the xdist-mitigation claim
-> was hollow. Everything else in this ADR stands.
+Run-id and date defaults are covered by [ADR 0003](0003-dag-maker-run-default-parity.md).
 
 Consequences: `serialized=` / `need_serialized_dag` no longer change behavior (a suite
 can no longer assert "not serialized" via `serialized_dag is None` after exit); the
 sdk-object failure classes in upstream suites (timetables missing
-`infer_manual_data_interval`, `DAG.clear`, `_time_restriction`) and the run-id assertion
-class remain out of scope by design; and upstream-parity work on `dag_maker` is bounded
-to harness kwargs and factory handles -- never the yielded object, never run-id
-semantics. On 3.x each `sync_dagbag_to_db()` may record a new DagVersion; DagRuns created
+`infer_manual_data_interval`, `DAG.clear`, `_time_restriction`) remain out of scope by
+design; and upstream-parity work on `dag_maker` is bounded to harness kwargs and factory
+handles -- never the yielded object. On 3.x each `sync_dagbag_to_db()` may record a new DagVersion; DagRuns created
 before a resync keep the version they were created with.
 
 Amended 2026-08-24 (#261, round-3 drift scan): the handle set grew by `timetable`,

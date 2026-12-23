@@ -24,11 +24,12 @@ native Windows support) -- use WSL2 or the devcontainer.
   undercounts coverage and will miss the 100% gate
 - `make test-xdist` -- reproduces CI's `-n auto --dist loadgroup`. No coverage gate:
   the `SERIAL_ONLY` tests skip on a worker, so a parallel run is legitimately under 100%
-- `make all` -- format, lint, type, test, lock, build. The pre-PR gate, together with
-  `uv run prek run --all-files`
-- `make release` -- tag + push only, for a `main` that already has a merged version bump.
-  Publishing to PyPI happens when the GitHub release is published (trusted publishing,
-  `release.yml`)
+- `make all` -- format, lint, type, test, lock, build, strict docs build. The pre-PR gate,
+  together with `uv run prek run --all-files`
+- `make release` -- local fallback for a `main` that already has a merged version bump.
+  Builds `CHANGELOG.md` from any `changelog.d/` fragments and commits it, tags, pushes the
+  tag only, and prints the `gh release create` command. Publishing to PyPI happens when the
+  GitHub release is published (trusted publishing, `release.yml`)
 - Cutting a release is normally the restricted `Actions -> Cut Release ->
   workflow_dispatch` job (`cut-release.yml`), gated to `nredd` via `if: github.actor ==
   'nredd'` plus the repo's `release` GitHub Environment (Settings -> Environments --

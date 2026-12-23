@@ -15,7 +15,7 @@ Use `pytest --markers` for the short descriptions; this page records their costs
 | `postgres` | The test belongs in a Postgres-selected run | Label only; it neither selects Postgres nor checks Docker. |
 | `compat` | The test exercises the public consumer contract across certified runtimes | Label only; used by this repository's compatibility matrix. |
 | `smoke` | The item is one of the plugin's generated corpus checks | Label added automatically; the smoke option controls collection. |
-| `need_serialized_dag([enabled])` | An upstream-derived test carries this compatibility marker | Validated no-op; every persisted Dag already serializes. |
+| `need_serialized_dag([enabled])` | An upstream-derived test carries this compatibility marker | No-op, validated only by `dag_maker`; every persisted Dag already serializes. |
 
 ## Gate order
 
@@ -138,8 +138,9 @@ so a gated isolated test skips instead of raising the xdist refusal. See
 
 ## Upstream compatibility: `need_serialized_dag([enabled])`
 
-This marker accepts zero arguments or one positional boolean. Keyword, multiple, or non-boolean
-arguments are usage errors. It deliberately changes nothing: every Dag persisted by
+This marker accepts zero arguments or one positional boolean. Only `dag_maker` (including the
+factories built on it) reads it, so keyword, multiple, or non-boolean arguments are usage errors
+there and ignored on tests that do not use it. It deliberately changes nothing: every Dag persisted by
 `dag_maker` already serializes, so `dag_maker.serialized_dag` is always available. Keep it
 while porting upstream tests; omit it in new tests. See
 [`tests_common` parity](../internals/tests-common-parity.md#scheduler-side-handles).

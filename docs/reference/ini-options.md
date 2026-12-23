@@ -1,8 +1,7 @@
 # CLI and INI options
 
-The plugin owns 20 pytest command-line flags and 42 ini options. This page is the complete
-catalog. All command-line flags are spelled exactly as registered; none has a short or
-alternate alias.
+This page catalogs the pytest command-line flags and ini options the plugin owns. All
+command-line flags are spelled exactly as registered; none has a short or alternate alias.
 
 Put persistent values in any standard pytest configuration file: `pytest.ini`, `tox.ini`, or
 `setup.cfg` under `[pytest]` (or `[tool:pytest]`), or `pyproject.toml` under
@@ -15,7 +14,7 @@ The plugin requires no configuration.
 
 | Flag | Alias | Value and default | INI twin | Effect and detail |
 | --- | --- | --- | --- | --- |
-| `--dag-folder=PATH` | none | path; automatic scratch `dags/` fallback | `airflow_dags_folder` | Selects the folder parsed by `dag_bag`, `dag_corpus`, `run_dag`, and smoke checks. [Dag folder options](../guide/smoke-tests.md#the-two-dag-folder-options) |
+| `--dag-folder=PATH` | none | path; automatic scratch `dags/` fallback | `airflow_dags_folder` | Selects the folder parsed by `dag_bag`, `dag_corpus`, and smoke checks, and exposed as the Dag bundle to `run_dag(executor=...)`. [Dag folder options](../guide/smoke-tests.md#the-two-dag-folder-options) |
 | `--collect-dag-folder=PATH` | none | path; unset | `airflow_collect_dags_folder` | Recursively collects each eligible Dag file as an import-check item; those items activate the database. [Dag-file collection](smoke.md#dag-file-collection-contract) |
 | `--airflow-home=PATH` | none | base path; automatic storage ladder | `airflow_home` | Creates the unique run directory below `PATH`; it does not select the exact `AIRFLOW_HOME` name. [Storage ladder](../internals/test-environments.md#the-isolated-airflow_home) |
 | `--allow-network-airflow-home` | none | switch; off | `allow_network_airflow_home` | Permits an explicitly selected network or unclassified storage base despite SQLite's locking risk. [Storage boundary](../internals/test-environments.md#the-isolated-airflow_home) |
@@ -67,7 +66,7 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 | --- | --- | --- | --- |
 | `airflow_home` | string | `""` | Base for the isolated run directory; see the [storage ladder](../internals/test-environments.md#the-isolated-airflow_home). |
 | `airflow_db_backend` | string | `sqlite` | `sqlite` or `postgres`; see [database backends](../internals/test-environments.md#the-disposable-metadata-database). |
-| `airflow_dags_folder` | string | `""` | Folder parsed by `dag_bag`, `dag_corpus`, `run_dag`, and smoke checks. |
+| `airflow_dags_folder` | string | `""` | Folder parsed by `dag_bag`, `dag_corpus`, and smoke checks, and exposed as the Dag bundle to `run_dag(executor=...)`. Does not set Airflow's `core.dags_folder`. |
 | `airflow_collect_dags_folder` | string | `""` | Folder collected as per-file Dag import items. |
 | `airflow_parse_secrets` | string | `metastore` | `metastore` or `off`; see [parse-time secrets](../internals/test-environments.md#parse-time-secret-resolution). |
 | `airflow_executor` | string | `""` | Value written to `[core] executor` before Airflow import. |
