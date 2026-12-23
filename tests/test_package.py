@@ -91,7 +91,6 @@ def test_public_surface_is_explicit() -> None:
     assert config.__all__ == (
         "ENV_VAR_PREFIX",
         "airflow_config",
-        "conf_vars",
         "env_var_name",
     )
     assert db.__all__ == ("DatabaseCleanupError", "TableGroup", "clear_db")
@@ -134,7 +133,7 @@ def test_public_surface_is_explicit() -> None:
         "task_context",
         "testing_dag_bundle",
     )
-    assert logging.__all__ == ("StructlogCapture", "TestContextFilter", "ensure_handlers")
+    assert logging.__all__ == ("StructlogCapture", "ensure_handlers")
     assert markers.__all__ == (
         "MarkedNode",
         "apply_environment_gate",

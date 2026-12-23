@@ -80,8 +80,8 @@ Choose the channel by required lifetime:
 - Use the **`airflow_config` ini option** for session constants and anything that must exist
   before consumer conftests or the first Dag parse. Bootstrap-owned settings such as the
   database URL and Dags folder are rejected in favor of their dedicated plugin options.
-- Use the **`airflow_config()` context manager or decorator** for one test. It validates the
-  complete batch before assignment and restores every name exactly. A `None` value removes the
+- Use the **`airflow_config()` context manager or decorator** instead of the removed `conf_vars`
+  helper for one test. It validates the complete batch before assignment and restores every name exactly. A `None` value removes the
   variable so Airflow falls back to its normal source; `refresh_settings=True` also recomputes
   cached `airflow.settings` globals.
 - Use the session-scoped **`airflow_configure` fixture** for values produced by fixtures, such

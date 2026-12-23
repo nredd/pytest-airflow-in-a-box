@@ -157,7 +157,7 @@ MERGE reference/defaults.md into this page (#306) and DELETE reference/defaults.
 \`airflow_default_filterwarnings\` -- the bootstrap's \`catch_warnings()\` + \`simplefilter("default")\`
 wipes the ini filter list, so a strict repo provably cannot silence alembic's deprecation
 without it; (2) the plugin silently rewrites \`tbstyle\`, \`reportchars\`, and \`durations\`.
-Verify both in defaults.py. Also give \`conf_vars\` exactly ONE sentence as a deprecated alias.
+Verify both in defaults.py.
 The cluster-policy ini option lands HERE, not in the deleted page.
 internals/bootstrap-env-ownership.md is NEW: who owns AIRFLOW__*, bootstrap ordering, env
 drift. This is the mechanism behind the moat, so write it properly and link it from
