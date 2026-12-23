@@ -132,6 +132,5 @@ failure. `act pull_request` can run the Linux workflow locally.
 
 ## Issue tracker and domain docs
 
-Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. Triage
-labels include `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and
-`wontfix`. Domain terminology lives in `CONTEXT.md` and decisions in `docs/adr/`.
+Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. Domain
+terminology lives in `CONTEXT.md` and decisions in `docs/adr/`.
