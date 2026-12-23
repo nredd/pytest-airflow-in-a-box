@@ -38,7 +38,8 @@ native Windows support) -- use WSL2 or the devcontainer.
   files, builds `CHANGELOG.md` from `changelog.d/` fragments, pushes both commits straight
   to `main`, tags, and creates the GitHub release -- authenticated with a PAT (`RELEASE_PAT`
   secret) so the resulting push/tag/release trigger `ci.yml`/`release.yml` exactly as a
-  human-driven release would
+  human-driven release would. The published GitHub release precedes the PyPI upload;
+  `release.yml` waits for a successful `main` push CI run on the exact tagged commit
 
 Everything goes through `uv`. There is no pytest ini section -- `defaults.py` supplies
 zero-ini defaults on purpose.

@@ -1,111 +1,77 @@
-"""Test the release-commit exemption in `scripts/check_changelog_fragment.py`."""
+"""Exercise the changelog gate against real branch histories."""
 
 from __future__ import annotations
 
 import os
-import shlex
 import stat
 import subprocess
 import sys
-import textwrap
 from pathlib import Path
 
-REPO_ROOT = Path(__file__).parents[1]
-SCRIPT_PATH = REPO_ROOT / "scripts" / "check_changelog_fragment.py"
+import pytest
+
+SCRIPT = Path(__file__).parents[1] / "scripts" / "check_changelog_fragment.py"
 
 
-def _write_stub(path: Path, body: str) -> None:
-    """Write an executable POSIX shell stub.
-
-    Parameters:
-        path: pathlib.Path containing the stub to create.
-        body: str containing the shell body placed after the shebang.
-    """
-    path.write_text(f"#!/bin/sh\n{textwrap.dedent(body).strip()}\n", encoding="utf-8")
-    path.chmod(path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+def _git(repo: Path, *args: str, env: dict[str, str] | None = None) -> str:
+    return subprocess.run(
+        ["git", *args], cwd=repo, env=env, capture_output=True, text=True, check=True
+    ).stdout.strip()
 
 
-def _run_check(
-    tmp_path: Path, subject: str, *, towncrier_exit_code: int = 0
-) -> tuple[subprocess.CompletedProcess[str], Path]:
-    """Run the wrapper against a real one-commit git repo with a stub `uv`.
-
-    Parameters:
-        tmp_path: pathlib.Path containing the sandbox root.
-        subject: str used as the sole commit's message.
-        towncrier_exit_code: int the stub `towncrier check` invocation exits with.
-
-    Returns:
-        tuple[subprocess.CompletedProcess[str], pathlib.Path] carrying the wrapper's
-        result and the marker file the stub `uv` writes only when it is invoked.
-    """
+@pytest.mark.parametrize(
+    ("changed_path", "author", "subject", "expected"),
+    [
+        ("src/example.py", "dependabot[bot]", "Update dependency", 1),
+        ("tests/test_example.py", "Test", "Bump version to 1.2.3", 1),
+        ("requirements.txt", "Test", "Update dependencies", 0),
+    ],
+)
+def test_compares_entire_branch_instead_of_head_identity(
+    tmp_path: Path, changed_path: str, author: str, subject: str, expected: int
+) -> None:
+    """Use the full base diff, regardless of the final commit's author or subject."""
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
-    (repo / "placeholder.txt").write_text("x\n", encoding="utf-8")
-    subprocess.run(["git", "add", "placeholder.txt"], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", subject], cwd=repo, check=True)
-
-    bin_dir = tmp_path / "bin"
-    bin_dir.mkdir()
-    invoked_marker = tmp_path / "towncrier-invoked"
-    _write_stub(
-        bin_dir / "uv",
-        f"""
-        if [ "$1" = "run" ] && [ "$2" = "towncrier" ]; then
-            touch {shlex.quote(str(invoked_marker))}
-            exit {towncrier_exit_code}
-        fi
-        printf 'unexpected uv: %s\\n' "$*" >&2
-        exit 64
-        """,
-    )
-
-    env = os.environ | {"PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}"}
+    _git(repo, "init", "-q")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Test")
+    (repo / "base").write_text("base", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    changed = repo / changed_path
+    changed.parent.mkdir(parents=True, exist_ok=True)
+    changed.write_text("change", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "change")
+    (repo / "last").write_text("last", encoding="utf-8")
+    _git(repo, "add", ".")
+    env = os.environ | {"GIT_AUTHOR_NAME": author}
+    _git(repo, "commit", "-qm", subject, env=env)
+    stub = tmp_path / "uv"
+    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     result = subprocess.run(
-        [sys.executable, str(SCRIPT_PATH)],
+        [sys.executable, str(SCRIPT)],
         cwd=repo,
-        env=env,
-        check=False,
+        env=env | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "CHANGELOG_BASE": base},
         capture_output=True,
         text=True,
+        check=False,
     )
-    return result, invoked_marker
+    assert result.returncode == expected
 
 
-def test_exempts_a_version_bump_commit(tmp_path: Path) -> None:
-    """Skip the check outright for a `Bump version to X.Y.Z` commit."""
-    result, invoked_marker = _run_check(tmp_path, "Bump version to 1.2.3")
-
-    assert result.returncode == 0
-    assert "SKIPPED" in result.stderr
-    assert not invoked_marker.exists()
-
-
-def test_exempts_a_changelog_build_commit(tmp_path: Path) -> None:
-    """Skip the check outright for an `Update CHANGELOG.md for vX.Y.Z` commit."""
-    result, invoked_marker = _run_check(tmp_path, "Update CHANGELOG.md for v1.2.3")
-
-    assert result.returncode == 0
-    assert "SKIPPED" in result.stderr
-    assert not invoked_marker.exists()
-
-
-def test_does_not_exempt_a_look_alike_subject(tmp_path: Path) -> None:
-    """Do not exempt a commit that merely starts with a release-shaped prefix."""
-    result, invoked_marker = _run_check(
-        tmp_path, "Bump version to 3 for dependency compat", towncrier_exit_code=1
+def test_missing_base_fails_closed(tmp_path: Path) -> None:
+    """Do not silently exempt a branch whose base cannot be resolved."""
+    _git(tmp_path, "init", "-q")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        cwd=tmp_path,
+        env=os.environ | {"CHANGELOG_BASE": "missing"},
+        capture_output=True,
+        text=True,
+        check=False,
     )
-
-    assert result.returncode == 1
-    assert invoked_marker.exists()
-
-
-def test_delegates_an_ordinary_commit_to_towncrier(tmp_path: Path) -> None:
-    """Delegate to `towncrier check` and propagate its exit code for a normal commit."""
-    result, invoked_marker = _run_check(tmp_path, "Add a new fixture", towncrier_exit_code=1)
-
-    assert result.returncode == 1
-    assert invoked_marker.exists()
+    assert result.returncode != 0

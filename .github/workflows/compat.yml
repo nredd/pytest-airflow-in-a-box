@@ -192,7 +192,8 @@ jobs:
             uv pip install --python .venv-ci/bin/python "${{ matrix.pytest-spec }}"
           fi
           # The nested fan-out measurement contract exercises pytest-cov itself.
-          uv pip install --python .venv-ci/bin/python coverage "pytest-cov==7.1.0"
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
         env:
@@ -249,7 +250,8 @@ jobs:
             "apache-airflow-core==${AIRFLOW_VERSION}" \
             "apache-airflow-providers-sqlite>=4.1,<5"
           # Keep the musl suite's measurement tools identical to the regular legs.
-          uv pip install --python .venv-ci/bin/python coverage "pytest-cov==7.1.0"
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
         env:

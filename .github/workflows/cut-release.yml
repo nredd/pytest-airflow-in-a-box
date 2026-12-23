@@ -22,7 +22,7 @@ jobs:
   cut:
     name: Bump, tag, and push
     runs-on: ubuntu-latest
-    timeout-minutes: 110
+    timeout-minutes: 20
     if: github.actor == 'nredd'
     environment: release
     steps:
@@ -44,37 +44,6 @@ jobs:
         run: uv sync --locked
       - name: Bump version, build the changelog, tag, and push
         run: uv run python scripts/cut_release.py "$VERSION"
-      - name: Wait for CI to go green on the pushed commit
-        # `release.yml`'s `build` job refuses to publish unless `ci.yml` already has a
-        # successful *completed* run for the release commit's SHA -- the same check a
-        # human implicitly satisfies by waiting for a green `main` before running
-        # `gh release create` by hand. Poll for it here so automating that step doesn't
-        # silently drop the PyPI publish.
-        env:
-          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
-        run: |
-          set -euo pipefail
-          sha="$(git rev-parse HEAD)"
-          echo "Waiting for ci.yml to complete for $sha..."
-          # The 24-leg compat matrix + coverage-combine has been observed taking 20-68
-          # minutes end-to-end on shared runners; a 40-minute budget here failed 2 of the
-          # last 3 release cuts even though CI went on to succeed. 200 * 30s = 100 minutes
-          # gives headroom above the observed max.
-          for _ in $(seq 1 200); do
-            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${sha}&status=completed" \
-              --jq '.workflow_runs[0].conclusion // "missing"')"
-            if [ "$conclusion" = "success" ]; then
-              echo "CI succeeded for $sha"
-              exit 0
-            fi
-            if [ "$conclusion" != "missing" ]; then
-              echo "CI concluded '$conclusion' for $sha; refusing to release" >&2
-              exit 1
-            fi
-            sleep 30
-          done
-          echo "Timed out waiting for CI to complete for $sha" >&2
-          exit 1
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ secrets.RELEASE_PAT }}

@@ -168,12 +168,12 @@ runs:
           # parse would fail every pytest run with a usage error, so probe first.
           # Matched with `case` rather than a `grep` pipeline: `set -o pipefail`
           # plus a short-circuiting reader turns a match into a SIGPIPE failure.
-          # The value is single-quoted because pytest `shlex.split`s PYTEST_ADDOPTS,
-          # so an unquoted directory containing a space becomes a stray positional.
+          # pytest shlex-splits PYTEST_ADDOPTS; quote spaces and apostrophes alike.
           if help_output="$(COLUMNS=200 "${venv_path}/bin/python" -m pytest --help 2>/dev/null)"; then
             case "$help_output" in
               *--airflow-report-dir*)
-                echo "PYTEST_ADDOPTS=${PYTEST_ADDOPTS:+${PYTEST_ADDOPTS} }--airflow-report-dir='${report_dir}'" \
+                quoted_report_dir="$("${venv_path}/bin/python" -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$report_dir")"
+                echo "PYTEST_ADDOPTS=${PYTEST_ADDOPTS:+${PYTEST_ADDOPTS} }--airflow-report-dir=${quoted_report_dir}" \
                   >> "$GITHUB_ENV"
                 ;;
               *)

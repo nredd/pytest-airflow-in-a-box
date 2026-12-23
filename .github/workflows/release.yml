@@ -18,7 +18,7 @@ jobs:
   build:
     name: Build and validate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: read
@@ -44,18 +44,15 @@ jobs:
             exit 1
           fi
       - name: Verify CI is green for this commit
-        # `cut-release.yml` already waits for `ci.yml` before creating the GitHub release,
-        # but this job is triggered independently by `release: published` and re-checks
-        # from scratch -- a manually-created release, or API/indexing lag on gh's side,
-        # can land here before `ci.yml`'s run for this SHA is visible as completed. Poll
-        # instead of checking once. Same 100-minute budget as cut-release.yml's wait.
+        # Release publication is gated on the exact commit's main push, including
+        # independently published releases. Leave 20 minutes for setup and the build.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "Waiting for ci.yml to complete for ${GITHUB_SHA}..."
           for _ in $(seq 1 200); do
-            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&status=completed" \
+            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
               --jq '.workflow_runs[0].conclusion // "missing"')"
             if [ "$conclusion" = "success" ]; then
               echo "CI succeeded for ${GITHUB_SHA}"

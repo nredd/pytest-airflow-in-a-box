@@ -27,6 +27,11 @@ def _resolve_task() -> Any:
 task = _resolve_task()
 
 
+def test_report_dir(pytestconfig) -> None:
+    """Preserve spaces and apostrophes through the action's PYTEST_ADDOPTS."""
+    assert pytestconfig.getoption("airflow_report_dir").endswith("/action's smoke")
+
+
 def test_dag(dag_maker) -> None:
     """Run a two-task Dag end to end through the action-provisioned interpreter.
 

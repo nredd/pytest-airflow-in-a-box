@@ -46,6 +46,8 @@ jobs:
       - name: Type check
         run: uv run ty check
       - name: Check repository hooks
+        env:
+          CHANGELOG_BASE: ${{ github.event.pull_request.base.sha || 'origin/main' }}
         run: uv run prek run --all-files
       - name: Build distributions
         run: uv run python -m build --installer uv
@@ -125,15 +127,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
           extra: ${{ matrix.extra }}
           working-directory: action/smoke-test
-          report-dir: ${{ github.workspace }}/reports
+          report-dir: ${{ github.workspace }}/reports/action's smoke
       - name: Run the smoke fixture through the provisioned interpreter
         # No `--airflow-report-dir` here on purpose: the action's `report-dir`
         # input already appended it to `PYTEST_ADDOPTS`, which is exactly the
-        # consumer path this job exists to prove. Until the release carrying the
-        # option is on PyPI, the action's own version probe skips the append and
-        # this job uploads nothing -- see the action's `report-dir` handling.
+        # consumer path this job exists to prove.
         working-directory: action/smoke-test
         run: ${{ steps.env.outputs.python-path }} -m pytest -v
+      - name: Verify action smoke reports
+        run: |
+          test -f "$GITHUB_WORKSPACE/reports/action's smoke/pytest.log"
+          test -f "$GITHUB_WORKSPACE/reports/action's smoke/pytest.xml"
       - name: Upload action smoke reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -171,7 +175,8 @@ jobs:
             --editable ".[postgres,xdist]" \
             "apache-airflow-core==${AIRFLOW_VERSION}" \
             "apache-airflow-providers-sqlite>=4.1,<5"
-          uv pip install --python .venv-ci/bin/python coverage
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov)==' > coverage-requirements.txt
+          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
         # This leg buys real-integration confidence (FK-enforced `clear_db`
