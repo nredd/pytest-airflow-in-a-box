@@ -77,13 +77,15 @@ def run_record(
         *([f"--airflow-baseline={baseline_path}"] if baseline_path is not None else []),
         *pytest_args,
     ]
-    # An artifact left by an earlier run must never stand in for this one.
-    try:
-        record_path.unlink(missing_ok=True)
-    except OSError as error:
-        raise RecordRunError(
-            f"Could not clear the {env.family.name} artifact path '{record_path}': {error}"
-        ) from error
+    # Only a recognized artifact may be removed; an accidental path must survive.
+    if record_path.exists() or record_path.is_symlink():
+        try:
+            load_artifact(record_path)
+            record_path.unlink()
+        except (pytest.UsageError, UnicodeError, OSError) as error:
+            raise RecordRunError(
+                f"Could not clear the {env.family.name} artifact path '{record_path}': {error}"
+            ) from error
     LOGGER.info(f"Recording {env.family.name} outcomes: {redact_command_line(args)}")
     try:
         result = runner(args, cwd=str(project_dir), check=False)

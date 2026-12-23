@@ -116,8 +116,10 @@ Comparing two artifacts from the same Airflow family is allowed and emits a warn
 Arguments after a literal `--` pass unchanged to both pytest invocations. The orchestrator
 adds `--airflow-record` to both and `--airflow-baseline` to the live run.
 
-Any file already at an artifact path is deleted before the run that writes it, so a result
-from an earlier invocation is never compared.
+The two artifact paths must resolve to different paths. Before each recording, an existing
+file at its output path is deleted only if it parses as a supported migration artifact;
+otherwise the command fails and leaves it untouched. This prevents an earlier result from
+being compared without deleting an unrelated file.
 
 Each environment is real and independent. The orchestrator fetches the selected release's
 Apache constraints, installs Airflow under them, then installs the matching plugin family

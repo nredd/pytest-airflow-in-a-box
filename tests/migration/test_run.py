@@ -125,9 +125,18 @@ def test_run_record_rejects_a_stale_artifact_from_an_earlier_run(tmp_path: Path)
         tmp_path: pathlib.Path containing the temporary directory.
     """
     record_path = tmp_path / "live.json"
-    record_path.write_text("{}", encoding="utf-8")
+    write_artifact(record_path, _artifact(family=AirflowFamily.V3, outcomes={}))
 
     def crashing_runner(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Simulate a child that exits without writing.
+
+        Parameters:
+            args: list[str] containing the command.
+            _kwargs: object values containing subprocess options.
+
+        Returns:
+            subprocess.CompletedProcess[str] containing a failed result.
+        """
         return subprocess.CompletedProcess(args, 3, "", "")
 
     with pytest.raises(RecordRunError, match="did not write an artifact"):
@@ -141,6 +150,25 @@ def test_run_record_rejects_a_stale_artifact_from_an_earlier_run(tmp_path: Path)
         )
 
 
+def test_run_record_preserves_non_artifact_file(tmp_path: Path) -> None:
+    """Preserve an existing non-artifact and refuse to start the child.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the temporary directory.
+    """
+    path = tmp_path / "pyproject.toml"
+    path.write_text("[project]\nname = 'example'\n", encoding="utf-8")
+    with pytest.raises(RecordRunError):
+        run_record(
+            env=_env(AirflowFamily.V3, tmp_path / "python"),
+            project_dir=tmp_path,
+            record_path=path,
+            baseline_path=None,
+            pytest_args=[],
+        )
+    assert path.read_text(encoding="utf-8") == "[project]\nname = 'example'\n"
+
+
 def test_run_record_reports_an_unremovable_artifact_path(tmp_path: Path) -> None:
     """Refuse to run when the earlier artifact path cannot be cleared.
 
@@ -151,6 +179,15 @@ def test_run_record_reports_an_unremovable_artifact_path(tmp_path: Path) -> None
     record_path.mkdir()
 
     def unused_runner(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        """Reject an unexpected subprocess invocation.
+
+        Parameters:
+            args: list[str] containing the command.
+            _kwargs: object values containing subprocess options.
+
+        Raises:
+            AssertionError: The runner was invoked.
+        """
         raise AssertionError(f"pytest must not run: {args}")
 
     with pytest.raises(RecordRunError, match="Could not clear"):

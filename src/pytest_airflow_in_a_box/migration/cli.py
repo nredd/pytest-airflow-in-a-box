@@ -361,6 +361,8 @@ def resolve_config(
     plugin_spec_is_default = args.plugin_spec is None
     baseline_artifact = args.baseline_artifact or (work_dir / "baseline.json")
     live_artifact = args.live_artifact or (work_dir / "live.json")
+    if baseline_artifact.resolve() == live_artifact.resolve():
+        raise ProvisioningError("--baseline-artifact and --live-artifact must be different paths")
     airflow2_version = args.airflow2_version or _max_release(AirflowFamily.V2)
 
     return ResolvedConfig(

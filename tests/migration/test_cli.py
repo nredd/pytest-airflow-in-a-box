@@ -162,6 +162,33 @@ def test_default_plugin_spec_pins_the_installed_version() -> None:
 # --- resolve_config ---------------------------------------------------------------
 
 
+def test_main_rejects_artifact_paths_resolving_to_the_same_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Reject aliased artifact outputs before provisioning.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the temporary directory.
+        capsys: pytest.CaptureFixture[str] capturing diagnostics.
+    """
+    alias = tmp_path / "alias"
+    alias.symlink_to(tmp_path, target_is_directory=True)
+    result = cli.main(
+        [
+            "--uv-path",
+            "/opt/uv",
+            "--work-dir",
+            str(tmp_path / "work"),
+            "--baseline-artifact",
+            str(tmp_path / "artifact.json"),
+            "--live-artifact",
+            str(alias / "artifact.json"),
+        ]
+    )
+    assert result == cli.EXIT_TOOLING_ERROR
+    assert "must be different" in capsys.readouterr().err
+
+
 def test_resolve_config_uses_explicit_uv_path_without_calling_which(tmp_path: Path) -> None:
     """Skip `which` entirely when `--uv-path` is given explicitly."""
     args = _parse("--uv-path", "/opt/uv", "--work-dir", str(tmp_path))

@@ -212,6 +212,15 @@ def test_prune_drops_only_python_duplicates_of_checked_dag_files(tmp_path: Path)
     config = _config(collect_dag_folder=str(folder))
 
     def node(kind: type[pytest.Item], name: str) -> Any:
+        """Construct an item with only the attributes pruning needs.
+
+        Parameters:
+            kind: type[pytest.Item] of item to construct.
+            name: str filename assigned to the item.
+
+        Returns:
+            Any: Item instance with its path set.
+        """
         # __new__ bypasses pytest's node constructor, which requires a live session;
         # only the `path` attribute and the type itself participate in pruning.
         item: Any = kind.__new__(kind)
