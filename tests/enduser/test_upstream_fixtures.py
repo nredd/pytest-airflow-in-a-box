@@ -25,19 +25,17 @@ def test_create_task_instance_and_single_operator_recipe(
             assert ti.task_id == "probe"
             assert ti.task is not None
 
-        def test_single_operator_recipe(dag_maker):
+        def test_single_operator(dag_maker):
             try:
                 from airflow.providers.standard.operators.empty import EmptyOperator
-            except ModuleNotFoundError:
+            except ModuleNotFoundError:  # Airflow 2 without the standard provider
                 from airflow.operators.empty import EmptyOperator
 
-            with dag_maker("enduser_single_operator") as dag:
+            with dag_maker("dag") as dag:
                 operator = EmptyOperator(task_id="op1")
-            dag_run = dag_maker.create_dagrun(run_type="scheduled")
+            dag_maker.create_dagrun(run_type="scheduled")
 
-            assert dag.dag_id == "enduser_single_operator"
-            assert operator.task_id == "op1"
-            assert str(dag_run.run_type) == "scheduled"
+            assert operator.task_id in dag.task_ids
         """
     )
 

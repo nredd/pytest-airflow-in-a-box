@@ -159,10 +159,12 @@ and passes `**dag_kwargs`, including `serialized=`, through unchanged.
 There is no `create_dummy_dag` fixture. Rewrite it onto `dag_maker`:
 
 ```python
-from airflow.providers.standard.operators.empty import EmptyOperator
-
-
 def test_single_operator(dag_maker):
+    try:
+        from airflow.providers.standard.operators.empty import EmptyOperator
+    except ModuleNotFoundError:  # Airflow 2 without the standard provider
+        from airflow.operators.empty import EmptyOperator
+
     with dag_maker("dag") as dag:
         operator = EmptyOperator(task_id="op1")
     dag_maker.create_dagrun(run_type="scheduled")
@@ -170,20 +172,30 @@ def test_single_operator(dag_maker):
     assert operator.task_id in dag.task_ids
 ```
 
-Omit `create_dagrun` where upstream passed `with_dagrun_type=None`. Pass any other operator
-argument to `EmptyOperator`; `create_dummy_dag` defaulted `trigger_rule` to `"all_done"`.
+Omit `create_dagrun` where upstream passed `with_dagrun_type=None`. Pass Dag arguments
+(`**dag_kwargs` upstream, such as `schedule=` or `serialized=`) to `dag_maker(...)`, and operator
+arguments to `EmptyOperator`. `create_dummy_dag` set two non-default operator values, so pass them
+if a test relies on them: `trigger_rule="all_done"` and `max_active_tis_per_dag=16`.
 
 There is no `testing_dag_bundle` fixture either. `dag_maker` registers its own bundle row.
-An Airflow 3 test writing metadata by hand against the `testing` bundle adds the row itself:
+An Airflow 3 test writing metadata by hand against the `testing` bundle adds the row itself.
+The row is shared across xdist workers, so a lost insert race is success and nothing deletes it:
 
 ```python
-from airflow.models.dagbundle import DagBundleModel
+import pytest
 
 
+@pytest.mark.requires_airflow3
 def test_testing_bundle(session):
+    from airflow.models.dagbundle import DagBundleModel
+    from sqlalchemy.exc import IntegrityError
+
     if session.get(DagBundleModel, "testing") is None:
         session.add(DagBundleModel(name="testing"))
-        session.commit()
+        try:
+            session.commit()
+        except IntegrityError:  # another worker inserted it first
+            session.rollback()
 
     assert session.get(DagBundleModel, "testing") is not None
 ```
