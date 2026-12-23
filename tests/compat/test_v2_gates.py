@@ -17,7 +17,6 @@ from pytest_airflow_in_a_box.fixtures import context as context_module
 from pytest_airflow_in_a_box.fixtures import logging as logging_module
 from pytest_airflow_in_a_box.fixtures import render as render_module
 from pytest_airflow_in_a_box.fixtures import taskrun as taskrun_module
-from pytest_airflow_in_a_box.fixtures import upstream as upstream_module
 
 
 def test_gate_message_names_surface_detail_and_issue(
@@ -89,7 +88,6 @@ def _drive_fixture(raw: Any, arguments: tuple[Any, ...]) -> None:
         (logging_module, "cap_structlog"),
         (api_module, "api_server_url"),
         (components_module, "airflow_components"),
-        (upstream_module, "testing_dag_bundle"),
     ],
 )
 def test_fixtures_fail_loud_when_gated(
@@ -103,6 +101,11 @@ def test_fixtures_fail_loud_when_gated(
     raised through the fixture machinery is cached for the fixture's scope, and
     the session-scoped `api_server_url` would stay poisoned for every later
     in-process test that requests it.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the module's gate.
+        module: object containing the gated fixture.
+        fixture_name: str naming the fixture under test.
     """
 
     def fake_gate(surface: str, detail: str) -> None:
@@ -120,7 +123,6 @@ def test_fixtures_fail_loud_when_gated(
         "render_task",
         "run_task",
         "task_context",
-        "testing_dag_bundle",
     }
     arguments = (SimpleNamespace(),) if fixture_name in needs_request else ()
 

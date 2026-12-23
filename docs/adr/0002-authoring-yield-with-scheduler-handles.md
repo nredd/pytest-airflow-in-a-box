@@ -3,7 +3,8 @@
 Issue #238 mapped where `dag_maker`'s contract diverges from upstream `tests_common`,
 using the #227 experiment's per-version drift scans (Airflow 2.9.3 through 3.4.0.dev).
 After the cheap wins landed -- harness-kwarg routing (#250) and the one-call
-`create_task_instance`/`create_dummy_dag` factories (#237) -- the remaining question was
+`create_task_instance`/`create_dummy_dag` factories (#237; the latter removed in #419) -- the
+remaining question was
 structural: which side of Airflow 3's sdk/scheduler split does the context hand back? The
 drift data showed the scheduler-side failure classes rotate with every Airflow minor
 (3.1's `'DAG' object has no attribute 'create_dagrun'` class vanishes at 3.2, replaced by

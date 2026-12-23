@@ -67,15 +67,13 @@ on this point at tags `3.1.0`, `3.2.0`, and `3.3.0`. 2.x: the same window over
 `DagRun.execution_date` and `DATASET_TRIGGERED` runs, identical at tags `2.10.0`, `2.10.5`, and
 `2.11.2`. Manual and other run types never move the bound.
 
-`src/pytest_airflow_in_a_box/fixtures/upstream.py`'s `create_task_instance`, `create_dummy_dag`,
-and `testing_dag_bundle` fixtures mirror the names, parameter lists, defaults, and observable
-semantics of the fixtures of the same names in Apache Airflow
-`devel-common/src/tests_common/pytest_plugin.py` (read at Airflow `main`, August 2026). The
-bodies are independently authored compositions over this project's own `dag_maker` and
+`src/pytest_airflow_in_a_box/fixtures/upstream.py`'s `create_task_instance` fixture mirrors the
+name, parameter list, defaults, and observable semantics of the fixture of the same name in
+Apache Airflow `devel-common/src/tests_common/pytest_plugin.py` (read at Airflow `main`, August
+2026). The body is an independently authored composition over this project's own `dag_maker` and
 compatibility layer -- no upstream function body is copied -- and deliberately deviate where
-documented: the returned `TaskInstance` is the plain ORM object (no `TaskInstanceWrapper`),
-`None`-valued operator arguments are dropped before construction, and the shared `testing`
-bundle row is never deleted at teardown.
+documented: the returned `TaskInstance` is the plain ORM object (no `TaskInstanceWrapper`)
+and `None`-valued operator arguments are dropped before construction.
 
 `ordered_task_instances`, all DagMaker extensions, and `evaluate_asset_schedules` (the family
 dispatcher in `asset_schedule.py`) are independently authored for this project.

@@ -17,8 +17,7 @@ Fixtures marked **3.x only** fail on Airflow 2 with an actionable alternative.
 | `dag_bag` | session · 2.x + 3.x | DB | Live `DagBag` parsed once per worker. Select repository Dags from it for [`run_dag`](../guide/ladder.md#testing-a-dag-defined-elsewhere). |
 | `dag_corpus` | session · 2.x + 3.x | Conditional DB | Read-only, process-portable `DagCorpus` for repository-wide checks. Requesting it serializes every Dag; see [custom corpus checks](../guide/smoke-tests.md#writing-your-own-corpus-check). |
 | `dag_maker` | function · 2.x + 3.x | DB | `DagMaker` authors, persists, and runs test-defined Dags. See its [scheduler handles and upstream keywords](../internals/tests-common-parity.md#scheduler-side-handles). |
-| `create_task_instance` | function · 2.x + 3.x | DB | `CreateTaskInstance` returns one ORM `TaskInstance` with its Dag and `DagRun`; it adds no `ti.run()` wrapper. See [one-call factories](../internals/tests-common-parity.md#upstream-one-call-factories). |
-| `create_dummy_dag` | function · 2.x + 3.x | DB | `CreateDummyDag`, an upstream-compatible factory returning `(dag, empty_operator)`. It creates a scheduled `DagRun` by default; pass `with_dagrun_type=None` to omit it. |
+| `create_task_instance` | function · 2.x + 3.x | DB | `CreateTaskInstance` returns one ORM `TaskInstance` with its Dag and `DagRun`; it adds no `ti.run()` wrapper. See [one-call factory](../internals/tests-common-parity.md#upstream-one-call-factory). |
 | `run_dag` | function · 2.x + 3.x | DB; API with `executor=` | `RunDag` executes an externally authored Dag and returns `DagRunResult`. [Executor mode](../guide/ladder.md#executor-driven-runs) is 3.x only. |
 | `run_task` | function · 3.x only | none | `RunTask` executes one operator through the in-process Task SDK and returns `TaskRunResult`; no ORM rows or migration. |
 | `render_task` | function · 3.x only | none | `RenderTask` returns a prepared copy with `template_fields` rendered and never calls `execute()`. |
@@ -53,7 +52,6 @@ is requested, without collecting tests or redesigning fixture dependencies.
 | `airflow_variables` | function · 2.x + 3.x | DB | `AirflowVariables` callable that commits Variable rows and deletes its rows at teardown. |
 | `airflow_connections` | function · 2.x + 3.x | DB | `AirflowConnections` callable that commits Connection rows and deletes its rows at teardown. |
 | `airflow_parse_secrets` | function · 2.x + 3.x | DB | Activation fixture returning `None`. It enables Variable and Connection resolution outside plugin-owned Dag parses for the test; it is inert on Airflow 2 and with parse-time resolution disabled. |
-| `testing_dag_bundle` | function · 3.x only | DB | Returns `None`; creates the shared `testing` Dag-bundle row for upstream-style metadata tests and leaves it in the disposable database. |
 
 Prefer environment-backed secrets unless testing the metastore. Seeded identifiers are
 database-global under xdist; precedence and collision rules live under

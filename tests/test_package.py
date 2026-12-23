@@ -121,7 +121,6 @@ def test_public_surface_is_explicit() -> None:
         "api_client",
         "api_server_url",
         "cap_structlog",
-        "create_dummy_dag",
         "create_task_instance",
         "dag_bag",
         "dag_corpus",
@@ -131,7 +130,6 @@ def test_public_surface_is_explicit() -> None:
         "run_task",
         "session",
         "task_context",
-        "testing_dag_bundle",
     )
     assert logging.__all__ == ("StructlogCapture", "ensure_handlers")
     assert markers.__all__ == (
@@ -184,7 +182,6 @@ def test_public_surface_is_explicit() -> None:
         "api_client",
         "api_server_url",
         "cap_structlog",
-        "create_dummy_dag",
         "create_task_instance",
         "dag_bag",
         "dag_corpus",
@@ -195,7 +192,6 @@ def test_public_surface_is_explicit() -> None:
         "run_task",
         "session",
         "task_context",
-        "testing_dag_bundle",
     )
     assert reporting.__all__ == (
         "configure_report_dir",
@@ -251,7 +247,6 @@ def test_public_surface_is_explicit() -> None:
         "CorpusDag",
         "CorpusDagFileStat",
         "CorpusTask",
-        "CreateDummyDag",
         "CreateTaskInstance",
         "DagCorpus",
         "DagMaker",

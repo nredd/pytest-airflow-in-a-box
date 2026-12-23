@@ -625,49 +625,6 @@ def coerce_run_type(value: Any) -> Any:
     return DagRunType(value)
 
 
-def ensure_shared_bundle(name: str) -> None:
-    """Create one shared Dag bundle row when absent, never deleting it afterward.
-
-    Unlike ``_ensure_bundle``, which owns an isolated per-Dag bundle row and cleans it
-    up, this row is deliberately shared across tests and xdist workers on one metadata
-    database and is left in place for the whole run: a conditional teardown delete
-    would race another worker's in-flight ``DagModel.bundle_name`` reference, the
-    plugin never reads the row back, and the metadata database is disposable per run
-    (the same reasoning that keeps 2.x ``dag_code`` rows in place, issue #157).
-
-    Parameters:
-        name: str identifying the shared bundle row.
-
-    Raises:
-        DagPersistenceError: Airflow cannot query or insert the bundle row.
-    """
-
-    # Deferred to preserve pre-bootstrap plugin import safety.
-    from sqlalchemy.exc import IntegrityError
-
-    session = open_dag_session(name)
-    try:
-        # Deferred private model access is isolated in the compatibility package.
-        from airflow.models.dagbundle import DagBundleModel
-
-        if session.get(DagBundleModel, name) is not None:
-            return
-        session.add(DagBundleModel(name=name))
-        try:
-            session.commit()
-        except IntegrityError:
-            # Two workers can both pass the absence check; the loser's UNIQUE
-            # violation means the row now exists, which is the goal state.
-            session.rollback()
-    except Exception as error:
-        session.rollback()
-        raise DagPersistenceError(
-            f"Could not ensure the shared Dag bundle '{name}': {error}"
-        ) from error
-    finally:
-        session.close()
-
-
 def _ensure_bundle(record: DagPersistenceRecord) -> None:
     """Create the fixture's isolated Dag bundle when absent.
 
@@ -1714,7 +1671,6 @@ __all__ = (
     "custom_schedule_timetables",
     "empty_operator_class",
     "ensure_dag_registrable",
-    "ensure_shared_bundle",
     "expand_mapped_task_instances",
     "get_dag_model",
     "is_custom_timetable_instance",
