@@ -445,7 +445,12 @@ def test_evaluate_v2_dag_consumes_events_since_the_previous_triggered_run(
 def test_evaluate_asset_schedules_sweeps_every_pending_v2_dag_id(
     monkeypatch: pytest.MonkeyPatch, in_memory_session: Any
 ) -> None:
-    """Route a V2 sweep with no `dag_ids` through every pending Dag id."""
+    """Route a V2 sweep with no `dag_ids` through every pending Dag id.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch forcing the V2 family and faking evaluation.
+        in_memory_session: sqlalchemy.orm.Session over the fake models.
+    """
 
     dataset = FakeDatasetModel(uri="dataset://compat/sweep")
     in_memory_session.add(dataset)
