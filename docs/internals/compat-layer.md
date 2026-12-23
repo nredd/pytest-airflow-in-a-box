@@ -27,7 +27,7 @@ use. It reports the installed versions, certification tier, and resolved capabil
 
 The compatibility workflow uses representative pairs rather than every Cartesian combination:
 
-- Airflow 3.1-3.3 across CPython 3.10-3.14, including the pytest 8.0 floor;
+- Airflow 3.1-3.4 across CPython 3.10-3.14, including the pytest 8.0 floor;
 - Linux, macOS, ARM Linux, and Alpine/musl;
 - parallel runs under `-n auto --dist loadgroup`, plus one serial reference leg; and
 - SQLite throughout the matrix, with a separate real-Docker Postgres job.
