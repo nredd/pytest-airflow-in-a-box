@@ -1605,6 +1605,17 @@ def _cleanup_dag(record: DagPersistenceRecord) -> None:
     session.commit()
 
 
+def _close_owned_dag_session(record: DagPersistenceRecord) -> None:
+    """Close the cleanup session only when the fixture owns it.
+
+    Parameters:
+        record: DagPersistenceRecord identifying the session and its owner.
+    """
+
+    if record.session_owned:
+        record.session.close()
+
+
 def cleanup_dag(record: DagPersistenceRecord) -> None:
     """Remove one fixture-owned Dag, deregister its authoring Dag, and close its session.
 
@@ -1651,8 +1662,7 @@ def cleanup_dag(record: DagPersistenceRecord) -> None:
         ) from error
     finally:
         unregister_authoring_dag(record.dag_id)
-        if record.session_owned:
-            record.session.close()
+        _close_owned_dag_session(record)
 
 
 __all__ = (

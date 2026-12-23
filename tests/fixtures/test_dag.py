@@ -1135,6 +1135,46 @@ def test_cleanup_dag_open_failure_never_closes_a_borrowed_session(
     assert borrowed.closes == 0
 
 
+def test_cleanup_dag_interrupted_open_preserves_borrowed_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Leave the borrowed session open if opening the cleanup session is interrupted.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the cleanup session factory.
+    """
+
+    borrowed: Any = _TouchRecordingSession()
+
+    def interrupt_open(dag_id: str) -> Any:
+        """Interrupt opening the replacement session.
+
+        Parameters:
+            dag_id: str identifying the Dag being cleaned up.
+
+        Raises:
+            KeyboardInterrupt: The cleanup session open was interrupted.
+        """
+
+        raise KeyboardInterrupt(dag_id)
+
+    monkeypatch.setattr(dag_compat, "open_dag_session", interrupt_open)
+    record = dag_compat.DagPersistenceRecord(
+        dag_id="borrowed_teardown_interrupted",
+        bundle_name="borrowed_teardown_bundle",
+        session=borrowed,
+        session_owned=False,
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        dag_compat.cleanup_dag(record)
+
+    assert record.session is borrowed
+    assert record.session_owned is False
+    assert borrowed.rollbacks == 1
+    assert borrowed.closes == 0
+
+
 def test_low_level_cleanup_preserves_referenced_shared_bundle() -> None:
     """Delete each owned Dag while retaining a bundle until its final reference is gone."""
 
