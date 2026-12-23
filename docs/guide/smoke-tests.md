@@ -1,7 +1,7 @@
 # Smoke Tests
 
 One-Dag tests cannot detect failures that belong to the *set*: duplicate IDs, import-time I/O,
-or an unbounded mapped task. Choose the corpus-wide tool by the result you need:
+or a broken serialization. Choose the corpus-wide tool by the result you need:
 
 | Tool | Question | Enable |
 | --- | --- | --- |

@@ -2321,3 +2321,24 @@ def test_removed_smoke_settings_are_usage_errors(
 
     assert result.ret == pytest.ExitCode.USAGE_ERROR
     result.stderr.fnmatch_lines([f"*removed*{named}*"])
+
+
+@pytest.mark.skipif(
+    int(pytest.__version__.split(".")[0]) < 9, reason="`pytest.toml` needs pytest 9"
+)
+def test_removed_ini_option_with_a_native_toml_value_is_a_usage_error(
+    pytester: pytest.Pytester,
+) -> None:
+    """Report a removed option whose native TOML value fails pytest's type check.
+
+    Parameters:
+        pytester: pytest.Pytester running the session with a leftover TOML boolean.
+    """
+
+    pytester.makefile(".toml", pytest="[pytest]\nairflow_dag_bag_fanout = true\n")
+    pytester.makepyfile("def test_regular():\n    assert True\n")
+
+    result = pytester.runpytest_subprocess("-q")
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*removed*`airflow_dag_bag_fanout`*"])
