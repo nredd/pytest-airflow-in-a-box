@@ -200,24 +200,80 @@ def test_prune_is_noop_when_collection_is_disabled(tmp_path: Path) -> None:
     assert items == [foreign]
 
 
-def test_prune_drops_only_foreign_items_below_the_folder(tmp_path: Path) -> None:
-    """Remove default-collector duplicates and keep everything else."""
+def test_prune_drops_only_python_duplicates_of_checked_dag_files(tmp_path: Path) -> None:
+    """Remove default Python items only where a Dag import item replaces them.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the temporary directory.
+    """
 
     folder = tmp_path / "dags"
-    (folder / "nested").mkdir(parents=True)
+    folder.mkdir()
     config = _config(collect_dag_folder=str(folder))
-    # __new__ bypasses pytest's node constructor, which requires a live session;
-    # only the `path` attribute and the type itself participate in pruning.
-    dag_item = collection.DagImportItem.__new__(collection.DagImportItem)
-    dag_item.path = folder / "test_dag.py"
-    duplicate: Any = SimpleNamespace(path=folder / "test_dag.py")
-    nested_duplicate: Any = SimpleNamespace(path=folder / "nested" / "test_deep.py")
-    outsider: Any = SimpleNamespace(path=tmp_path / "test_regular.py")
-    items: list[Any] = [dag_item, duplicate, nested_duplicate, outsider]
+
+    def node(kind: type[pytest.Item], name: str) -> Any:
+        # __new__ bypasses pytest's node constructor, which requires a live session;
+        # only the `path` attribute and the type itself participate in pruning.
+        item: Any = kind.__new__(kind)
+        item.path = folder / name
+        return item
+
+    class ThirdPartyItem(pytest.Item):
+        def runtest(self) -> None:
+            """Do nothing."""
+
+    dag_item = node(collection.DagImportItem, "test_dag.py")
+    duplicate = node(pytest.Function, "test_dag.py")
+    unchecked = node(pytest.Function, "_helpers_test.py")
+    third_party = node(ThirdPartyItem, "test_dag.py")
+    items: list[Any] = [dag_item, duplicate, unchecked, third_party]
 
     collection.prune_duplicate_items(config, items)
 
-    assert items == [dag_item, outsider]
+    assert items == [dag_item, unchecked, third_party]
+
+
+def test_prune_keeps_items_without_a_dag_import_replacement(pytester: pytest.Pytester) -> None:
+    """Keep underscore-file tests and third-party items below the Dag folder.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+    """
+
+    folder = _write_dags(pytester, test_smoke=TEST_NAMED_DAG)
+    (folder / "_helpers_test.py").write_text("def test_helper(): pass\n", encoding="utf-8")
+    (folder / "check.yaml").write_text("", encoding="utf-8")
+    pytester.makeconftest(
+        """
+        import pytest
+
+
+        class YamlItem(pytest.Item):
+            def runtest(self):
+                pass
+
+
+        class YamlFile(pytest.File):
+            def collect(self):
+                yield YamlItem.from_parent(self, name="yaml-check")
+
+
+        def pytest_collect_file(file_path, parent):
+            if file_path.suffix == ".yaml":
+                return YamlFile.from_parent(parent, path=file_path)
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-v", "--collect-dag-folder=dags")
+
+    result.assert_outcomes(passed=3)
+    result.stdout.fnmatch_lines_random(
+        [
+            "*dags/_helpers_test.py::test_helper PASSED*",
+            "*dags/check.yaml::yaml-check PASSED*",
+            "*dags/test_smoke.py::dag-import PASSED*",
+        ]
+    )
 
 
 def test_collects_valid_dag_file_as_import_item(pytester: pytest.Pytester) -> None:
@@ -279,6 +335,20 @@ def test_db_test_marker_selects_dag_items(pytester: pytest.Pytester) -> None:
         "-q", "--collect-dag-folder=dags", "-m", "not db_test"
     )
     deselected.assert_outcomes(deselected=1)
+
+
+def test_deselected_dag_items_leave_no_duplicates(pytester: pytest.Pytester) -> None:
+    """Prune duplicates before ``-m`` deselects the replacing import item.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+    """
+
+    _write_dags(pytester, test_smoke=TEST_NAMED_DAG)
+
+    result = pytester.runpytest_subprocess("-q", "--collect-dag-folder=dags", "-m", "not db_test")
+
+    result.assert_outcomes(deselected=1)
 
 
 def test_disabled_collection_ignores_dag_folder(pytester: pytest.Pytester) -> None:

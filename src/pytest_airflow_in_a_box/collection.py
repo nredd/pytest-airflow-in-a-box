@@ -11,8 +11,8 @@ Each case collects as a sibling ``dag-params[...]`` item validating the
 pinned values against every Dag the file defines. Dag files whose names match
 pytest's ``python_files`` patterns (or that are passed directly on the
 command line, which bypasses pattern checks) are also collected by pytest's
-default Python collector; ``prune_duplicate_items`` drops those duplicates
-after collection.
+default Python collector; ``prune_duplicate_items`` drops the duplicate test
+functions after collection.
 
 References:
     https://docs.pytest.org/en/stable/example/nonpython.html
@@ -364,28 +364,13 @@ def collect_dag_file(file_path: Path, parent: pytest.Collector) -> DagFile | Non
     return DagFile.from_parent(parent, path=file_path)
 
 
-def _is_foreign_dag_item(item: pytest.Item, folder: Path) -> bool:
-    """Identify a default-collector duplicate of a collected Dag file.
-
-    Parameters:
-        item: pytest.Item produced by any collector.
-        folder: pathlib.Path containing the Dag collection directory.
-
-    Returns:
-        bool indicating that the item duplicates Dag-file collection.
-    """
-
-    if isinstance(item, (DagImportItem, DagParamsCaseItem)):
-        return False
-    return folder == item.path.parent or folder in item.path.parents
-
-
 def prune_duplicate_items(config: pytest.Config, items: list[pytest.Item]) -> None:
-    """Drop default-collector items that duplicate Dag-file collection.
+    """Drop default Python items for files that Dag-file collection already checks.
 
     Dag files matching ``python_files`` patterns, or passed directly on the
-    command line, are also collected by pytest's Python collector; those
-    duplicates are removed in place.
+    command line, are also collected by pytest's Python collector. Only those
+    ``pytest.Function`` duplicates of a path holding a ``DagImportItem`` are
+    removed, in place; every other item has no replacement and stays.
 
     Parameters:
         config: pytest.Config containing plugin options and ini values.
@@ -395,14 +380,16 @@ def prune_duplicate_items(config: pytest.Config, items: list[pytest.Item]) -> No
     folder = collection_folder(config)
     if folder is None:
         return
-    duplicates = [item for item in items if _is_foreign_dag_item(item, folder)]
-    if not duplicates:
+    checked = {item.path for item in items if isinstance(item, DagImportItem)}
+    kept = [
+        item for item in items if not (isinstance(item, pytest.Function) and item.path in checked)
+    ]
+    if len(kept) == len(items):
         return
-    for duplicate in duplicates:
-        items.remove(duplicate)
     LOGGER.debug(
-        f"Pruned {len(duplicates)} duplicate item(s) below Dag collection folder '{folder}'"
+        f"Pruned {len(items) - len(kept)} duplicate item(s) below Dag collection folder '{folder}'"
     )
+    items[:] = kept
 
 
 __all__ = (

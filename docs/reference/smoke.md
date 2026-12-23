@@ -97,7 +97,9 @@ survive an outer process kill.
 `--collect-dag-folder` (or `airflow_collect_dags_folder`) recursively collects each `.py` file
 whose name does not begin with `_`. Every file gets a `dag-import` item; import errors and files
 declaring no Dags fail independently. Each item carries `db_test`, not `smoke`. When pytest's
-normal Python collector also owns a file below this folder, its duplicate items are removed.
+normal Python collector also collects test functions from a file that has a `dag-import` item,
+those duplicates are removed. Every other item below the folder, such as tests in `_`-prefixed
+files or items from other plugins, is kept.
 
 A module-level literal adds pinned parameter cases without importing the module during
 collection:
