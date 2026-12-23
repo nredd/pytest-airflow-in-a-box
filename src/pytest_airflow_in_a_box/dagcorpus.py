@@ -28,6 +28,7 @@ import pytest
 
 from pytest_airflow_in_a_box._compat import build_dag_bag, ensure_database
 from pytest_airflow_in_a_box._compat.dag import _get_dag_serializer
+from pytest_airflow_in_a_box._compat.dagbag import file_load_stats
 from pytest_airflow_in_a_box._compat.introspection import (
     SecretsLookup,
     record_secrets_lookups,
@@ -264,15 +265,7 @@ def _encode_parse(
             )
     return {
         "import_errors": dict(import_errors),
-        "dagbag_stats": [
-            {
-                "file": stat.file,
-                "duration": stat.duration.total_seconds(),
-                "dag_num": stat.dag_num,
-                "task_num": stat.task_num,
-            }
-            for stat in stats
-        ],
+        "dagbag_stats": file_load_stats(stats),
         "runtime_lookups": [
             {"kind": lookup.kind, "key": lookup.key, "file": lookup.file, "line": lookup.line}
             for lookup in runtime_lookups

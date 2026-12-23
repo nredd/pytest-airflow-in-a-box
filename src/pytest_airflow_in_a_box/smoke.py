@@ -262,8 +262,9 @@ def _ini_is_set(config: pytest.Config, name: str) -> bool:
 
     try:
         return config.getini(name) is not _UNSET
-    except pytest.UsageError:
-        # A native TOML value of another type fails conversion, so it is set.
+    except (pytest.UsageError, TypeError):
+        # A native TOML value of another type fails conversion, so it is set;
+        # pytest 9.0 raises a bare `TypeError` there.
         return True
 
 

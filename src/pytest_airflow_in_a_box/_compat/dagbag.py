@@ -9,12 +9,14 @@ References:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import DagBagLocation, resolve_capabilities
 from pytest_airflow_in_a_box._compat.parse_time import parse_time_supervision
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from airflow.models.dagbag import DagBag
 
     from pytest_airflow_in_a_box._compat.parse_time import ParseTimeComms
@@ -131,7 +133,32 @@ def build_dag_bag(path: str | Path, *, comms: ParseTimeComms | None = None) -> D
             ) from error
 
 
+def file_load_stats(stats: Iterable[Any]) -> list[dict[str, Any]]:
+    """Reduce a Dag bag's per-file load stats to JSON-compatible mappings.
+
+    The four fields read here are common to every supported release's ``FileLoadStat``.
+
+    Parameters:
+        stats: Iterable[Any] containing one Airflow ``FileLoadStat`` per parsed file.
+
+    Returns:
+        list[dict[str, Any]] containing each file's ``file``, ``duration`` in seconds,
+        ``dag_num``, and ``task_num``.
+    """
+
+    return [
+        {
+            "file": stat.file,
+            "duration": stat.duration.total_seconds(),
+            "dag_num": stat.dag_num,
+            "task_num": stat.task_num,
+        }
+        for stat in stats
+    ]
+
+
 __all__ = (
     "DagBagConstructionError",
     "build_dag_bag",
+    "file_load_stats",
 )

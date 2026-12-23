@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from datetime import timedelta
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from typing import Any, ClassVar
@@ -15,6 +16,7 @@ from pytest_airflow_in_a_box._compat.capabilities import DagBagLocation
 from pytest_airflow_in_a_box._compat.dagbag import (
     DagBagConstructionError,
     build_dag_bag,
+    file_load_stats,
 )
 
 
@@ -139,3 +141,15 @@ def test_build_dag_bag_wraps_construction_failures(
 
     with pytest.raises(DagBagConstructionError, match="constructor exploded"):
         build_dag_bag(tmp_path)
+
+
+def test_file_load_stats_projects_each_stat_to_portable_data() -> None:
+    """Reduce Airflow's per-file load stats to JSON-compatible mappings."""
+
+    stat = SimpleNamespace(
+        file="/a.py", duration=timedelta(seconds=1.5), dag_num=1, task_num=2, dags="['a']"
+    )
+
+    assert file_load_stats([stat]) == [
+        {"file": "/a.py", "duration": 1.5, "dag_num": 1, "task_num": 2}
+    ]

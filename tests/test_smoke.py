@@ -2342,3 +2342,31 @@ def test_removed_ini_option_with_a_native_toml_value_is_a_usage_error(
 
     assert result.ret == pytest.ExitCode.USAGE_ERROR
     result.stderr.fnmatch_lines(["*removed*`airflow_dag_bag_fanout`*"])
+
+
+@pytest.mark.parametrize("error", [pytest.UsageError, TypeError])
+def test_ini_is_set_treats_a_conversion_failure_as_set(error: type[Exception]) -> None:
+    """Count a value pytest cannot convert as set; 9.0 raises a bare `TypeError`.
+
+    Parameters:
+        error: type[Exception] raised by the configuration double's `getini`.
+    """
+
+    def getini(name: str) -> object:
+        """Fail conversion the way pytest does for a wrong-typed native TOML value.
+
+        Parameters:
+            name: str naming the requested ini option.
+
+        Returns:
+            object never, this always raises.
+
+        Raises:
+            Exception: The parametrized conversion error.
+        """
+
+        raise error(f"`{name}` expects a string")
+
+    config: Any = SimpleNamespace(getini=getini)
+
+    assert smoke._ini_is_set(config, "airflow_dag_bag_fanout") is True
