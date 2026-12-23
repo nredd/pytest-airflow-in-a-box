@@ -54,15 +54,26 @@ LOGGER = logging.getLogger(__name__)
 
 SMOKE_ENABLED_KEY = pytest.StashKey[bool]()
 SERIALIZED_DAG_CACHE_KEY = pytest.StashKey[dict[str, "SerializedDagEntry"]]()
-DEFAULT_OWNER = "airflow"
 SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
 
 # TODO(redd): Delete these and `reject_removed_options` after one release,
 # https://github.com/nredd/pytest-airflow-in-a-box/issues/416
-_REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = ("airflow_dag_snapshot_dir",)
+_REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
+    "airflow_dag_snapshot_dir",
+    "airflow_dag_id_pattern",
+    "airflow_required_dag_tags",
+    "airflow_forbid_default_owner",
+    "airflow_forbid_unbounded_expand",
+)
 _UNSET: Final[object] = object()
 _REMOVED_FLAGS: Final[tuple[str, ...]] = ("--airflow-smoke-update",)
-_REMOVED_SMOKE_ITEMS: Final[tuple[str, ...]] = ("test_dag_serialization_snapshot",)
+_REMOVED_SMOKE_ITEMS: Final[tuple[str, ...]] = (
+    "test_dag_serialization_snapshot",
+    "test_dag_id_pattern",
+    "test_required_dag_tags",
+    "test_forbid_default_owner",
+    "test_no_unbounded_expand",
+)
 
 
 @dataclass(frozen=True)
@@ -193,27 +204,10 @@ def register_options(parser: pytest.Parser) -> None:
         default="0.75",
     )
     parser.addini(
-        "airflow_dag_id_pattern",
-        "Regex every collected dag_id must match, checked by the smoke catalog.",
-        default="",
-    )
-    parser.addini(
-        "airflow_required_dag_tags",
-        "Tags every collected Dag must carry, checked by the smoke catalog.",
-        type="linelist",
-        default=[],
-    )
-    parser.addini(
         "airflow_smoke_disable",
         "Bundled smoke item names to drop from the catalog (e.g. `test_schedule_sanity`).",
         type="linelist",
         default=[],
-    )
-    parser.addini(
-        "airflow_forbid_default_owner",
-        "Fail Dags whose tasks are owned by the stock `airflow` owner.",
-        type="bool",
-        default=False,
     )
     parser.addini(
         "airflow_forbid_top_level_variable_access",
@@ -243,12 +237,6 @@ def register_options(parser: pytest.Parser) -> None:
     parser.addini(
         "airflow_forbid_catchup",
         "Fail Dags that enable catchup.",
-        type="bool",
-        default=False,
-    )
-    parser.addini(
-        "airflow_forbid_unbounded_expand",
-        "Fail mapped tasks expanding over runtime data without max_active_tis_per_dag.",
         type="bool",
         default=False,
     )
@@ -495,51 +483,6 @@ def _slowpoke_ratio(config: pytest.Config) -> float:
     return ratio
 
 
-def _dag_id_pattern(config: pytest.Config) -> re.Pattern[str] | None:
-    """Read and compile the required ``dag_id`` naming pattern.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_id_pattern`` ini value.
-
-    Returns:
-        re.Pattern[str] | None containing the compiled pattern, or ``None`` when unset.
-
-    Raises:
-        pytest.UsageError: The ini value is not a string or is not a valid regex.
-    """
-
-    value: object = config.getini("airflow_dag_id_pattern")
-    if not isinstance(value, str):
-        raise pytest.UsageError("Ini option `airflow_dag_id_pattern` must be a string")
-    if not value:
-        return None
-    try:
-        return re.compile(value)
-    except re.error as error:
-        raise pytest.UsageError(
-            f"Ini option `airflow_dag_id_pattern` must be a valid regex: '{value}': {error}"
-        ) from error
-
-
-def _required_dag_tags(config: pytest.Config) -> frozenset[str]:
-    """Read the tags every collected Dag must carry.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_required_dag_tags`` ini value.
-
-    Returns:
-        frozenset[str] containing the required tags; empty when the policy is off.
-
-    Raises:
-        pytest.UsageError: The ini value is not a list of strings.
-    """
-
-    lines: object = config.getini("airflow_required_dag_tags")
-    if not isinstance(lines, list) or any(not isinstance(line, str) for line in lines):
-        raise pytest.UsageError("Ini option `airflow_required_dag_tags` must be a list of tags")
-    return frozenset(lines)
-
-
 def _disabled_smoke_items(config: pytest.Config) -> frozenset[str]:
     """Read the bundled smoke item names dropped from the catalog.
 
@@ -625,22 +568,6 @@ def _bool_ini(config: pytest.Config, name: str) -> bool:
     if not isinstance(value, bool):
         raise pytest.UsageError(f"Ini option `{name}` must be a boolean")
     return value
-
-
-def _forbid_default_owner(config: pytest.Config) -> bool:
-    """Read whether tasks owned by Airflow's stock default owner should fail.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_default_owner`` ini value.
-
-    Returns:
-        bool indicating whether the policy is active.
-
-    Raises:
-        pytest.UsageError: The ini value is not a boolean.
-    """
-
-    return _bool_ini(config, "airflow_forbid_default_owner")
 
 
 def _forbid_top_level_variable_access(config: pytest.Config) -> bool:
@@ -736,22 +663,6 @@ def _forbid_catchup(config: pytest.Config) -> bool:
     """
 
     return _bool_ini(config, "airflow_forbid_catchup")
-
-
-def _forbid_unbounded_expand(config: pytest.Config) -> bool:
-    """Read whether uncapped runtime-data ``expand()`` tasks should fail.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_unbounded_expand`` ini value.
-
-    Returns:
-        bool indicating whether the check is active.
-
-    Raises:
-        pytest.UsageError: The ini value is not a boolean.
-    """
-
-    return _bool_ini(config, "airflow_forbid_unbounded_expand")
 
 
 def _corpus_timeout(config: pytest.Config) -> float:
@@ -1163,99 +1074,6 @@ def _run_pool_references_exist(context: SmokeContext, pools: tuple[PoolSeed, ...
         raise SmokeCheckFailure("\n\n".join(failures))
 
 
-def _run_dag_id_pattern(context: SmokeContext, pattern: re.Pattern[str]) -> None:
-    """Match every ``dag_id`` against the configured pattern.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        pattern: re.Pattern[str] every ``dag_id`` must match.
-
-    Raises:
-        SmokeCheckFailure: A ``dag_id`` does not match the configured pattern.
-    """
-
-    dag_bag = context.corpus
-    failures = [
-        f"Dag id `{dag_id}` does not match pattern `{pattern.pattern}`"
-        for dag_id in sorted(dag_bag.dags)
-        if not pattern.search(dag_id)
-    ]
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_required_dag_tags(config: pytest.Config) -> frozenset[str] | None:
-    """Resolve the required-tags check's payload, or report it disabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_required_dag_tags`` ini value.
-
-    Returns:
-        frozenset[str] | None containing the required tags, or ``None`` when the set is empty.
-    """
-
-    tags = _required_dag_tags(config)
-    return tags if tags else None
-
-
-def _run_required_dag_tags(context: SmokeContext, tags: frozenset[str]) -> None:
-    """Check every Dag's tags for the required set.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        tags: frozenset[str] every Dag must carry.
-
-    Raises:
-        SmokeCheckFailure: A Dag is missing one or more required tags.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        missing = tags - dag.tags
-        if missing:
-            failures.append(f"Dag `{dag_id}` is missing required tags: {sorted(missing)}")
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_forbid_default_owner(config: pytest.Config) -> bool | None:
-    """Report whether the default-owner check is enabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_default_owner`` ini value.
-
-    Returns:
-        bool | None containing ``True`` when the policy is active, else ``None``.
-    """
-
-    return True if _forbid_default_owner(config) else None
-
-
-def _run_forbid_default_owner(context: SmokeContext, _enabled: bool) -> None:
-    """Check every task's owner against Airflow's stock default.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        _enabled: bool, unused; `test_forbid_default_owner` takes no payload.
-
-    Raises:
-        SmokeCheckFailure: A task is owned by the stock `airflow` owner.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        for task in dag.tasks:
-            if task.owner == DEFAULT_OWNER:
-                failures.append(
-                    f"Dag `{dag_id}` task `{task.task_id}` is owned by the stock "
-                    f"`{DEFAULT_OWNER}` owner"
-                )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
 def _corpus_source_files(corpus: DagCorpus, folder: Path) -> list[tuple[str, Path]]:
     """Resolve each parsed Dag file's display name and absolute path.
 
@@ -1491,53 +1309,6 @@ def _run_forbid_catchup(context: SmokeContext, _enabled: bool) -> None:
         raise SmokeCheckFailure("\n\n".join(failures))
 
 
-def _enable_unbounded_expand(config: pytest.Config) -> bool | None:
-    """Report whether the unbounded-expand check is enabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_unbounded_expand`` ini value.
-
-    Returns:
-        bool | None containing ``True`` when the policy is active, else ``None``.
-    """
-
-    return True if _forbid_unbounded_expand(config) else None
-
-
-def _run_unbounded_expand(context: SmokeContext, _enabled: bool) -> None:
-    """Check every mapped task's expansion source and concurrency cap.
-
-    Literal expansions are bounded by construction and pass; a task expanding over
-    runtime data (XCom or task output) must carry ``max_active_tis_per_dag``, or one
-    oversized upstream result fans out into an unbounded number of concurrent task
-    instances.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        _enabled: bool, unused; `test_no_unbounded_expand` takes no payload.
-
-    Raises:
-        SmokeCheckFailure: A mapped task expands over runtime data without a cap.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        for task in dag.tasks:
-            if (
-                task.is_mapped
-                and task.mapped_over_runtime_data
-                and task.max_active_tis_per_dag is None
-            ):
-                failures.append(
-                    f"Dag `{dag_id}` task `{task.task_id}` expands over runtime data "
-                    f"without `max_active_tis_per_dag`; one oversized upstream result "
-                    f"fans out unbounded -- set a cap on the mapped task"
-                )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
 def _always_enabled(config: pytest.Config) -> bool | None:
     """Report an unconditional smoke check as always enabled.
 
@@ -1740,30 +1511,6 @@ SMOKE_CATALOG: tuple[SmokeCheck[Any], ...] = (
         enable=_enable_forbid_catchup,
         marks=frozenset(),
         run=_run_forbid_catchup,
-    ),
-    SmokeCheck(
-        name="test_no_unbounded_expand",
-        enable=_enable_unbounded_expand,
-        marks=frozenset(),
-        run=_run_unbounded_expand,
-    ),
-    SmokeCheck(
-        name="test_dag_id_pattern",
-        enable=_dag_id_pattern,
-        marks=frozenset(),
-        run=_run_dag_id_pattern,
-    ),
-    SmokeCheck(
-        name="test_required_dag_tags",
-        enable=_enable_required_dag_tags,
-        marks=frozenset(),
-        run=_run_required_dag_tags,
-    ),
-    SmokeCheck(
-        name="test_forbid_default_owner",
-        enable=_enable_forbid_default_owner,
-        marks=frozenset(),
-        run=_run_forbid_default_owner,
     ),
     SmokeCheck(
         name="test_no_runtime_varying_dag_args",

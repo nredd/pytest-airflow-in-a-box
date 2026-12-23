@@ -20,7 +20,7 @@ pytest --airflow-smoke --dag-folder=dags/
 
 For a repository default, set `airflow_smoke = true` and `airflow_dags_folder = dags/`.
 The catalog checks imports and duplicate IDs, serialization, scheduling, pools, top-level
-secrets or I/O, and runtime-varying Dag or task arguments (such as `datetime.now`). Opt-in policies cover catchup, unbounded expansion, IDs, tags, and owners. Disable policies your repository does not share.
+secrets or I/O, and runtime-varying Dag or task arguments (such as `datetime.now`). An opt-in policy covers catchup. Disable policies your repository does not share.
 
 Each enabled check is a separate `<installed-smoke.py>::smoke::<check-name>` test and JUnit
 row, anchored to the plugin's installed source file for file-fingerprinting plugins. The default

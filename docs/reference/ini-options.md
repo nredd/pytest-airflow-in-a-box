@@ -98,16 +98,12 @@ selection and fan-out.
 | `airflow_smoke` | bool | `False` | Enables the generated catalog. |
 | `airflow_dag_parse_timeout` | string | `30` | Finite, positive per-file timeout in seconds; also sets `core.dagbag_import_timeout` for the corpus parse and scales the slowpoke budget. |
 | `airflow_dag_parse_slowpoke_ratio` | string | `0.75` | Fraction in `(0, 1]` above which a parse is logged as slow. |
-| `airflow_dag_id_pattern` | string | `""` | Optional regular expression every `dag_id` must match. |
-| `airflow_required_dag_tags` | linelist | `[]` | Tags every Dag must carry. |
 | `airflow_smoke_disable` | linelist | `[]` | Exact generated item names removed from the catalog. |
-| `airflow_forbid_default_owner` | bool | `False` | Enables the stock-`airflow` owner policy. |
 | `airflow_forbid_top_level_variable_access` | bool | `True` | Enables import-time Variable and Connection lookup checks. |
 | `airflow_forbid_top_level_io` | bool | `True` | Enables import-time calls into known I/O-module checks. |
 | `airflow_top_level_io_modules` | linelist | `[]` | Replaces, rather than extends, the built-in module-prefix list. |
 | `airflow_forbid_runtime_varying_dag_args` | bool | `True` | Enables the runtime-varying Dag/task constructor argument check. |
 | `airflow_forbid_catchup` | bool | `False` | Enables the no-catchup policy. |
-| `airflow_forbid_unbounded_expand` | bool | `False` | Requires runtime-mapped tasks to set `max_active_tis_per_dag`. |
 | `airflow_dag_bag_fanout` | bool | `False` | Enables subprocess parsing for the portable corpus. |
 | `airflow_dag_bag_fanout_workers` | string | `0` | Non-negative worker count; `0` selects a CPU-based default. |
 | `airflow_dag_bag_fanout_min_files` | string | `200` | Non-negative file threshold below which fan-out is skipped. |

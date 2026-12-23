@@ -22,10 +22,6 @@ project root as a source file. No generated file is added to your project:
 | `test_no_top_level_io` | `airflow_forbid_top_level_io = true` (default) | Statically resolvable calls into configured I/O modules do not run during import. |
 | `test_no_runtime_varying_dag_args` | `airflow_forbid_runtime_varying_dag_args = true` (default) | No Dag or task constructor argument statically resolves to a runtime-varying value (`datetime.now`, `uuid4`, `random.*`, `pendulum.now`, ...), which would change the serialized Dag -- and so its Dag version -- on every parse. |
 | `test_forbid_catchup` | `airflow_forbid_catchup = true` | No scheduled Dag enables catchup. |
-| `test_no_unbounded_expand` | `airflow_forbid_unbounded_expand = true` | A task mapped over runtime data sets `max_active_tis_per_dag`; literal expansions are already bounded. |
-| `test_dag_id_pattern` | `airflow_dag_id_pattern` is set | Every `dag_id` matches the configured regular expression. |
-| `test_required_dag_tags` | `airflow_required_dag_tags` is nonempty | Every Dag carries every required tag. |
-| `test_forbid_default_owner` | `airflow_forbid_default_owner = true` | No task uses Airflow's stock `airflow` owner. |
 
 `test_dag_bag_integrity` and `test_pool_references_exist` also carry `db_test`. More broadly,
 the corpus parse can initialize the metadata database when parse-time secret resolution uses

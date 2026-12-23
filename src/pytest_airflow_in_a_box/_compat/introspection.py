@@ -1,17 +1,14 @@
 """Runtime Dag anti-pattern introspection over version-shifting Airflow surfaces.
 
-Two probes back the smoke catalog's anti-pattern checks. ``record_secrets_lookups`` patches
-every resolvable Variable/Connection secrets entry point while a ``DagBag`` fill runs and
-records each import-time call -- the mechanism a user hand-rolled in apache/airflow#42205.
-``mapped_expansion`` reads a mapped operator's expansion source and concurrency cap. Both are
-capability-probed rather than release-gated: entry points and attributes that a given Airflow
-release lacks are skipped or reported conservatively, never raised, because the module layout
-shifts across the supported 2.x and 3.x families.
+``record_secrets_lookups`` patches every resolvable Variable/Connection secrets entry point
+while a ``DagBag`` fill runs and records each import-time call -- the mechanism a user
+hand-rolled in apache/airflow#42205. Entry points that a given Airflow release lacks are
+skipped, never raised, because the module layout shifts across the supported 2.x and 3.x
+families.
 
 References:
     https://github.com/apache/airflow/issues/42205
     https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html#top-level-python-code
-    https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/dynamic-task-mapping.html
 """
 
 from __future__ import annotations
@@ -46,27 +43,6 @@ SECRETS_PATCH_TARGETS: tuple[tuple[str, str, str, str], ...] = (
 )
 # Keyword names the certified entry points spell their lookup key with.
 _LOOKUP_KEY_KEYWORDS = ("key", "conn_id")
-# Concrete types whose fan-out is already known when the Dag parses: scalars and containers
-# with a length. Expanding over them is bounded by construction regardless of element types
-# (a `date` or `Decimal` element does not make the expansion unbounded); anything else
-# (`XComArg`, `MappedArgument`) resolves at run time.
-_BOUNDED_EXPANSION_TYPES = (
-    str,
-    bytes,
-    int,
-    float,
-    bool,
-    type(None),
-    list,
-    tuple,
-    set,
-    frozenset,
-    dict,
-)
-# Where a mapped operator stores its expansion source: classic operators use
-# `expand_input`, TaskFlow's `DecoratedMappedOperator` moves the `.expand()` arguments to
-# `op_kwargs_expand_input` and leaves `expand_input` empty.
-_EXPAND_INPUT_ATTRIBUTES = ("expand_input", "op_kwargs_expand_input")
 
 
 @dataclass(frozen=True)
@@ -259,67 +235,8 @@ def record_secrets_lookups(dag_folder: Path) -> Generator[list[SecretsLookup]]:
             setattr(cls, attribute, descriptor)
 
 
-def _expands_over_runtime_data(value: Any) -> bool:
-    """Report whether one expansion input resolves at run time rather than parse time.
-
-    A mapped operator's primary expansion input is a mapping of keyword name to source;
-    each source is judged on its own. A source that is a concrete container has a known
-    length already, so the fan-out is bounded by construction whatever its elements hold;
-    only a non-container source such as an ``XComArg`` is runtime data.
-
-    Parameters:
-        value: Any containing one expansion input's ``value``.
-
-    Returns:
-        bool indicating any expansion source resolves at run time.
-    """
-
-    if isinstance(value, dict):
-        return any(not isinstance(item, _BOUNDED_EXPANSION_TYPES) for item in value.values())
-    return not isinstance(value, _BOUNDED_EXPANSION_TYPES)
-
-
-def mapped_expansion(task: Any) -> tuple[bool, bool, int | None]:
-    """Read one task's dynamic-mapping expansion source and concurrency cap.
-
-    Duck-typed by design: `is_mapped` is stable across the supported releases, while the
-    expansion internals (`expand_input`, `partial_kwargs`) may drift, so any inspection
-    failure downgrades the task to unmapped with a warning rather than producing a false
-    failure.
-
-    Parameters:
-        task: Any containing a live Airflow operator.
-
-    Returns:
-        tuple[bool, bool, int | None] containing whether the task is mapped, whether it
-        expands over runtime data rather than literals, and its ``max_active_tis_per_dag``
-        cap when set.
-    """
-
-    try:
-        if not bool(getattr(task, "is_mapped", False)):
-            return False, False, None
-        values = []
-        for attribute in _EXPAND_INPUT_ATTRIBUTES:
-            expand_input = getattr(task, attribute, None)
-            if expand_input is not None:
-                values.append(getattr(expand_input, "value", None))
-        over_runtime_data = any(_expands_over_runtime_data(value) for value in values)
-        cap = getattr(task, "max_active_tis_per_dag", None)
-        if cap is None:
-            partial_kwargs = getattr(task, "partial_kwargs", None)
-            if isinstance(partial_kwargs, dict):
-                cap = partial_kwargs.get("max_active_tis_per_dag")
-        return True, over_runtime_data, cap if isinstance(cap, int) else None
-    except Exception as error:
-        task_id = getattr(task, "task_id", "<unknown>")
-        LOGGER.warning(f"Could not inspect mapped expansion for task `{task_id}`: {error}")
-        return False, False, None
-
-
 __all__ = (
     "SECRETS_PATCH_TARGETS",
     "SecretsLookup",
-    "mapped_expansion",
     "record_secrets_lookups",
 )

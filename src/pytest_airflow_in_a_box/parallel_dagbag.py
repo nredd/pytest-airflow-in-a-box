@@ -35,7 +35,6 @@ from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 import pytest
 
 from pytest_airflow_in_a_box._compat.dag import _get_dag_serializer
-from pytest_airflow_in_a_box._compat.introspection import mapped_expansion
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -349,14 +348,10 @@ def _encode_task(task: Any) -> dict[str, Any]:
         dict[str, Any] containing the task's portable metadata.
     """
 
-    is_mapped, over_runtime_data, cap = mapped_expansion(task)
     return {
         "task_id": task.task_id,
         "owner": task.owner,
         "pool": task.pool,
-        "is_mapped": is_mapped,
-        "mapped_over_runtime_data": over_runtime_data,
-        "max_active_tis_per_dag": cap,
     }
 
 

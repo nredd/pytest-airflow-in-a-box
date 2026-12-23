@@ -255,7 +255,7 @@ class _FakeTask:
     """Minimal operator double exposing only what `_encode_task` reads."""
 
     def __init__(self, task_id: str) -> None:
-        """Create a fake unmapped operator.
+        """Create a fake operator.
 
         Parameters:
             task_id: str naming the task.
@@ -264,7 +264,6 @@ class _FakeTask:
         self.task_id = task_id
         self.owner = "airflow"
         self.pool = "default_pool"
-        self.max_active_tis_per_dag = None
 
 
 class _FakeDag:
@@ -322,11 +321,6 @@ class _FakeSerializer:
 def test_encode_shard_includes_every_dag_task_and_stat(monkeypatch: pytest.MonkeyPatch) -> None:
     """Encode dags, tasks, stats, and lookups into the portable shard payload shape."""
 
-    monkeypatch.setattr(
-        parallel_dagbag,
-        "mapped_expansion",
-        lambda task: (False, False, task.max_active_tis_per_dag),
-    )
     monkeypatch.setattr(parallel_dagbag, "_get_dag_serializer", lambda: _FakeSerializer())
     dag = _FakeDag(dag_id="alpha", tasks=(_FakeTask("t1"),))
     stat = SimpleNamespace(
@@ -350,9 +344,6 @@ def test_encode_shard_includes_every_dag_task_and_stat(monkeypatch: pytest.Monke
             "task_id": "t1",
             "owner": "airflow",
             "pool": "default_pool",
-            "is_mapped": False,
-            "mapped_over_runtime_data": False,
-            "max_active_tis_per_dag": None,
         }
     ]
     assert encoded_dag["can_be_scheduled"] is True

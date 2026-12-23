@@ -52,7 +52,7 @@ if TYPE_CHECKING:
 LOGGER = logging.getLogger(__name__)
 
 DAG_CORPUS_KEY = pytest.StashKey["DagCorpus"]()
-DAG_CORPUS_VERSION = 2
+DAG_CORPUS_VERSION = 3
 DAG_CORPUS_ARTIFACT_NAME = ".airflow-dag-corpus.json"
 DAG_CORPUS_LOCK_NAME = ".airflow-dag-corpus.lock"
 
@@ -65,18 +65,11 @@ class CorpusTask:
         task_id: str containing the task identifier.
         owner: str containing the task owner.
         pool: str containing the task's pool name.
-        is_mapped: bool indicating the task is dynamically mapped.
-        mapped_over_runtime_data: bool indicating a mapped task expands over runtime data
-            (XCom or task output) rather than literals.
-        max_active_tis_per_dag: int | None containing the mapped concurrency cap when set.
     """
 
     task_id: str
     owner: str
     pool: str
-    is_mapped: bool
-    mapped_over_runtime_data: bool
-    max_active_tis_per_dag: int | None
 
 
 @dataclass(frozen=True)
@@ -320,9 +313,6 @@ def _dag_corpus_payload(corpus: DagCorpus) -> dict[str, Any]:
                         "task_id": task.task_id,
                         "owner": task.owner,
                         "pool": task.pool,
-                        "is_mapped": task.is_mapped,
-                        "mapped_over_runtime_data": task.mapped_over_runtime_data,
-                        "max_active_tis_per_dag": task.max_active_tis_per_dag,
                     }
                     for task in dag.tasks
                 ],

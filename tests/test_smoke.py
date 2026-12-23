@@ -23,15 +23,11 @@ def _config(
     ini_smoke: object = False,
     parse_timeout: object = "30",
     slowpoke_ratio: object = "0.75",
-    dag_id_pattern: object = "",
-    required_dag_tags: object = (),
-    forbid_default_owner: object = False,
     pools: object = (),
     forbid_variable_access: object = True,
     forbid_io: object = True,
     io_modules: object = (),
     forbid_catchup: object = False,
-    forbid_unbounded_expand: object = False,
     forbid_runtime_varying: object = True,
     disable: object = (),
     fanout: object = None,
@@ -48,17 +44,12 @@ def _config(
         ini_smoke: object containing the ``airflow_smoke`` ini value.
         parse_timeout: object containing the ``airflow_dag_parse_timeout`` ini value.
         slowpoke_ratio: object containing the ``airflow_dag_parse_slowpoke_ratio`` ini value.
-        dag_id_pattern: object containing the ``airflow_dag_id_pattern`` ini value.
-        required_dag_tags: object containing the ``airflow_required_dag_tags`` ini value.
-        forbid_default_owner: object containing the ``airflow_forbid_default_owner`` ini value.
         pools: object containing the ``airflow_pools`` ini value.
         forbid_variable_access: object containing the
             ``airflow_forbid_top_level_variable_access`` ini value.
         forbid_io: object containing the ``airflow_forbid_top_level_io`` ini value.
         io_modules: object containing the ``airflow_top_level_io_modules`` ini value.
         forbid_catchup: object containing the ``airflow_forbid_catchup`` ini value.
-        forbid_unbounded_expand: object containing the ``airflow_forbid_unbounded_expand``
-            ini value.
         forbid_runtime_varying: object containing the
             ``airflow_forbid_runtime_varying_dag_args`` ini value.
         disable: object containing the ``airflow_smoke_disable`` ini value.
@@ -77,11 +68,6 @@ def _config(
         "airflow_smoke": ini_smoke,
         "airflow_dag_parse_timeout": parse_timeout,
         "airflow_dag_parse_slowpoke_ratio": slowpoke_ratio,
-        "airflow_dag_id_pattern": dag_id_pattern,
-        "airflow_required_dag_tags": list(required_dag_tags)
-        if isinstance(required_dag_tags, (list, tuple))
-        else required_dag_tags,
-        "airflow_forbid_default_owner": forbid_default_owner,
         "airflow_pools": list(pools) if isinstance(pools, (list, tuple)) else pools,
         "airflow_forbid_top_level_variable_access": forbid_variable_access,
         "airflow_forbid_top_level_io": forbid_io,
@@ -89,7 +75,6 @@ def _config(
         if isinstance(io_modules, (list, tuple))
         else io_modules,
         "airflow_forbid_catchup": forbid_catchup,
-        "airflow_forbid_unbounded_expand": forbid_unbounded_expand,
         "airflow_forbid_runtime_varying_dag_args": forbid_runtime_varying,
         "airflow_smoke_disable": list(disable) if isinstance(disable, (list, tuple)) else disable,
         # Parse-time secrets resolution has its own end-to-end coverage in
@@ -324,59 +309,6 @@ def test_slowpoke_ratio_rejects_malformed_values(value: object, match: str) -> N
         smoke._slowpoke_ratio(_config(slowpoke_ratio=value))
 
 
-def test_dag_id_pattern_returns_none_when_unset() -> None:
-    """Return no pattern when the ini value is empty."""
-
-    assert smoke._dag_id_pattern(_config()) is None
-
-
-def test_dag_id_pattern_compiles_valid_regex() -> None:
-    """Compile a valid regex into a usable pattern."""
-
-    pattern = smoke._dag_id_pattern(_config(dag_id_pattern="^team_"))
-
-    assert pattern is not None
-    assert pattern.search("team_a")
-    assert not pattern.search("other")
-
-
-@pytest.mark.parametrize(
-    ("value", "match"),
-    [
-        (7, "must be a string"),
-        ("[", "must be a valid regex"),
-    ],
-)
-def test_dag_id_pattern_rejects_malformed_values(value: object, match: str) -> None:
-    """Reject a non-string value and an invalid regex."""
-
-    with pytest.raises(pytest.UsageError, match=match):
-        smoke._dag_id_pattern(_config(dag_id_pattern=value))
-
-
-def test_required_dag_tags_returns_empty_when_unset() -> None:
-    """Return an empty set when no tags are configured."""
-
-    assert smoke._required_dag_tags(_config()) == frozenset()
-
-
-def test_required_dag_tags_returns_configured_tags() -> None:
-    """Return every configured tag as a frozenset."""
-
-    assert smoke._required_dag_tags(_config(required_dag_tags=["a", "b"])) == frozenset({"a", "b"})
-
-
-@pytest.mark.parametrize(
-    "value",
-    ["oops", [7]],
-)
-def test_required_dag_tags_rejects_malformed_values(value: object) -> None:
-    """Reject a non-list value and a list containing non-string entries."""
-
-    with pytest.raises(pytest.UsageError, match="must be a list of tags"):
-        smoke._required_dag_tags(_config(required_dag_tags=value))
-
-
 def test_pool_seeds_returns_empty_when_unset() -> None:
     """Return no pools when the ini value is unset."""
 
@@ -446,25 +378,6 @@ def test_disabled_smoke_items_rejects_malformed_values(value: object, match: str
         smoke._disabled_smoke_items(_config(disable=value))
 
 
-def test_forbid_default_owner_defaults_to_false() -> None:
-    """Return disabled when the ini value is unset."""
-
-    assert smoke._forbid_default_owner(_config()) is False
-
-
-def test_forbid_default_owner_reads_configured_value() -> None:
-    """Return the configured boolean value."""
-
-    assert smoke._forbid_default_owner(_config(forbid_default_owner=True)) is True
-
-
-def test_forbid_default_owner_rejects_non_boolean() -> None:
-    """Reject a non-boolean ini value."""
-
-    with pytest.raises(pytest.UsageError, match="must be a boolean"):
-        smoke._forbid_default_owner(_config(forbid_default_owner="yes"))
-
-
 @pytest.mark.parametrize(
     ("reader", "configure"),
     [
@@ -494,7 +407,6 @@ def test_antipattern_boolean_readers_default_on_and_read_the_ini(
     ("reader", "configure"),
     [
         (smoke._forbid_catchup, lambda value: _config(forbid_catchup=value)),
-        (smoke._forbid_unbounded_expand, lambda value: _config(forbid_unbounded_expand=value)),
     ],
 )
 def test_policy_boolean_readers_default_off_and_read_the_ini(reader: Any, configure: Any) -> None:
@@ -646,19 +558,18 @@ def _dag(dag_id: str, *, tasks: tuple[Any, ...] = (), tags: frozenset[str] = fro
     return SimpleNamespace(tasks=list(tasks), tags=set(tags))
 
 
-def _task(task_id: str, *, owner: str = "someone", pool: str = "default_pool") -> Any:
+def _task(task_id: str, *, pool: str = "default_pool") -> Any:
     """Create a minimal task double exposing only what the smoke items read.
 
     Parameters:
         task_id: str identifying the task.
-        owner: str naming the task's declared owner.
         pool: str naming the task's declared pool.
 
     Returns:
         Any shaped like the task surface under test.
     """
 
-    return SimpleNamespace(task_id=task_id, owner=owner, pool=pool)
+    return SimpleNamespace(task_id=task_id, pool=pool)
 
 
 def _session() -> Any:
@@ -1268,57 +1179,6 @@ def test_pool_references_rejects_seed_colliding_with_existing_pool(
         smoke._run_pool_references_exist(context, (smoke.PoolSeed(name="default_pool", slots=4),))
 
 
-def test_dag_id_pattern_item_passes_matching_ids() -> None:
-    """Raise nothing when every dag_id matches the configured pattern."""
-
-    context = _context(corpus=SimpleNamespace(dags={"team_a": _dag("team_a")}))
-
-    smoke._run_dag_id_pattern(context, re.compile("^team_"))
-
-
-def test_required_dag_tags_item_passes_when_tags_present() -> None:
-    """Raise nothing when every Dag carries the required tags."""
-
-    context = _context(
-        corpus=SimpleNamespace(
-            dags={"tagged": _dag("tagged", tags=frozenset({"team-a", "extra"}))}
-        )
-    )
-
-    smoke._run_required_dag_tags(context, frozenset({"team-a"}))
-
-
-def test_forbid_default_owner_item_reports_every_stock_owner() -> None:
-    """Report each task owned by Airflow's stock default owner."""
-
-    context = _context(
-        corpus=SimpleNamespace(
-            dags={
-                "etl": _dag(
-                    "etl",
-                    tasks=(_task("stock", owner="airflow"), _task("owned", owner="team-a")),
-                )
-            }
-        )
-    )
-
-    with pytest.raises(smoke.SmokeCheckFailure, match="owned by the stock") as caught:
-        smoke._run_forbid_default_owner(context, True)
-
-    assert "task `stock`" in str(caught.value)
-    assert "task `owned`" not in str(caught.value)
-
-
-def test_forbid_default_owner_item_passes_when_every_task_is_owned() -> None:
-    """Raise nothing when no task carries the stock owner."""
-
-    context = _context(
-        corpus=SimpleNamespace(dags={"etl": _dag("etl", tasks=(_task("owned", owner="team"),))})
-    )
-
-    smoke._run_forbid_default_owner(context, True)
-
-
 def _scan_corpus(
     folder: Path,
     files: dict[str, str | None],
@@ -1580,60 +1440,6 @@ def test_forbid_catchup_item_passes_without_catchup() -> None:
     )
 
     smoke._run_forbid_catchup(context, True)
-
-
-def _mapped_task(
-    task_id: str, *, runtime: bool, cap: int | None, mapped: bool = True
-) -> dagcorpus.CorpusTask:
-    """Create one portable task with the given mapping characteristics.
-
-    Parameters:
-        task_id: str identifying the task.
-        runtime: bool marking the expansion source as runtime data.
-        cap: int | None containing the ``max_active_tis_per_dag`` value.
-        mapped: bool marking the task as dynamically mapped.
-
-    Returns:
-        pytest_airflow_in_a_box.dagcorpus.CorpusTask containing the described task.
-    """
-
-    return dagcorpus.CorpusTask(
-        task_id=task_id,
-        owner="team",
-        pool="default_pool",
-        is_mapped=mapped,
-        mapped_over_runtime_data=runtime,
-        max_active_tis_per_dag=cap,
-    )
-
-
-def test_unbounded_expand_item_fails_only_uncapped_runtime_expansions() -> None:
-    """Fail the uncapped runtime expansion and pass literal, capped, and unmapped tasks."""
-
-    context = _context(
-        corpus=SimpleNamespace(
-            dags={
-                "etl": _dag(
-                    "etl",
-                    tasks=(
-                        _mapped_task("uncapped", runtime=True, cap=None),
-                        _mapped_task("capped", runtime=True, cap=4),
-                        _mapped_task("literal", runtime=False, cap=None),
-                        _mapped_task("plain", runtime=False, cap=None, mapped=False),
-                    ),
-                )
-            }
-        )
-    )
-
-    with pytest.raises(smoke.SmokeCheckFailure, match="expands over runtime data") as caught:
-        smoke._run_unbounded_expand(context, True)
-
-    message = str(caught.value)
-    assert "task `uncapped`" in message
-    assert "task `capped`" not in message
-    assert "task `literal`" not in message
-    assert "task `plain`" not in message
 
 
 def test_variable_access_item_dedupes_by_call_span_across_frame_line_drift(
@@ -1998,9 +1804,7 @@ def test_smoke_disable_still_validates_the_disabled_checks_own_ini(
         "airflow_smoke = true\n"
         "airflow_smoke_disable =\n"
         "    test_pool_references_exist\n"
-        "    test_dag_id_pattern\n"
         "airflow_pools = malformed\n"
-        "airflow_dag_id_pattern = [\n"
     )
 
     result = pytester.runpytest_subprocess("-q", "--dag-folder=dags")
@@ -2024,9 +1828,6 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
     pytester.makeini(
         "[pytest]\n"
         "airflow_smoke = true\n"
-        "airflow_dag_id_pattern = ^valid_\n"
-        "airflow_required_dag_tags =\n    team-a\n"
-        "airflow_forbid_default_owner = true\n"
         "airflow_smoke_disable =\n"
         "    test_dag_bag_integrity\n"
         "    test_dag_serialization_roundtrip\n"
@@ -2035,10 +1836,6 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
         "    test_no_top_level_variable_access\n"
         "    test_no_top_level_io\n"
         "    test_forbid_catchup\n"
-        "    test_no_unbounded_expand\n"
-        "    test_dag_id_pattern\n"
-        "    test_required_dag_tags\n"
-        "    test_forbid_default_owner\n"
         "    test_no_runtime_varying_dag_args\n"
     )
 
@@ -2149,77 +1946,6 @@ def test_pool_seed_option_rejects_collision_with_existing_pool(pytester: pytest.
 
     result.assert_outcomes(passed=6, failed=1)
     result.stdout.fnmatch_lines(["*cannot seed `default_pool`*"])
-
-
-def test_dag_id_pattern_policy_appears_only_when_configured(pytester: pytest.Pytester) -> None:
-    """Collect the pattern policy item only when its ini is set."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-
-    disabled = pytester.runpytest_subprocess("-q", "--airflow-smoke", "--dag-folder=dags")
-    disabled.assert_outcomes(passed=7)
-    assert "test_dag_id_pattern" not in disabled.stdout.str()
-
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_id_pattern = ^valid_\n")
-    enabled = pytester.runpytest_subprocess("-v", "--dag-folder=dags")
-    enabled.assert_outcomes(passed=8)
-    enabled.stdout.fnmatch_lines(["*::smoke::test_dag_id_pattern PASSED*"])
-
-
-def test_dag_id_pattern_policy_fails_on_mismatch(pytester: pytest.Pytester) -> None:
-    """Fail the pattern policy item when a dag_id does not match."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_id_pattern = ^nomatch_\n")
-
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
-
-    result.assert_outcomes(passed=7, failed=1)
-    result.stdout.fnmatch_lines(["*does not match pattern*"])
-
-
-def test_required_dag_tags_policy_appears_only_when_configured(pytester: pytest.Pytester) -> None:
-    """Collect the required-tags policy item only when its ini is set."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-
-    disabled = pytester.runpytest_subprocess("-q", "--airflow-smoke", "--dag-folder=dags")
-    assert "test_required_dag_tags" not in disabled.stdout.str()
-
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_required_dag_tags =\n    team-a\n")
-    enabled = pytester.runpytest_subprocess("-v", "--dag-folder=dags")
-    enabled.assert_outcomes(passed=8)
-    enabled.stdout.fnmatch_lines(["*::smoke::test_required_dag_tags PASSED*"])
-
-
-def test_required_dag_tags_policy_fails_on_missing_tag(pytester: pytest.Pytester) -> None:
-    """Fail the required-tags policy item when a Dag is missing a required tag."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini(
-        "[pytest]\nairflow_smoke = true\nairflow_required_dag_tags =\n    team-a\n    team-b\n"
-    )
-
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
-
-    result.assert_outcomes(passed=7, failed=1)
-    result.stdout.fnmatch_lines(["*missing required tags*'team-b'*"])
-
-
-def test_forbid_default_owner_policy_appears_only_when_configured(
-    pytester: pytest.Pytester,
-) -> None:
-    """Collect the default-owner policy item only when its ini is set."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-
-    disabled = pytester.runpytest_subprocess("-q", "--airflow-smoke", "--dag-folder=dags")
-    assert "test_forbid_default_owner" not in disabled.stdout.str()
-
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_forbid_default_owner = true\n")
-    enabled = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
-    enabled.assert_outcomes(passed=7, failed=1)
-    enabled.stdout.fnmatch_lines(["*owned by the stock*`airflow`*owner*"])
 
 
 def test_smoke_marker_selects_exactly_the_bundled_items(pytester: pytest.Pytester) -> None:
@@ -2364,22 +2090,12 @@ def test_markexpr_override_reaches_every_conditional_smoke_item(
     collected item carries at runtime. The other `-m`-override regression tests only enable
     the seven default-enabled checks; enabling every opt-in ini-gated policy too (every
     item, like every other, carries only `smoke` + `timeout`) would catch a future check
-    adding a mark `SMOKE_CATALOG` doesn't declare. The Dag sets an explicit
-    non-stock owner so `airflow_forbid_default_owner` passes rather than exercising its
-    failure path, and has no catchup or mapped-expand tasks so the two opt-in policy
-    checks pass too.
+    adding a mark `SMOKE_CATALOG` doesn't declare. The Dag has no
+    catchup, so the opt-in policy passes.
     """
 
     _write_dags(pytester, valid=VALID_DAG_WITH_OWNER)
-    pytester.makeini(
-        "[pytest]\n"
-        "airflow_smoke = true\n"
-        "airflow_dag_id_pattern = ^valid_\n"
-        "airflow_required_dag_tags =\n    team-a\n"
-        "airflow_forbid_default_owner = true\n"
-        "airflow_forbid_catchup = true\n"
-        "airflow_forbid_unbounded_expand = true\n"
-    )
+    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_forbid_catchup = true\n")
     pytester.makepyfile(
         test_regular="""
         def test_regular():
@@ -2394,12 +2110,12 @@ def test_markexpr_override_reaches_every_conditional_smoke_item(
         "smoke and timeout",
         "test_regular.py",
     )
-    every_item.assert_outcomes(passed=12, deselected=1)
+    every_item.assert_outcomes(passed=8, deselected=1)
 
     only_db_test = pytester.runpytest_subprocess(
         "-q", "--dag-folder=dags", "-m", "smoke and db_test", "test_regular.py"
     )
-    only_db_test.assert_outcomes(passed=2, deselected=11)
+    only_db_test.assert_outcomes(passed=2, deselected=7)
 
 
 def test_directory_positional_keeps_smoke_catalog(pytester: pytest.Pytester) -> None:
@@ -2525,36 +2241,6 @@ with DAG(
     t()
 """
 
-UNBOUNDED_EXPAND_DAG = """
-from airflow.sdk import DAG, task
-
-with DAG(dag_id="unbounded_dag", schedule=None) as dag:
-    @task
-    def source():
-        return [1, 2, 3]
-
-    @task
-    def sink(value):
-        return value
-
-    sink.expand(value=source())
-"""
-
-BOUNDED_EXPAND_DAG = """
-from airflow.sdk import DAG, task
-
-with DAG(dag_id="bounded_dag", schedule=None) as dag:
-    @task
-    def source():
-        return [1, 2, 3]
-
-    @task(max_active_tis_per_dag=2)
-    def sink(value):
-        return value
-
-    sink.expand(value=source())
-"""
-
 INFLATING_DAG = """
 import datetime
 
@@ -2638,25 +2324,6 @@ def test_forbid_catchup_fails_a_catchup_dag(pytester: pytest.Pytester) -> None:
     assert "Dag `catchup_dag`" in result.stdout.str()
 
 
-def test_unbounded_expand_fails_only_the_uncapped_mapped_task(
-    pytester: pytest.Pytester,
-) -> None:
-    """Fail the expand item for the uncapped task while the capped sibling passes."""
-
-    _write_dags(pytester, uncapped=UNBOUNDED_EXPAND_DAG, capped=BOUNDED_EXPAND_DAG)
-    pytester.makeini("[pytest]\nairflow_forbid_unbounded_expand = true\n")
-
-    result = pytester.runpytest_subprocess(
-        "-v", "--airflow-smoke", "--dag-folder=dags", "-m", "smoke"
-    )
-
-    result.assert_outcomes(passed=7, failed=1)
-    result.stdout.fnmatch_lines(["*::smoke::test_no_unbounded_expand FAILED*"])
-    report = result.stdout.str()
-    assert "Dag `unbounded_dag` task `sink`" in report
-    assert "Dag `bounded_dag`" not in report
-
-
 def test_antipattern_checks_disable_via_their_inis(pytester: pytest.Pytester) -> None:
     """Drop every anti-pattern item when its disable ini is set, even on offenders."""
 
@@ -2702,6 +2369,14 @@ def test_top_level_io_modules_ini_replaces_the_builtin_list(
         ("airflow_dag_snapshot_dir = snapshots\n", (), "`airflow_dag_snapshot_dir`"),
         ("", ("-o", "airflow_dag_snapshot_dir=snapshots"), "`airflow_dag_snapshot_dir`"),
         ("", ("--airflow-smoke-update",), "`--airflow-smoke-update`"),
+        ("airflow_dag_id_pattern = ^a\n", (), "`airflow_dag_id_pattern`"),
+        ("airflow_required_dag_tags = a\n", (), "`airflow_required_dag_tags`"),
+        ("airflow_forbid_default_owner = false\n", (), "`airflow_forbid_default_owner`"),
+        ("airflow_forbid_unbounded_expand = true\n", (), "`airflow_forbid_unbounded_expand`"),
+        ("airflow_smoke_disable = test_dag_id_pattern\n", (), "`test_dag_id_pattern`"),
+        ("airflow_smoke_disable = test_required_dag_tags\n", (), "`test_required_dag_tags`"),
+        ("airflow_smoke_disable = test_forbid_default_owner\n", (), "`test_forbid_default_owner`"),
+        ("airflow_smoke_disable = test_no_unbounded_expand\n", (), "`test_no_unbounded_expand`"),
         (
             "airflow_smoke_disable = test_dag_serialization_snapshot\n",
             (),
