@@ -37,7 +37,7 @@ jobs:
       - name: Install uv
         id: setup
         run: |
-          curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+          curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
           printf 'complete=true\n' >> "$GITHUB_OUTPUT"
       - name: Resolve newest supported Airflow release
         id: resolve

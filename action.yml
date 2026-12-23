@@ -29,7 +29,7 @@ inputs:
   uv-version:
     description: uv version to install and use for environment setup.
     required: false
-    default: "0.13.6"
+    default: "0.14.0"
   working-directory:
     description: >-
       Directory to run in (venv creation, requirements-file lookup).
