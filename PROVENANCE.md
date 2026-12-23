@@ -55,9 +55,17 @@ and the readiness evaluation in `DagModel.dags_needing_dagruns`
 at commit `b93c3db6b1641b0840bd15ac7d05bc58ff2cccbf` (tag `2.10.5`). Both drop row locking,
 `max_active_runs` throttling, paused/stale/import-error Dag filters, and batching -- scheduler-
 operational concerns that do not apply to one evaluated test Dag in an isolated single-process
-test database -- and simplify the attached-events query to omit the real scheduler's lower bound
-at the previous asset/dataset-triggered run of the same consumer. Neither file's license header
-is copied verbatim; both are reimplementations against the same public/private model surface.
+test database. Neither file's license header is copied verbatim; both are reimplementations
+against the same public/private model surface.
+
+The attached-events window follows the same two methods. 3.x: the lower bound is the greatest
+`DagRun.run_after` among this Dag's `ASSET_TRIGGERED` runs strictly before the new run's
+`triggered_date` (the newest queue row's `created_at`); events must satisfy
+`bound < timestamp <= triggered_date`, unbounded below when no such run exists. Upstream spells
+this `func.coalesce(cte, date.min)`; here the filter is omitted instead. The method is the same
+on this point at tags `3.1.0`, `3.2.0`, and `3.3.0`. 2.x: the same window over
+`DagRun.execution_date` and `DATASET_TRIGGERED` runs, identical at tags `2.10.0`, `2.10.5`, and
+`2.11.2`. Manual and other run types never move the bound.
 
 `src/pytest_airflow_in_a_box/fixtures/upstream.py`'s `create_task_instance`, `create_dummy_dag`,
 and `testing_dag_bundle` fixtures mirror the names, parameter lists, defaults, and observable

@@ -128,6 +128,39 @@ def test_asset_triggered_dagrun_is_created(dag_maker: DagMaker) -> None:
 
 
 @pytest.mark.db_test
+def test_asset_triggered_dagrun_consumes_only_events_since_the_previous_run(
+    dag_maker: DagMaker,
+) -> None:
+    """Bound the second evaluation's consumed events at the first triggered run."""
+
+    asset = Asset(uri="asset://compat/repeat")
+    with dag_maker(
+        dag_id="compat_asset_repeat_consumer", schedule=[asset], **_SCHEDULE_DAG_KWARGS
+    ):
+        EmptyOperator(task_id="consume")
+    with dag_maker(dag_id="compat_asset_repeat_producer", **_SCHEDULE_DAG_KWARGS):
+        EmitAssetOperator(task_id="emit", outlets=[asset])
+
+    consumed_run_ids: list[list[str]] = []
+    for day in (1, 2):
+        producer_run = dag_maker.create_dagrun(
+            run_id=f"producer_{day}", logical_date=datetime(2024, 1, day, tzinfo=timezone.utc)
+        )
+        dag_maker.run_ti("emit", producer_run)
+        (consumer_run,) = evaluate_asset_schedules(
+            "compat_asset_repeat_consumer", session=dag_maker.session
+        )
+        consumed = (
+            consumer_run.consumed_asset_events
+            if hasattr(consumer_run, "consumed_asset_events")
+            else consumer_run.consumed_dataset_events
+        )
+        consumed_run_ids.append([event.source_run_id for event in consumed])
+
+    assert consumed_run_ids == [["producer_1"], ["producer_2"]]
+
+
+@pytest.mark.db_test
 def test_asset_triggered_dagrun_waits_for_every_condition(dag_maker: DagMaker) -> None:
     """Leave an unsatisfied compound condition without a created consumer DagRun."""
 

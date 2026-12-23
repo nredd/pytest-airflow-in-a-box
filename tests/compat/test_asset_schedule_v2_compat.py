@@ -78,16 +78,27 @@ class FakeDagScheduleDatasetAliasReference(_Base):
     alias_id = Column(Integer, primary_key=True)
 
 
+class FakeDagRunModel(_Base):
+    """Stand in for the 2.x `airflow.models.dagrun.DagRun`, keyed on `execution_date`."""
+
+    __tablename__ = "fake_dag_run"
+
+    id = Column(Integer, primary_key=True)
+    dag_id = Column(String, nullable=False)
+    run_type = Column(String, nullable=False)
+    execution_date = Column(DateTime, nullable=False)
+
+
 class FakeDatasetTriggeredTimetable:
     """Stand in for `airflow.timetables.simple.DatasetTriggeredTimetable`."""
 
 
 @pytest.fixture
 def fake_dataset_module(monkeypatch: pytest.MonkeyPatch) -> Any:
-    """Install the fake `airflow.models.dataset` module for one test.
+    """Install the fake `airflow.models.dataset` and `dagrun` modules for one test.
 
     Parameters:
-        monkeypatch: pytest.MonkeyPatch installing the fake module.
+        monkeypatch: pytest.MonkeyPatch installing the fake modules.
 
     Returns:
         Any exposing the fake dataset ORM classes.
@@ -100,6 +111,9 @@ def fake_dataset_module(monkeypatch: pytest.MonkeyPatch) -> Any:
         DagScheduleDatasetAliasReference=FakeDagScheduleDatasetAliasReference,
     )
     monkeypatch.setitem(sys.modules, "airflow.models.dataset", fake_module)
+    monkeypatch.setitem(
+        sys.modules, "airflow.models.dagrun", SimpleNamespace(DagRun=FakeDagRunModel)
+    )
     return fake_module
 
 
@@ -123,19 +137,19 @@ def fake_dataset_triggered_timetable(monkeypatch: pytest.MonkeyPatch) -> type:
 
 
 @pytest.fixture
-def fake_dataset_triggered_run_type(monkeypatch: pytest.MonkeyPatch) -> object:
+def fake_dataset_triggered_run_type(monkeypatch: pytest.MonkeyPatch) -> str:
     """Attach a fake `DagRunType.DATASET_TRIGGERED` member to the real enum.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch installing the fake attribute.
 
     Returns:
-        object containing the fake run-type sentinel.
+        str containing the fake run-type value.
     """
 
     from airflow.utils.types import DagRunType
 
-    sentinel = object()
+    sentinel = "dataset_triggered"
     monkeypatch.setattr(DagRunType, "DATASET_TRIGGERED", sentinel, raising=False)
     return sentinel
 
@@ -351,11 +365,87 @@ def test_evaluate_v2_dag_creates_a_dagrun_when_satisfied(
     assert remaining == 0
 
 
-@pytest.mark.usefixtures("fake_dataset_module", "fake_dataset_triggered_timetable")
-def test_evaluate_v2_sweeps_every_pending_dag_id(
+@pytest.mark.usefixtures("fake_dataset_module")
+@pytest.mark.parametrize(
+    ("previous_runs", "expected_tasks"),
+    [
+        pytest.param([("consumer", "dataset_triggered", 2)], ["third"], id="previous-run"),
+        pytest.param(
+            [("consumer", "dataset_triggered", 1), ("consumer", "dataset_triggered", 2)],
+            ["third"],
+            id="latest-previous-run",
+        ),
+        pytest.param(
+            [
+                ("consumer", "manual", 2),
+                ("other", "dataset_triggered", 2),
+                ("consumer", "dataset_triggered", 4),
+            ],
+            ["first", "second", "third"],
+            id="unrelated-runs",
+        ),
+    ],
+)
+@pytest.mark.usefixtures("fake_dataset_triggered_timetable", "fake_dataset_triggered_run_type")
+def test_evaluate_v2_dag_consumes_events_since_the_previous_triggered_run(
+    monkeypatch: pytest.MonkeyPatch,
+    in_memory_session: Any,
+    previous_runs: list[tuple[str, str, int]],
+    expected_tasks: list[str],
+) -> None:
+    """Bound consumed events below by this consumer's previous dataset-triggered run.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake scheduler Dag.
+        in_memory_session: sqlalchemy.orm.Session over the fake models.
+        previous_runs: list[tuple[str, str, int]] of ``(dag_id, run_type, day)`` rows.
+        expected_tasks: list[str] of the source tasks of the consumed events.
+    """
+
+    dataset = FakeDatasetModel(uri="dataset://compat/window")
+    in_memory_session.add(dataset)
+    in_memory_session.flush()
+    in_memory_session.add_all(
+        [
+            FakeDatasetDagRunQueue(
+                dataset_id=dataset.id,
+                target_dag_id="consumer",
+                created_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
+            ),
+            FakeDagScheduleDatasetReference(dag_id="consumer", dataset_id=dataset.id),
+            *(
+                FakeDatasetEvent(
+                    dataset_id=dataset.id,
+                    timestamp=datetime(2026, 1, day, tzinfo=timezone.utc),
+                    source_task_id=task_id,
+                )
+                for day, task_id in enumerate(("first", "second", "third"), start=1)
+            ),
+            *(
+                FakeDagRunModel(
+                    dag_id=dag_id,
+                    run_type=run_type,
+                    execution_date=datetime(2026, 1, day, tzinfo=timezone.utc),
+                )
+                for dag_id, run_type, day in previous_runs
+            ),
+        ]
+    )
+    in_memory_session.flush()
+    dag = _fake_dag(timetable_cls=FakeDatasetTriggeredTimetable, condition_result=True, created={})
+    monkeypatch.setattr(schedule_module, "_resolve_scheduler_dag", lambda *_args: dag)
+
+    result = schedule_module._evaluate_v2_dag("consumer", in_memory_session)
+
+    assert result is not None
+    assert [event.source_task_id for event in result.consumed_dataset_events] == expected_tasks
+
+
+@pytest.mark.usefixtures("fake_dataset_module")
+def test_evaluate_asset_schedules_sweeps_every_pending_v2_dag_id(
     monkeypatch: pytest.MonkeyPatch, in_memory_session: Any
 ) -> None:
-    """Evaluate every pending Dag id when `dag_ids` is `None`."""
+    """Route a V2 sweep with no `dag_ids` through every pending Dag id."""
 
     dataset = FakeDatasetModel(uri="dataset://compat/sweep")
     in_memory_session.add(dataset)
@@ -368,7 +458,9 @@ def test_evaluate_v2_sweeps_every_pending_dag_id(
         )
     )
     in_memory_session.flush()
-
+    monkeypatch.setattr(
+        schedule_module, "resolve_capabilities", lambda: SimpleNamespace(family=AirflowFamily.V2)
+    )
     evaluated: list[str] = []
 
     def fake_evaluate_v2_dag(dag_id: str, session: Any) -> None:
@@ -377,27 +469,5 @@ def test_evaluate_v2_sweeps_every_pending_dag_id(
 
     monkeypatch.setattr(schedule_module, "_evaluate_v2_dag", fake_evaluate_v2_dag)
 
-    assert schedule_module._evaluate_v2(None, in_memory_session) == ()
+    assert schedule_module.evaluate_asset_schedules(session=in_memory_session) == ()
     assert evaluated == ["swept_consumer"]
-
-
-def test_evaluate_asset_schedules_dispatches_to_the_v2_family(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Route to `_evaluate_v2` when the resolved family is V2."""
-
-    monkeypatch.setattr(
-        schedule_module, "resolve_capabilities", lambda: SimpleNamespace(family=AirflowFamily.V2)
-    )
-    calls: list[Any] = []
-    monkeypatch.setattr(
-        schedule_module,
-        "_evaluate_v2",
-        lambda dag_ids, session: calls.append((dag_ids, session)) or (),
-    )
-
-    fake_session: Any = object()
-    result = schedule_module.evaluate_asset_schedules("consumer", session=fake_session)
-
-    assert result == ()
-    assert calls == [(("consumer",), fake_session)]
