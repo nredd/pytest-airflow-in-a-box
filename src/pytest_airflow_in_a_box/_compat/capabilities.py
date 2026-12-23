@@ -108,15 +108,15 @@ SUPPORTED_VERSIONS_V2 = tuple(
     for release in SUPPORTED_RELEASES_BY_FAMILY[AirflowFamily.V2]
 )
 # The floor of the Python range the 2.x family supports. 2.7.3 and 2.8.4 themselves
-# reach down to 3.8, but this package's own `requires-python` is `>=3.10`, so a running
+# reach down to 3.8, but this package's own `requires-python` is `>=3.11`, so a running
 # interpreter can never be below the floor and comparing against it would be dead code.
 # It is interpolated into the over-cap message so the reported range is the usable one.
 # The ceiling is per release -- see `V2_MAX_PYTHON_BY_RELEASE`.
-MIN_V2_PYTHON = (3, 10)
+MIN_V2_PYTHON = (3, 11)
 # This package's own supported CPython range for the Airflow 3.x family. Tied to
-# `pyproject.toml`: `requires-python = ">=3.10"` plus the 3.10-3.14 trove classifiers.
+# `pyproject.toml`: `requires-python = ">=3.11"` plus the 3.11-3.14 trove classifiers.
 # Bump these together with that metadata.
-MIN_V3_PYTHON = (3, 10)
+MIN_V3_PYTHON = (3, 11)
 MAX_V3_PYTHON = (3, 14)
 # The first Airflow 3.x release that applies the `create_metadata_engine` override from
 # `airflow_local_settings.py` reliably: 3.1.* and 3.2.0 import the module before

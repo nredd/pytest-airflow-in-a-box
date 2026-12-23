@@ -27,6 +27,7 @@ from pytest_airflow_in_a_box import (
     logging,
     markers,
     matchers,
+    parse_secrets,
     plugin,
     record,
     reporting,
@@ -34,6 +35,22 @@ from pytest_airflow_in_a_box import (
     taskinstance,
     types,
 )
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"),
+    [
+        (db.TableGroup.ASSETS, "TableGroup.ASSETS"),
+        (components.ComponentKind.TIMETABLE, "ComponentKind.TIMETABLE"),
+        (artifact.Outcome.PASSED, "Outcome.PASSED"),
+        (parse_secrets.ParseSecretsPolicy.OFF, "ParseSecretsPolicy.OFF"),
+    ],
+)
+def test_public_string_enums_preserve_string_representation(member: object, expected: str) -> None:
+    """Preserve the original Enum string representation for public string enums."""
+
+    assert str(member) == expected
+    assert f"{member:>32}" == f"{expected:>32}"
 
 
 def test_version_matches_distribution_metadata() -> None:

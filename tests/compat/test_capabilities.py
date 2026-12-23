@@ -1389,7 +1389,7 @@ def test_v2_python_cap_is_enforced(
 
     message = str(caught.value)
     assert "'2.11.2'" in message
-    assert "3.10-3.12" in message
+    assert "3.11-3.12" in message
 
 
 @pytest.mark.parametrize("meta_version", ["2.7.3", "2.8.4"])
@@ -1414,7 +1414,7 @@ def test_v2_python_cap_is_per_release(monkeypatch: pytest.MonkeyPatch, meta_vers
 
     message = str(caught.value)
     assert f"'{meta_version}'" in message
-    assert "3.10-3.11" in message
+    assert "3.11-3.11" in message
 
 
 @pytest.mark.parametrize("meta_version", ["2.7.3", "2.8.4"])

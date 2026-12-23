@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
-from enum import StrEnum
+from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TypedDict
 
@@ -33,6 +33,9 @@ _PHASE_VALUES = ("setup", "teardown")
 
 class Outcome(StrEnum):
     """Closed set of derived per-test outcomes recorded in a migration artifact."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     PASSED = "passed"
     FAILED = "failed"

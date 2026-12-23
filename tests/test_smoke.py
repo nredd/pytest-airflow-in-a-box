@@ -1702,7 +1702,7 @@ def test_variable_access_item_dedupes_by_call_span_across_frame_line_drift(
 ) -> None:
     """Dedupe a runtime finding whose frame line lands inside a multi-line AST call.
 
-    Pre-PEP 657 CPython (3.10, the supported floor) attributes a multi-line
+    Pre-PEP 657 CPython (3.10) attributes a multi-line
     `Variable\\n    .get(...)` frame to the attribute's line rather than the call's first
     line, so exact-line dedup would double-report the same offense.
     """

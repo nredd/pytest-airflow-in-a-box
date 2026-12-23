@@ -36,7 +36,7 @@ import json
 import logging
 import sys
 from dataclasses import dataclass
-from enum import StrEnum
+from enum import Enum, StrEnum
 from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
@@ -100,6 +100,8 @@ class ComponentKind(StrEnum):
     """Closed set of custom Airflow component kinds `check_component` understands."""
 
     __module__ = "pytest_airflow_in_a_box.components"
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     TIMETABLE = "timetable"
     LISTENER = "listener"

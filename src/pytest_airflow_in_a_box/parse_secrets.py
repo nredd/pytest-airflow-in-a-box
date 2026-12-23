@@ -11,7 +11,7 @@ References:
 from __future__ import annotations
 
 import logging
-from enum import StrEnum
+from enum import Enum, StrEnum
 
 import pytest
 
@@ -25,6 +25,9 @@ OPTION_NAME = "airflow_parse_secrets"
 
 class ParseSecretsPolicy(StrEnum):
     """Closed set of parse-time Variable and Connection resolution policies."""
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     METASTORE = "metastore"
     OFF = "off"
