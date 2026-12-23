@@ -84,9 +84,6 @@ if TYPE_CHECKING:
         matchers as matchers,
     )
     from painbox import (
-        migration as migration,
-    )
-    from painbox import (
         migration_strict as migration_strict,
     )
     from painbox import (

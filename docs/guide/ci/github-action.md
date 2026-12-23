@@ -158,9 +158,8 @@ An older `plugin-version` may not support `--airflow-report-dir`. The action pro
 
 ## Migration runs
 
-Use `venv-path` for the installed `airflow-migration-diff` script. Migration recording and
-comparison flags run through `python-path` like any other pytest invocation. See
-[Running both families in CI](../migration.md#running-both-families-in-ci).
+Migration recording and comparison flags run through `python-path` like any other pytest
+invocation. See [the two-environment workflow](../migration.md#diffing-outcomes-across-the-upgrade).
 
 ## Pinning
 

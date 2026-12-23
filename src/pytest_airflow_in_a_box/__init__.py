@@ -76,9 +76,6 @@ if TYPE_CHECKING:
         matchers as matchers,
     )
     from pytest_airflow_in_a_box import (
-        migration as migration,
-    )
-    from pytest_airflow_in_a_box import (
         migration_strict as migration_strict,
     )
     from pytest_airflow_in_a_box import (

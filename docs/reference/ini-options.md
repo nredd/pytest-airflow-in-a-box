@@ -50,10 +50,6 @@ The plugin requires no configuration.
 | `--airflow-baseline-xfail=PATH` | none | prior-live artifact path; unset | none | Non-strict-xfails known regressions; requires `--airflow-baseline`. [Migration workflow](../guide/migration.md#diffing-outcomes-across-the-upgrade) |
 | `--airflow-baseline-allow-incomplete` | none | switch; off | `airflow_baseline_allow_incomplete` | Accepts an incomplete baseline or prior-live artifact. [Incomplete artifacts](migration.md#artifact-schema) |
 
-`airflow-migration-diff` is a separate console script, not a pytest plugin flag. Its options
-are listed under [Orchestrator options](migration.md#orchestrator-options); arguments after its
-`--` separator are forwarded unchanged to both pytest runs.
-
 ## Plugin-owned INI options
 
 Types use pytest's ini grammar: `string` is a scalar, `bool` is a boolean, and `linelist` is
@@ -141,7 +137,7 @@ for everything else.
 | `-p no:pytest_airflow_in_a_box` | Disables this plugin for the invocation; see the [Quickstart](../quickstart.md#where-next). |
 | `--basetemp=PATH` | Its parent becomes the caller-selected rung of the [Airflow storage ladder](../internals/test-environments.md#the-isolated-airflow_home). |
 | `-n N`, `--numprocesses=N`, `--dist=loadgroup` | Owned by pytest-xdist. `loadgroup` is required for the plugin's `xdist_group` colocation; see [smoke parallelism](smoke.md#performance-and-parallelism). |
-| `-m EXPR`, `-k EXPR`, `--deselect=NODEID` | Select generated smoke items through normal pytest collection; see [smoke selection](smoke.md#selection-and-configuration). These also pass through `airflow-migration-diff -- ...` to both family runs. |
+| `-m EXPR`, `-k EXPR`, `--deselect=NODEID` | Select generated smoke items through normal pytest collection; see [smoke selection](smoke.md#selection-and-configuration). |
 | `--cov=SOURCE`, `--no-cov` | Owned by pytest-cov. Doctor reads them only to diagnose whether the Dag folder is measured; see [coverage verdicts](diagnostics.md#coverage-verdicts). |
 | `--log-file=PATH`, `--log-file-level=LEVEL`, `--log-level=LEVEL`, `--junit-xml=PATH` | Explicit destinations or levels override values derived from `--airflow-report-dir`; see [report artifacts](../guide/ci/github-action.md#report-artifacts). |
 | `--tb=STYLE`, `-r CHARS`, `--durations=N` | Pytest built-ins whose untouched defaults become `short`, `a`, and `20`. Any non-default explicit value survives. |

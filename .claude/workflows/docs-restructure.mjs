@@ -234,9 +234,8 @@ outcome-diff.md (#319): split -- the baseline artifact CONTRACT moves to baselin
 orchestrator.md (#320): lead with the provisioning problem it solves. Cut "What it does not do"
 to one sentence.
 orchestrator-in-ci.md (#310) is NEW, from the README's migration-orchestrator section: running
-both Airflow families in one CI job. Name the \`airflow-migration-diff\` console script -- it is
-the only console script and \`pytest --help\` will never show it.
-Verify everything against scripts/ and the migration modules in src/.` },
+both Airflow families in separate environments using the record and baseline pytest flags.
+Verify everything against the retained migration modules in src/.` },
 
   { label: 'compat-layer', issues: '#284',
     files: 'internals/compat-layer.md',

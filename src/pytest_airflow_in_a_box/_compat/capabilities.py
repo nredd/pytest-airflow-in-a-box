@@ -1368,34 +1368,6 @@ def _running_python() -> tuple[int, int]:
     return sys.version_info[:2]
 
 
-def max_v2_python(version: str) -> tuple[int, int]:
-    """Report the Python ceiling for one Airflow 2.x version string.
-
-    An uncertified or unparseable version falls back to the lowest ceiling any certified
-    release declares, which every certified release supports: the caller (the
-    `airflow-migration-diff` CLI) accepts an arbitrary `--airflow2-version`, and the
-    provisioned environment's own `resolve_capabilities()` is the authority that rejects
-    it. Guessing high would reintroduce exactly the failure this mapping exists to stop.
-
-    Parameters:
-        version: str containing an Airflow 2.x version, certified or not.
-
-    Returns:
-        tuple[int, int] containing the highest CPython `(major, minor)` that version
-        supports.
-    """
-
-    match = VERSION_PATTERN.fullmatch(version)
-    if match is None:
-        return min(V2_MAX_PYTHON_BY_RELEASE.values())
-    release = (
-        int(match.group("major")),
-        int(match.group("minor")),
-        int(match.group("patch")),
-    )
-    return V2_MAX_PYTHON_BY_RELEASE.get(release, min(V2_MAX_PYTHON_BY_RELEASE.values()))
-
-
 def _installed_v2_release(
     error: metadata.PackageNotFoundError,
 ) -> tuple[str, Release, AirflowFamily, CertificationTier]:

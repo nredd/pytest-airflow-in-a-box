@@ -34,8 +34,7 @@ The repository hooks are a separate required check.
 For iteration, run a focused test with `uv run pytest`; use `make test` for the real 100%
 branch-coverage gate because it measures pytester subprocesses too. Use `make test-xdist` to
 reproduce CI's `-n auto --dist loadgroup` execution. That parallel target deliberately omits
-the coverage gate because serial-only tests skip on workers. The network-backed migration
-orchestrator test is also separate; run it with `make test-migration-e2e`.
+the coverage gate because serial-only tests skip on workers.
 
 Run the Linux GitHub Actions workflow locally with [act](https://nektosact.com/):
 

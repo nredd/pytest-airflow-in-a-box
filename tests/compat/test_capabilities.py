@@ -1439,34 +1439,6 @@ def test_v2_python_cap_admits_the_release_ceiling(
     assert capability_module.resolve_capabilities().max_python == (3, 11)
 
 
-@pytest.mark.parametrize(
-    ("version", "expected"),
-    [
-        ("2.7.3", (3, 11)),
-        ("2.8.4", (3, 11)),
-        ("2.9.3", (3, 12)),
-        ("2.11.2", (3, 12)),
-        # Uncertified and unparseable versions take the lowest certified ceiling: every
-        # certified release accepts it, and guessing high is the failure mode the
-        # per-release table exists to remove.
-        ("2.10.4", (3, 11)),
-        ("2.11", (3, 11)),
-        ("not-a-version", (3, 11)),
-    ],
-)
-def test_max_v2_python_reports_the_release_ceiling(
-    version: str, expected: tuple[int, int]
-) -> None:
-    """Report each 2.x version's Python ceiling, conservatively for unknown versions.
-
-    Parameters:
-        version: str containing the Airflow 2.x version to look up.
-        expected: tuple[int, int] expected as that version's ceiling.
-    """
-
-    assert capability_module.max_v2_python(version) == expected
-
-
 def test_meta_without_core_is_reported_broken(monkeypatch: pytest.MonkeyPatch) -> None:
     """Report a 3.x meta-distribution without the core as a broken installation."""
 
