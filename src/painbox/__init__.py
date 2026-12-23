@@ -119,9 +119,6 @@ if TYPE_CHECKING:
     from painbox import (
         types as types,
     )
-    from painbox import (
-        versioninflation as versioninflation,
-    )
 
 __all__ = ("__version__",)
 
