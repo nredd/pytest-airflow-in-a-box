@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import importlib
 import sys
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import ModuleType, SimpleNamespace
 from typing import Any, cast
 from unittest.mock import MagicMock
@@ -832,8 +832,8 @@ def test_legacy_refresh_and_explicit_data_interval(monkeypatch: pytest.MonkeyPat
             # Real datetimes, not opaque objects: the run-after default is now the
             # explicit interval's end and goes through `coerce_datetime`.
             "data_interval": (
-                datetime(2016, 1, 1, tzinfo=timezone.utc),
-                datetime(2016, 1, 2, tzinfo=timezone.utc),
+                datetime(2016, 1, 1, tzinfo=UTC),
+                datetime(2016, 1, 2, tzinfo=UTC),
             ),
         },
     )

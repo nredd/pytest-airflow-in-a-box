@@ -197,9 +197,8 @@ def list_dag_file_paths(path: str | Path, *, safe_mode: bool = False) -> list[st
         return list_py_file_paths(resolved_path, safe_mode=safe_mode)
     if capabilities.dag_importer_registry is DagImporterRegistry.DEFINITIONS:
         return _list_definition_files(resolved_path, safe_mode=safe_mode)
-    from airflow.dag_processing.importers import get_importer_registry
-
-    return get_importer_registry().list_dag_files(resolved_path, safe_mode=safe_mode)
+    importers = importlib.import_module("airflow.dag_processing.importers")
+    return importers.get_importer_registry().list_dag_files(resolved_path, safe_mode=safe_mode)
 
 
 def _list_definition_files(path: Path, *, safe_mode: bool) -> list[str]:

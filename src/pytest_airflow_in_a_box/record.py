@@ -44,7 +44,7 @@ import logging
 import os
 import platform
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import metadata
 from pathlib import Path
 
@@ -388,7 +388,7 @@ def build_artifact(outcomes: dict[str, OutcomeEntry], *, complete: bool) -> Arti
         airflow_family=airflow_family,
         python_version=platform.python_version(),
         pytest_version=pytest.__version__,
-        created_at=datetime.now(timezone.utc).isoformat(),
+        created_at=datetime.now(UTC).isoformat(),
         complete=complete,
         outcomes=outcomes,
     )

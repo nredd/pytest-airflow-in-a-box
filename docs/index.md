@@ -36,7 +36,7 @@ Use this plugin when your team owns Airflow behavior that must work before deplo
 ## Supported versions
 
 The plugin supports Apache Airflow 3.1 or newer below 4, plus the certified Airflow 2 migration
-tier, on CPython 3.10-3.14 with pytest 8 or newer. See
+tier, on CPython 3.11-3.14 with pytest 8 or newer. See
 [Compatibility and certification](internals/compat-layer.md#supported-and-certified) for the
 exact combinations exercised in CI, or run
 [`pytest --airflow-doctor`](reference/diagnostics.md) to verify your environment.

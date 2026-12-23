@@ -189,7 +189,7 @@ def build_changelog(version: str) -> None:
     if not pending_changelog_fragments():
         LOGGER.info("No pending changelog.d fragments; skipping CHANGELOG.md update.")
         return
-    today = datetime.datetime.now(tz=datetime.timezone.utc).date().isoformat()
+    today = datetime.datetime.now(tz=datetime.UTC).date().isoformat()
     run("uv", "run", "towncrier", "build", "--version", version, "--date", today, "--yes")
     run("git", "add", "CHANGELOG.md", "changelog.d")
     run("git", "commit", "-m", f"Update CHANGELOG.md for v{version}")

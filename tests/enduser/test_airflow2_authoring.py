@@ -14,6 +14,7 @@ References:
 
 from __future__ import annotations
 
+from datetime import UTC
 from importlib import import_module
 from typing import Any
 
@@ -157,13 +158,13 @@ def test_run_after_is_rejected_loudly(dag_maker) -> None:
     """
 
     python_operator = _symbol("airflow.operators.python", "PythonOperator")
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     with dag_maker("airflow2_run_after"):
         python_operator(task_id="noop", python_callable=lambda: None)
 
     with pytest.raises(ValueError, match=r"no 2\.x equivalent"):
-        dag_maker.create_dagrun(run_after=datetime(2021, 5, 5, tzinfo=timezone.utc))
+        dag_maker.create_dagrun(run_after=datetime(2021, 5, 5, tzinfo=UTC))
 
 
 def test_declared_params_reject_a_bad_pinned_case(dag_maker) -> None:

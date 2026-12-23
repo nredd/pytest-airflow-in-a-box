@@ -40,7 +40,7 @@ import contextlib
 import logging
 from collections.abc import Generator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 from pytest_airflow_in_a_box._compat.capabilities import resolve_capabilities
@@ -393,7 +393,7 @@ def _build_runtime_task_instance(
     from uuid6 import uuid7
 
     task_runner = _task_runner_module()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     run_date = logical_date if logical_date is not None else now
     dag_run_extras = _dag_run_payload_extras(DagRunDataModel)
     task_instance = TaskInstanceDataModel(

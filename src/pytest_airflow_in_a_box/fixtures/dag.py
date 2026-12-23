@@ -15,7 +15,7 @@ import hashlib
 import os
 import re
 from contextlib import AbstractContextManager
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -82,7 +82,7 @@ BUNDLE_PREFIX = "pytest-airflow-in-a-box"
 # Upstream `tests_common`'s epoch: the bottom of the default-`start_date` ladder
 # (explicit kwarg > `default_args` > the consumer module's `DEFAULT_DATE` > this),
 # so bare `dag_maker()` Dags and their runs date deterministically (docs/adr/0003).
-DEFAULT_START_DATE = datetime(2016, 1, 1, tzinfo=timezone.utc)
+DEFAULT_START_DATE = datetime(2016, 1, 1, tzinfo=UTC)
 
 
 def _validate_dag_id(dag_id: str) -> str:

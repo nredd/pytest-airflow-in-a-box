@@ -12,7 +12,7 @@ established fake-probe technique one level deeper.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 
@@ -223,7 +223,7 @@ def test_pending_v2_dag_ids_lists_distinct_target_dag_ids(in_memory_session: Any
     dataset = FakeDatasetModel(uri="dataset://compat/v2")
     in_memory_session.add(dataset)
     in_memory_session.flush()
-    now = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
     in_memory_session.add_all(
         [
             FakeDatasetDagRunQueue(dataset_id=dataset.id, target_dag_id="b", created_at=now),
@@ -314,7 +314,7 @@ def test_evaluate_v2_dag_returns_none_when_condition_unsatisfied(
         FakeDatasetDagRunQueue(
             dataset_id=dataset.id,
             target_dag_id="consumer",
-            created_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         )
     )
     in_memory_session.flush()
@@ -342,7 +342,7 @@ def test_evaluate_v2_dag_creates_a_dagrun_when_satisfied(
     dataset = FakeDatasetModel(uri="dataset://compat/satisfied")
     in_memory_session.add(dataset)
     in_memory_session.flush()
-    created_at = datetime(2026, 1, 1, tzinfo=timezone.utc)
+    created_at = datetime(2026, 1, 1, tzinfo=UTC)
     in_memory_session.add(
         FakeDatasetDagRunQueue(
             dataset_id=dataset.id, target_dag_id="consumer", created_at=created_at
@@ -372,7 +372,7 @@ def test_evaluate_v2_dag_creates_a_dagrun_when_satisfied(
     assert len(result.consumed_dataset_events) == 1
     assert result.consumed_dataset_events[0].source_task_id == "emit"
     # SQLite drops tzinfo on round-trip; the value is still the same instant.
-    assert created["kwargs"]["execution_date"].replace(tzinfo=timezone.utc) == created_at
+    assert created["kwargs"]["execution_date"].replace(tzinfo=UTC) == created_at
     assert created["kwargs"]["run_id"] == "fake-run-id"
     remaining = in_memory_session.query(FakeDatasetDagRunQueue).count()
     assert remaining == 0
@@ -423,13 +423,13 @@ def test_evaluate_v2_dag_consumes_events_since_the_previous_triggered_run(
             FakeDatasetDagRunQueue(
                 dataset_id=dataset.id,
                 target_dag_id="consumer",
-                created_at=datetime(2026, 1, 3, tzinfo=timezone.utc),
+                created_at=datetime(2026, 1, 3, tzinfo=UTC),
             ),
             FakeDagScheduleDatasetReference(dag_id="consumer", dataset_id=dataset.id),
             *(
                 FakeDatasetEvent(
                     dataset_id=dataset.id,
-                    timestamp=datetime(2026, 1, day, tzinfo=timezone.utc),
+                    timestamp=datetime(2026, 1, day, tzinfo=UTC),
                     source_task_id=task_id,
                 )
                 for day, task_id in enumerate(("first", "second", "third"), start=1)
@@ -438,7 +438,7 @@ def test_evaluate_v2_dag_consumes_events_since_the_previous_triggered_run(
                 FakeDagRunModel(
                     dag_id=dag_id,
                     run_type=run_type,
-                    execution_date=datetime(2026, 1, day, tzinfo=timezone.utc),
+                    execution_date=datetime(2026, 1, day, tzinfo=UTC),
                 )
                 for dag_id, run_type, day in previous_runs
             ),
@@ -472,7 +472,7 @@ def test_evaluate_asset_schedules_sweeps_every_pending_v2_dag_id(
         FakeDatasetDagRunQueue(
             dataset_id=dataset.id,
             target_dag_id="swept_consumer",
-            created_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc),
+            created_at=datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC),
         )
     )
     in_memory_session.flush()

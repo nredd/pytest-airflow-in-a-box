@@ -19,22 +19,8 @@ import tempfile
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-
-
-class StrEnum(str, Enum):
-    """Provide stdlib-compatible ``StrEnum`` semantics on Python 3.10."""
-
-    def __str__(self) -> str:
-        """Return the string value.
-
-        Returns:
-            str containing the enum value.
-        """
-
-        return self.value
-
 
 DEFAULT_MINIMUM_SHARED_MEMORY_BYTES = 512 * 1024 * 1024
 RUN_DIRECTORY_PREFIX = "pytest-airflow-in-a-box-"

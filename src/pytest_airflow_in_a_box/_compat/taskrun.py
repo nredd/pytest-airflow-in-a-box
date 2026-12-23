@@ -403,7 +403,7 @@ def run_trigger(trigger: Any, *, timeout: float = DEFAULT_TRIGGER_TIMEOUT) -> An
             raise TriggerExecutionError(
                 f"Trigger '{type(trigger).__name__}' completed without an event"
             ) from error
-        except asyncio.TimeoutError as error:
+        except TimeoutError as error:
             raise TriggerExecutionError(
                 f"Trigger '{type(trigger).__name__}' yielded no event within '{timeout}' seconds"
             ) from error

@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import sys
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
 from unittest.mock import MagicMock
@@ -131,11 +131,11 @@ def test_build_dag_supplies_a_start_date_below_2_8(monkeypatch: pytest.MonkeyPat
         ((2, 7, 3), None, {"schedule_interval": "@daily"}, False),
         ((2, 7, 3), None, {"timetable": object()}, False),
         ((2, 7, 3), None, {"schedule_interval": None, "timetable": None}, True),
-        ((2, 7, 3), None, {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}, False),
+        ((2, 7, 3), None, {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}, False),
         (
             (2, 7, 3),
             None,
-            {"default_args": {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}},
+            {"default_args": {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}},
             False,
         ),
         ((2, 7, 3), None, {"default_args": {}}, True),
@@ -590,7 +590,7 @@ def test_create_dag_run_v2_defaults_run_id_and_logical_date(
 
     fixed_now = object()
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
-    default_date = datetime(2016, 1, 1, tzinfo=timezone.utc)
+    default_date = datetime(2016, 1, 1, tzinfo=UTC)
 
     dag_run_stub = SimpleNamespace(id=81, task_instances=())
 
@@ -647,7 +647,7 @@ def test_create_dag_run_v2_derives_non_manual_defaults_from_the_timetable(
 
     fixed_now = object()
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
-    automated_date = datetime(2016, 2, 3, tzinfo=timezone.utc)
+    automated_date = datetime(2016, 2, 3, tzinfo=UTC)
 
     dag_run_stub = SimpleNamespace(id=82, task_instances=())
 
@@ -715,7 +715,7 @@ def test_create_dag_run_v2_non_manual_falls_back_to_now_without_a_schedule(
         monkeypatch: pytest.MonkeyPatch replacing the 2.x timezone module.
     """
 
-    fixed_now = datetime(2026, 8, 24, tzinfo=timezone.utc)
+    fixed_now = datetime(2026, 8, 24, tzinfo=UTC)
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
 
     dag_run_stub = SimpleNamespace(id=83, task_instances=())
@@ -764,7 +764,7 @@ def test_create_dag_run_rejects_run_after_on_v2() -> None:
             record,
             run_id="run-1",
             logical_date=None,
-            run_after=datetime(2021, 5, 5, tzinfo=timezone.utc),
+            run_after=datetime(2021, 5, 5, tzinfo=UTC),
             start_date=None,
             dag_run_kwargs={},
         )

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -56,7 +56,7 @@ def test_create_task_instance_assigns_every_instance_attribute(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    heartbeat = datetime(2024, 5, 4, 3, 2, 1, tzinfo=timezone.utc)
+    heartbeat = datetime(2024, 5, 4, 3, 2, 1, tzinfo=UTC)
 
     ti = create_task_instance(
         dag_id="cti_attributes",
@@ -86,7 +86,7 @@ def test_create_task_instance_forwards_run_arguments(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    logical_date = datetime(2024, 2, 3, tzinfo=timezone.utc)
+    logical_date = datetime(2024, 2, 3, tzinfo=UTC)
     interval = (logical_date - timedelta(days=1), logical_date)
 
     ti = create_task_instance(
@@ -149,7 +149,7 @@ def test_create_task_instance_accepts_the_execution_date_spelling(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    execution_date = datetime(2018, 1, 1, tzinfo=timezone.utc)
+    execution_date = datetime(2018, 1, 1, tzinfo=UTC)
 
     with pytest.warns(DeprecationWarning, match="'execution_date' parameter is preserved"):
         ti = create_task_instance(dag_id="cti_execution_date", execution_date=execution_date)
@@ -184,7 +184,7 @@ def test_create_task_instance_rejects_both_date_spellings(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    date = datetime(2018, 1, 1, tzinfo=timezone.utc)
+    date = datetime(2018, 1, 1, tzinfo=UTC)
 
     with pytest.raises(ValueError, match="Drop `execution_date`"):
         create_task_instance(

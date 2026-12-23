@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import ast
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 
 # (module, callable) pairs whose calls produce a different value on every evaluation.
 RUNTIME_VARYING_CALLS: frozenset[tuple[str, str]] = frozenset(
@@ -64,7 +64,7 @@ RUNTIME_VARYING_CALLS: frozenset[tuple[str, str]] = frozenset(
 )
 
 
-class VaryingContext(str, Enum):
+class VaryingContext(StrEnum):
     """Constructor context a varying value was passed into, phrased for failure messages."""
 
     DAG_CONSTRUCTOR = "the Dag constructor"

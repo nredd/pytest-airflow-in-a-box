@@ -17,7 +17,7 @@ import os
 import re
 import sys
 from dataclasses import dataclass, fields
-from enum import Enum
+from enum import Enum, StrEnum
 from importlib import import_module, metadata
 from inspect import signature
 from typing import NoReturn
@@ -29,14 +29,14 @@ LOGGER = logging.getLogger(__name__)
 Release = tuple[int, int, int]
 
 
-class AirflowFamily(str, Enum):
+class AirflowFamily(StrEnum):
     """Closed set of Airflow distribution families, valued by distribution name."""
 
     V2 = "apache-airflow"
     V3 = "apache-airflow-core"
 
 
-class CertificationTier(str, Enum):
+class CertificationTier(StrEnum):
     """How the resolved capability contract was established.
 
     `CERTIFIED` means the installed release has a row in `_CERTIFIED_CAPABILITIES` and
@@ -164,28 +164,28 @@ class MappedExpansion(Enum):
     TASK_INSTANCE = "TaskInstance.expand_mapped_task"
 
 
-class DagBagLocation(str, Enum):
+class DagBagLocation(StrEnum):
     """Closed set of certified canonical ``DagBag`` module locations."""
 
     MODELS = "airflow.models.dagbag"
     DAG_PROCESSING = "airflow.dag_processing.dagbag"
 
 
-class TaskInstanceRunner(str, Enum):
+class TaskInstanceRunner(StrEnum):
     """Closed set of certified task-instance execution entry points."""
 
     LEGACY_RUN = "TaskInstance.run"
     SDK_RUN_TASK = "airflow.sdk.definitions.dag._run_task"
 
 
-class _SerializedDagLocation(str, Enum):
+class _SerializedDagLocation(StrEnum):
     """Closed set of certified ``SerializedDAG`` module locations."""
 
     SERIALIZED_OBJECTS = "airflow.serialization.serialized_objects"
     DEFINITIONS = "airflow.serialization.definitions.dag"
 
 
-class AssetUniqueKeyLocation(str, Enum):
+class AssetUniqueKeyLocation(StrEnum):
     """Closed set of certified asset-condition unique-key module locations.
 
     3.1.x evaluates asset conditions against the SDK's own ``AssetUniqueKey``; 3.2
@@ -199,35 +199,35 @@ class AssetUniqueKeyLocation(str, Enum):
     SERIALIZATION = "airflow.serialization.definitions.assets"
 
 
-class DagRunInterface(str, Enum):
+class DagRunInterface(StrEnum):
     """Closed set of certified ``create_dagrun`` date-keyword interfaces."""
 
     EXECUTION_DATE = "execution_date"
     LOGICAL_DATE = "logical_date"
 
 
-class ApiSurface(str, Enum):
+class ApiSurface(StrEnum):
     """Closed set of certified REST API server entry points."""
 
     WEBSERVER = "airflow webserver"
     API_SERVER = "airflow api-server"
 
 
-class ParamsLocation(str, Enum):
+class ParamsLocation(StrEnum):
     """Closed set of certified params-validation module locations."""
 
     MODELS = "airflow.models.param"
     SDK = "airflow.sdk.definitions.param"
 
 
-class TimezoneLocation(str, Enum):
+class TimezoneLocation(StrEnum):
     """Closed set of certified timezone-helper module locations."""
 
     UTILS = "airflow.utils.timezone"
     SDK = "airflow.sdk.timezone"
 
 
-class SecretsResolution(str, Enum):
+class SecretsResolution(StrEnum):
     """Closed set of certified Variable and Connection resolution endpoints.
 
     Names how a lookup reaches storage when no supervisor process is running, which is
@@ -240,7 +240,7 @@ class SecretsResolution(str, Enum):
     SUPERVISOR_COMMS = "airflow.sdk.execution_time.task_runner.SUPERVISOR_COMMS"
 
 
-class ExecutorContract(str, Enum):
+class ExecutorContract(StrEnum):
     """Closed set of certified `BaseExecutor` attribute contracts.
 
     Names the certified attribute table `pytest_airflow_in_a_box.components.check_component`
@@ -255,7 +255,7 @@ class ExecutorContract(str, Enum):
     V3_3 = "3.3"
 
 
-class PluginsManagerShape(str, Enum):
+class PluginsManagerShape(StrEnum):
     """Closed set of certified `airflow.plugins_manager` cache mechanisms.
 
     Names the total 3.1 -> 3.2 API break in which the module-global cache Airflow's
@@ -274,7 +274,7 @@ class PluginsManagerShape(str, Enum):
     CACHED_FUNCTIONS = "cached-functions"
 
 
-class SharedModuleLoading(str, Enum):
+class SharedModuleLoading(StrEnum):
     """Closed set of certified `_get_grouped_entry_points` vendoring shapes.
 
     Names the 3.2+ double-vendoring of Airflow's entry-point discovery cache. Through

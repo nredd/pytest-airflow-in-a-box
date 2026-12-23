@@ -12,7 +12,7 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -37,7 +37,7 @@ LOGGER = logging.getLogger(__name__)
 # schedule (see `AirflowCapabilities.dag_requires_start_date`). The epoch is chosen so
 # it can never fall after a caller's `logical_date` and strand a task instance behind
 # its own task's start date.
-IMPLICIT_V2_START_DATE = datetime(1970, 1, 1, tzinfo=timezone.utc)
+IMPLICIT_V2_START_DATE = datetime(1970, 1, 1, tzinfo=UTC)
 # The scheduling keywords 2.x's `DAG.__init__` treats as interchangeable with
 # `schedule`, minus `schedule` itself, which `build_dag` pops before probing.
 _V2_SCHEDULING_KEYWORDS = ("schedule_interval", "timetable")
@@ -1397,9 +1397,8 @@ def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> No
             first.task = task
             first.expand_mapped_task(session=session)
     else:
-        from airflow.models.taskmap import TaskMap
-
-        TaskMap.expand_mapped_task(task, run_id, session=session)
+        task_map = import_module("airflow.models.taskmap").TaskMap
+        task_map.expand_mapped_task(task, run_id, session=session)
     session.commit()
 
 

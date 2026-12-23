@@ -11,7 +11,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Collection
-from enum import Enum
+from enum import StrEnum
 
 from pytest_airflow_in_a_box._compat.db import (
     REGISTRY_GROUPS,
@@ -21,7 +21,7 @@ from pytest_airflow_in_a_box._compat.db import (
 )
 
 
-class TableGroup(str, Enum):
+class TableGroup(StrEnum):
     """Clearable groups of Airflow metadata tables."""
 
     ASSETS = "assets"

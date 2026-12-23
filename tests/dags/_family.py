@@ -9,7 +9,7 @@ way `provider.py` reaches `provider_package`: insert `tests/dags` onto `sys.path
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from typing import Any
 
@@ -17,7 +17,7 @@ from packaging.version import Version
 
 from pytest_airflow_in_a_box._compat.capabilities import V2_START_DATE_REQUIRED_BELOW
 
-_CORPUS_START_DATE = datetime(2024, 1, 1, tzinfo=timezone.utc)
+_CORPUS_START_DATE = datetime(2024, 1, 1, tzinfo=UTC)
 
 
 def _absent(name: str, error: ModuleNotFoundError) -> bool:

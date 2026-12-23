@@ -9,7 +9,7 @@ and `tests/dags/asset_consumer.py`: the class is named `Asset` on 3.x
 from __future__ import annotations
 
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -49,7 +49,7 @@ pytestmark = [
 # nothing. Applied uniformly below, scheduled or not -- this module's own version floor
 # above already excludes the pre-2.8 releases where an *unscheduled* Dag would also need it.
 _SCHEDULE_DAG_KWARGS: dict[str, Any] = (
-    {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}
+    {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}
     if _capabilities.family is AirflowFamily.V2
     else {}
 )
@@ -158,7 +158,7 @@ def test_asset_triggered_dagrun_consumes_only_events_since_the_previous_run(
     consumed_run_ids: list[list[str]] = []
     for day in (1, 2):
         producer_run = dag_maker.create_dagrun(
-            run_id=f"producer_{day}", logical_date=datetime(2024, 1, day, tzinfo=timezone.utc)
+            run_id=f"producer_{day}", logical_date=datetime(2024, 1, day, tzinfo=UTC)
         )
         dag_maker.run_ti("emit", producer_run)
         (consumer_run,) = evaluate_asset_schedules(

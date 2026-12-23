@@ -36,7 +36,7 @@ import json
 import logging
 import sys
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
@@ -96,7 +96,7 @@ def _reset_degrade_warnings_for_testing() -> None:
     _EMITTED_DEGRADE_WARNINGS.clear()
 
 
-class ComponentKind(str, Enum):
+class ComponentKind(StrEnum):
     """Closed set of custom Airflow component kinds `check_component` understands."""
 
     __module__ = "pytest_airflow_in_a_box.components"

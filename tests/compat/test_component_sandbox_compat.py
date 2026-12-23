@@ -1230,7 +1230,7 @@ def test_prepare_plugin_instance_copies_lists_shallowly_across_two_registrations
 
     from airflow.plugins_manager import AirflowPlugin
 
-    shared_view = {"url_route": "shared", "label": "shared"}
+    shared_view: Any = {"url_route": "shared", "label": "shared"}
 
     class _Plugin(AirflowPlugin):
         name = "sandbox_compat_test_plugin_shallow_copy"
@@ -1250,7 +1250,7 @@ def test_prepare_plugin_instance_copies_lists_shallowly_across_two_registrations
     assert prepared.external_views is not original_list
     assert prepared.external_views == [shared_view]
     assert prepared.external_views[0] is shared_view
-    prepared.external_views.remove(prepared.external_views[0])
+    prepared.external_views.pop(0)
     assert original_list == [shared_view]
 
     second = cast(_Plugin, compat_components._prepare_plugin_instance(_Plugin))
