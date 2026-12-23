@@ -425,7 +425,7 @@ def is_network_filesystem(
 
     macOS classification uses the Darwin ``statfs(2)`` type name and ``MNT_LOCAL``
     flag. Unprobeable macOS paths and unsupported platforms are conservatively
-    treated as network-backed.
+    treated as network-backed when mount data does not establish the filesystem type.
 
     Parameters:
         path: pathlib.Path to inspect.
