@@ -167,7 +167,11 @@ def test_bootstrap_filters_noop_without_stash_entry() -> None:
 
 
 def test_default_filterwarnings_override_replaces_default(pytester: pytest.Pytester) -> None:
-    """Replace the bootstrap default wholesale when the user redefines the option."""
+    """Replace the bootstrap default wholesale when the user redefines the option.
+
+    Parameters:
+        pytester: pytest.Pytester running the nested session.
+    """
 
     pytester.makeini(
         "[pytest]\nairflow_default_filterwarnings =\n    ignore:custom noise:UserWarning\n"

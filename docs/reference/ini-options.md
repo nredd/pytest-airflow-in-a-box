@@ -14,7 +14,7 @@ The plugin requires no configuration.
 
 | Flag | Alias | Value and default | INI twin | Effect and detail |
 | --- | --- | --- | --- | --- |
-| `--dag-folder=PATH` | none | path; automatic scratch `dags/` fallback | `airflow_dags_folder` | Selects the folder parsed by `dag_bag`, `dag_corpus`, and smoke checks, and exposed as the Dag bundle to `run_dag(executor=...)`. [Dag folder options](../guide/smoke-tests.md#the-two-dag-folder-options) |
+| `--dag-folder=PATH` | none | path; automatic scratch `dags/` fallback | `airflow_dags_folder` | Selects the folder parsed by `dag_bag`, `dag_corpus`, and smoke checks, and exposed as the Dag bundle to `run_dag(executor=...)`. |
 | `--airflow-home=PATH` | none | base path; automatic storage ladder | `airflow_home` | Creates the unique run directory below `PATH`; it does not select the exact `AIRFLOW_HOME` name. [Storage ladder](../internals/test-environments.md#the-isolated-airflow_home) |
 | `--allow-network-airflow-home` | none | switch; off | `allow_network_airflow_home` | Permits an explicitly selected network or unclassified storage base despite SQLite's locking risk. [Storage boundary](../internals/test-environments.md#the-isolated-airflow_home) |
 | `--airflow-home-retention=POLICY` | none | `all`, `failed`, or `none`; `failed` | `airflow_home_retention_policy` | Chooses which run directories survive teardown; Postgres containers always stop. [Retention](../internals/test-environments.md#the-isolated-airflow_home) |

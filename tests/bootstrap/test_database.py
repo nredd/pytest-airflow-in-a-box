@@ -182,6 +182,47 @@ def test_dynamic_fixture_request_triggers_initialization(pytester: pytest.Pytest
     result.assert_outcomes(passed=1)
 
 
+def test_family_gate_skips_before_initialization(pytester: pytest.Pytester) -> None:
+    """Skip a family-gated database test without paying initialization.
+
+    Parameters:
+        pytester: pytest.Pytester running the nested session.
+    """
+
+    marker_path = pytester.path / "initdb-processes"
+    pytester.makeconftest(
+        f"""
+        from pathlib import Path
+
+        from airflow.utils import db as airflow_db
+
+        original_initdb = airflow_db.initdb
+
+        def recording_initdb():
+            original_initdb()
+            Path({str(marker_path)!r}).touch()
+
+        airflow_db.initdb = recording_initdb
+        """
+    )
+    pytester.makepyfile(
+        """
+        import pytest
+
+        @pytest.mark.db_test
+        @pytest.mark.requires_airflow2
+        @pytest.mark.requires_airflow3
+        def test_gated_database_test():
+            raise AssertionError("The family gate must skip this test")
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-q")
+
+    result.assert_outcomes(skipped=1)
+    assert not marker_path.exists()
+
+
 def test_blocked_plugin_leaves_pytest_untouched(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
