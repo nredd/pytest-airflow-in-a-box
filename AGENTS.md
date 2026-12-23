@@ -10,7 +10,7 @@ DB (SQLite WAL by default, testcontainers Postgres via `--airflow-db-backend=pos
 and exposes typed fixtures for Dags, DagRuns, task instances, sessions, and a live REST
 API. Airflow import and DB migration are lazy -- the plugin is inert for non-Airflow runs.
 
-Supports CPython 3.10-3.14 and Airflow 3.1-3.4. Windows is unsupported (Airflow has no
+Supports CPython 3.11-3.14 and Airflow 3.1-3.4. Windows is unsupported (Airflow has no
 native Windows support) -- use WSL2.
 
 ## Commands
@@ -116,7 +116,7 @@ pytester `runpytest_subprocess`, which is why the coverage `.pth` exists. Marker
 ## CI
 
 `ci.yml`: check job (lint, type, hooks, build), 27-leg compat matrix (`compat.yml`,
-Airflow 3.1.0-3.4.1 x Python 3.10-3.14 via Airflow constraints files, plus pytest-floor,
+Airflow 3.1.0-3.4.1 x Python 3.11-3.14 via Airflow constraints files, plus pytest-floor,
 macOS, arm, musl legs), a real-Docker postgres job, and a coverage-combine job
 that enforces the 100% union. A leg's matrix entry is just `airflow-version` +
 `python-version`; the `Resolve leg arguments` step derives the rest. 3.x legs run the

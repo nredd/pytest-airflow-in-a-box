@@ -2,7 +2,7 @@
 
 ## Setup
 
-Use Python 3.10 or newer and install the locked development environment:
+Use Python 3.11 or newer and install the locked development environment:
 
 ```console
 uv sync
@@ -75,7 +75,7 @@ whole 27-leg compat matrix. Two things make that number honest instead of a lie:
 
 `tests/enduser/` is the consumer contract: every test there carries module-level
 `pytestmark = pytest.mark.compat` and runs across the full compat matrix (Airflow
-3.1.0-3.4.1 x Python 3.10-3.14, plus the pytest-floor/macOS/arm/musl legs -- see
+3.1.0-3.4.1 x Python 3.11-3.14, plus the pytest-floor/macOS/arm/musl legs -- see
 `.github/workflows/compat.yml`). Those legs run under `-n auto --dist loadgroup`, so a
 new test must be xdist-safe: give it a `dag_id` no other test uses, and do not reset the
 whole database. `make test` is serial, so it will not catch a parallel-only break --

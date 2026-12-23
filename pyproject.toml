@@ -11,7 +11,7 @@ name = "pytest-airflow-in-a-box"
 version = "0.13.1"
 description = "Pytest infrastructure for testing Apache Airflow DAGs without a live deployment"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 keywords = ["airflow", "dag", "pytest", "testing"]
@@ -22,7 +22,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -109,7 +108,7 @@ conflicts = [
 
 [tool.ruff]
 required-version = "==0.17.8"
-target-version = "py310"
+target-version = "py311"
 line-length = 99
 unsafe-fixes = true
 
@@ -159,7 +158,7 @@ respect-type-ignore-comments = false
 include = ["src", "tests", "scripts"]
 
 [tool.ty.environment]
-python-version = "3.10"
+python-version = "3.11"
 
 [tool.towncrier]
 directory = "changelog.d"

@@ -6,18 +6,12 @@ References:
 
 from __future__ import annotations
 
-import importlib
 import logging
 import os
 import re
 import subprocess
-import sys
+import tomllib
 from pathlib import Path
-
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    tomllib = importlib.import_module("tomli")
 
 LOGGER = logging.getLogger(__name__)
 INIT_FILE = "src/pytest_airflow_in_a_box/__init__.py"

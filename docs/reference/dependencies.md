@@ -20,7 +20,7 @@ plugin bare instead of asking a second requirement to choose the Airflow version
 
 ## Runtime requirements
 
-- CPython 3.10 through 3.14 and pytest 8 or newer.
+- CPython 3.11 through 3.14 and pytest 8 or newer.
 - Linux or macOS. On Windows, use WSL2; Airflow has no native Windows
   support.
 - Apache Airflow 3.1 or newer below 4, or a certified Airflow 2 migration release. Airflow 2

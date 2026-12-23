@@ -102,7 +102,7 @@ for every input and output, report uploads, version matrices, and pinning.
 
 ## Requirements
 
-- CPython 3.10 through 3.14, pytest 8 or newer
+- CPython 3.11 through 3.14, pytest 8 or newer
 - Apache Airflow 3.1 or newer, below 4; or a certified Airflow 2 release from 2.7 through 2.11
 - Linux or macOS. Airflow has no native Windows support -- use WSL2
 
