@@ -289,7 +289,7 @@ Do this:
 1. \`ls -R docs/\` and confirm every path in the tree exists and nothing extra was created.
    Report anything missing or unexpected
 2. Find EVERY internal markdown link in docs/ and verify its target resolves relative to the
-   linking file. The three migration pages and the two new subdirectories moved, so inbound
+   linking file. The two migration pages and the two new subdirectories moved, so inbound
    links from anywhere in docs/ are the likely breakage. Fix them
 3. Confirm reference/defaults.md is deleted and nothing still links to it
 4. Fix any link pointing at guide/migration-strict.md or guide/migration-diff.md -- those
