@@ -24,6 +24,20 @@ INIT_FILE = "src/pytest_airflow_in_a_box/__init__.py"
 VERSION = re.compile(r'^__version__ = "\d+\.\d+\.\d+"$', re.MULTILINE)
 
 
+def is_fragment(path: str, types: set[str]) -> bool:
+    """Identify a fragment using the configured towncrier types.
+
+    Parameters:
+        path: str path relative to the repository root.
+        types: set[str] of configured towncrier fragment types.
+
+    Returns:
+        bool True if the path is a valid fragment.
+    """
+    match = re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", path)
+    return bool(match and match.group(1) in types)
+
+
 def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str]) -> bool:
     """Recognize the version and changelog changes made by the release cutter.
 
@@ -43,13 +57,7 @@ def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str])
     if not required <= changes_set:
         return False
     rest = changes_set - required
-    fragments = {
-        item
-        for item in rest
-        if item[0] == "D"
-        and (match := re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", item[1]))
-        and match.group(1) in types
-    }
+    fragments = {item for item in rest if item[0] == "D" and is_fragment(item[1], types)}
     if rest != fragments | ({("M", "CHANGELOG.md")} if fragments else set()):
         return False
     versions = []
@@ -98,9 +106,11 @@ def main() -> int:
         LOGGER.info("Checks SKIPPED: release cut changes only the package version.")
         return 0
     for status, path in changes:
-        match = re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", path)
-        if status == "A" and match and match.group(1) in types:
-            return 0
+        if status == "A" and is_fragment(path, types):
+            return subprocess.run(
+                ["uv", "run", "towncrier", "build", "--draft", "--version", "0.0.0"],
+                check=False,
+            ).returncode
     LOGGER.error("Source or test changes require an added changelog fragment.")
     return 1
 

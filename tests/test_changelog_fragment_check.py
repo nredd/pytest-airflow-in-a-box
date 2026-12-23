@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import shlex
 import subprocess
 import sys
 from pathlib import Path
@@ -179,6 +180,7 @@ def test_push_unavailable_base_fails_closed(tmp_path: Path, base: str) -> None:
         ("changelog", 1),
         ("invalid", 1),
         ("modified", 1),
+        ("duplicate", 1),
         *[
             (kind, 0)
             for kind in ("added", "changed", "deprecated", "removed", "fixed", "security")
@@ -203,6 +205,15 @@ def test_fragment_gate_real_diff(tmp_path: Path, scenario: str, expected: int) -
     fragments.mkdir()
     (fragments / "old.fixed.md").write_text("old\n", encoding="utf-8")
     (tmp_path / "CHANGELOG.md").write_text("old\n", encoding="utf-8")
+    types = ("added", "changed", "deprecated", "removed", "fixed", "security")
+    config = (
+        '[project]\nname = "demo"\nversion = "1.0.0"\n'
+        '[tool.towncrier]\npackage = "demo"\nfilename = "CHANGELOG.md"\n'
+        'directory = "changelog.d"\n'
+    )
+    for kind in types:
+        config += f'[[tool.towncrier.type]]\ndirectory = "{kind}"\nname = "{kind}"\n'
+    (tmp_path / "pyproject.toml").write_text(config, encoding="utf-8")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     base = _git(tmp_path, "rev-parse", "HEAD")
@@ -217,15 +228,31 @@ def test_fragment_gate_real_diff(tmp_path: Path, scenario: str, expected: int) -
         elif scenario == "modified":
             (fragments / "old.fixed.md").write_text("changed\n", encoding="utf-8")
         else:
-            (fragments / f"123.{scenario}.md").write_text("change\n", encoding="utf-8")
+            kind = "fixed" if scenario == "duplicate" else scenario
+            (fragments / f"123.{kind}.md").write_text("change\n", encoding="utf-8")
+            if scenario == "duplicate":
+                (fragments / "123.fixed.md.bak").write_text("duplicate\n", encoding="utf-8")
     _git(tmp_path, "add", "-A")
     _git(tmp_path, "commit", "-qm", "change")
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    uv = bin_dir / "uv"
+    towncrier = shlex.quote(str(Path(sys.executable).parent / "towncrier"))
+    uv.write_text(f'#!/bin/sh\nshift 2\nexec {towncrier} "$@"\n', encoding="utf-8")
+    uv.chmod(0o755)
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         cwd=tmp_path,
-        env=os.environ | {"CHANGELOG_BASE": base, "CHANGELOG_PUSH": "false"},
+        env=os.environ
+        | {
+            "CHANGELOG_BASE": base,
+            "CHANGELOG_PUSH": "false",
+            "PATH": f"{bin_dir}{os.pathsep}{os.environ['PATH']}",
+        },
         capture_output=True,
         text=True,
         check=False,
     )
     assert result.returncode == expected
+    if scenario == "duplicate":
+        assert "multiple files for 123.fixed" in result.stderr
