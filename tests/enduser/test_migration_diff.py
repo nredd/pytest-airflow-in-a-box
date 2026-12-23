@@ -60,6 +60,50 @@ def _suite(*, pass_body: str = "assert True") -> str:
     )
 
 
+def test_baseline_detects_new_broken_dag_when_another_is_broken(pytester: pytest.Pytester) -> None:
+    """Report a newly broken Dag independently of an already broken Dag.
+
+    Parameters:
+        pytester: pytest.Pytester running the baseline and comparison sessions.
+    """
+
+    dags = pytester.path / "dags"
+    dags.mkdir()
+    (dags / "broken.py").write_text('raise ValueError("old")\n', encoding="utf-8")
+    second = dags / "second.py"
+    second.write_text("x = 1\n", encoding="utf-8")
+    baseline_path = pytester.path / "baseline.json"
+    args = ("--airflow-smoke", "--dag-folder=dags", "-m", "smoke", "-q")
+    pytester.runpytest_subprocess(*args, f"--airflow-record={baseline_path}")
+    second.write_text('raise ValueError("new")\n', encoding="utf-8")
+
+    result = pytester.runpytest_subprocess(*args, f"--airflow-baseline={baseline_path}")
+
+    assert "regression: 1" in result.stdout.str()
+    assert "second.py" in result.stdout.str()
+
+
+def test_record_with_a_missing_dag_folder_collects_no_per_file_items(
+    pytester: pytest.Pytester,
+) -> None:
+    """Leave a missing Dag location to the aggregate integrity item.
+
+    Parameters:
+        pytester: pytest.Pytester running the recording session.
+    """
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        "--dag-folder=missing",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    assert "dag-import" not in result.stdout.str()
+
+
 def test_record_writes_a_well_formed_artifact(pytester: pytest.Pytester) -> None:
     """Record one outcome per test, correctly classified.
 

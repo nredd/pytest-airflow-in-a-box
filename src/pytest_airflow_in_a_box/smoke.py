@@ -18,6 +18,7 @@ from __future__ import annotations
 import argparse
 import copy
 import logging
+import os
 import re
 import time
 import warnings
@@ -43,6 +44,7 @@ from pytest_airflow_in_a_box.dagcorpus import (
     get_dag_corpus,
 )
 from pytest_airflow_in_a_box.fixtures.dagbag import _dag_folder
+from pytest_airflow_in_a_box.record import _is_recording_active
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -877,6 +879,27 @@ def _run_dag_bag_integrity(context: SmokeContext, _enabled: bool) -> None:
         raise SmokeCheckFailure("\n\n".join(failures) + f"\n\n{table}")
 
 
+def _run_dag_file_import(context: SmokeContext, path: Path) -> None:
+    """Fail when one Dag file has an import error in the shared corpus.
+
+    Parameters:
+        context: SmokeContext bundling the session and config this check runs against.
+        path: pathlib.Path containing the resolved Dag file or zip archive.
+
+    Raises:
+        SmokeCheckFailure: The file, or a member of the archive, failed to import.
+    """
+
+    folder = context.dag_folder.resolve()
+    failures: list[str] = []
+    for key, message in sorted(context.corpus.import_errors.items()):
+        candidate = (folder / key).resolve()
+        if candidate == path or path in candidate.parents:
+            failures.append(f"Dag file import check failed: '{key}'\n{message.rstrip()}")
+    if failures:
+        raise SmokeCheckFailure("\n\n".join(failures))
+
+
 def _run_dag_serialization_roundtrip(context: SmokeContext, _enabled: bool) -> None:
     """Round-trip every cached serialized Dag and log a slowest-first timing table.
 
@@ -1461,6 +1484,73 @@ class SmokeCollector(pytest.Collector):
             yield _CatalogItem.from_parent(self, name=check.name, check=check, payload=payload)
 
 
+_DAG_FILE_CHECK: Final[SmokeCheck[Path]] = SmokeCheck(
+    name="dag-import",
+    # Never consulted: the payload is the Dag file, supplied by `_dag_file_items`.
+    enable=lambda _config: None,
+    marks=frozenset({"db_test"}),
+    run=_run_dag_file_import,
+)
+
+
+def _candidate_dag_files(location: Path) -> list[Path]:
+    """List the Python and zip files of a Dag location without importing Airflow.
+
+    A superset of Airflow's own discovery: a file that `.airflowignore` excludes has no
+    import error, so its item passes. Files only a custom Dag importer reads are not listed.
+
+    Parameters:
+        location: pathlib.Path naming a Dag directory or one Dag file; may be missing.
+
+    Returns:
+        list[pathlib.Path] containing the resolved files, sorted and unique.
+    """
+
+    if location.is_file():
+        return [location.resolve()]
+    visited: set[str] = set()
+    found: set[Path] = set()
+    for root, directories, files in os.walk(location, followlinks=True):
+        real_root = os.path.realpath(root)
+        if real_root in visited:
+            # A symlink loop or a second route to one directory.
+            directories.clear()
+            continue
+        visited.add(real_root)
+        found.update(
+            Path(root, name).resolve()
+            for name in files
+            if Path(name).suffix.lower() in {".py", ".zip"}
+        )
+    return sorted(found)
+
+
+def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[pytest.Item]:
+    """Yield one import item per Dag file, so migration diffs resolve each file.
+
+    The aggregate `test_dag_bag_integrity` outcome stays failed once any file is broken,
+    which would hide a second file breaking. Each nodeid is anchored to the Dag file,
+    relative to the rootdir, so it matches across virtual environments.
+
+    Parameters:
+        session: pytest.Session that owns the synthetic collectors.
+        config: pytest.Config containing plugin options and ini values.
+
+    Returns:
+        Iterator[pytest.Item] containing one item per discovered Dag file.
+    """
+
+    for path in _candidate_dag_files(_dag_folder(config)):
+        rootpath = config.rootpath.resolve()
+        relative = path.relative_to(rootpath) if path.is_relative_to(rootpath) else path
+        collector = SmokeCollector.from_parent(
+            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke"
+        )
+        yield _CatalogItem.from_parent(
+            collector, name=_DAG_FILE_CHECK.name, check=_DAG_FILE_CHECK, payload=path
+        )
+
+
 def collect_smoke_items(
     session: pytest.Session, config: pytest.Config, items: list[pytest.Item]
 ) -> None:
@@ -1477,7 +1567,7 @@ def collect_smoke_items(
 
     if not _smoke_enabled(config):
         return
-    _disabled_smoke_items(config)
+    disabled = _disabled_smoke_items(config)
     if not _smoke_in_scope(config):
         LOGGER.info(f"Skipping smoke catalog: positional selection {config.args} excludes it")
         return
@@ -1487,6 +1577,8 @@ def collect_smoke_items(
         session, name="smoke", nodeid=f"{source.as_posix()}::smoke"
     )
     items.extend(collector.collect())
+    if _is_recording_active(config) and "test_dag_bag_integrity" not in disabled:
+        items.extend(_dag_file_items(session, config))
 
 
 __all__ = (

@@ -22,6 +22,10 @@ project root as a source file. No generated file is added to your project:
 | `test_no_top_level_io` | `airflow_forbid_top_level_io = true` (default) | Statically resolvable calls into configured I/O modules do not run during import. |
 | `test_forbid_catchup` | `airflow_forbid_catchup = true` | No scheduled Dag enables catchup. |
 
+Migration-diff runs (`--airflow-record` or any `--airflow-baseline*` option) also collect one
+`<dag file>::smoke::dag-import` item per discovered Dag file, so each file has its own outcome.
+Disabling `test_dag_bag_integrity` drops these items too.
+
 `test_dag_bag_integrity` and `test_pool_references_exist` also carry `db_test`. More broadly,
 the corpus parse can initialize the metadata database when parse-time secret resolution uses
 the metastore. No catalog item starts the REST API.
