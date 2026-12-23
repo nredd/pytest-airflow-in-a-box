@@ -1,10 +1,9 @@
-"""Build and process-cache the portable, fan-out-eligible Dag corpus.
+"""Build and process-cache the portable Dag corpus.
 
 Shared foundation for the public `dag_corpus` fixture and the bundled `smoke.py`
 catalog's corpus-wide checks: both consume the same fully serialized Dag folder, built once
 per worker process and shared with local xdist workers through a flock-guarded JSON artifact
-(`get_dag_corpus`). Dag parsing optionally fans out across subprocess workers
-(`parallel_dagbag.fan_out_dag_bag`) for large corpora.
+(`get_dag_corpus`).
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#pytest.Session
@@ -18,6 +17,7 @@ import json
 import logging
 import math
 import os
+import time
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -26,7 +26,8 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import build_dag_bag, ensure_database, list_dag_file_paths
+from pytest_airflow_in_a_box._compat import build_dag_bag, ensure_database
+from pytest_airflow_in_a_box._compat.dag import _get_dag_serializer
 from pytest_airflow_in_a_box._compat.introspection import (
     SecretsLookup,
     record_secrets_lookups,
@@ -37,17 +38,10 @@ from pytest_airflow_in_a_box.fixtures.dagbag import (
     LIVE_DAG_BAG_LOOKUPS_KEY,
     _dag_folder,
 )
-from pytest_airflow_in_a_box.parallel_dagbag import (
-    DagBagFanoutError,
-    encode_shard,
-    fan_out_dag_bag,
-    fanout_enabled,
-    should_fan_out,
-)
 from pytest_airflow_in_a_box.parse_secrets import parse_time_comms
 
 if TYPE_CHECKING:
-    from collections.abc import Generator, Mapping
+    from collections.abc import Generator, Mapping, Sequence
 
 LOGGER = logging.getLogger(__name__)
 
@@ -186,6 +180,107 @@ def _parse_timeout_override(timeout: float) -> Generator[None]:
             os.environ[name] = previous
 
 
+def _encode_task(task: Any) -> dict[str, Any]:
+    """Encode one live operator's portable smoke-check metadata.
+
+    Parameters:
+        task: Any containing a live Airflow operator.
+
+    Returns:
+        dict[str, Any] containing the task's portable metadata.
+    """
+
+    return {
+        "task_id": task.task_id,
+        "owner": task.owner,
+        "pool": task.pool,
+    }
+
+
+def _encode_dag(dag: Any, *, serializer: Any) -> dict[str, Any]:
+    """Encode one live Dag's portable smoke-check metadata, including serialization.
+
+    Parameters:
+        dag: Any containing the live parsed Dag.
+        serializer: Any containing the resolved Dag serializer class.
+
+    Returns:
+        dict[str, Any] matching `dagcorpus._dag_corpus_payload`'s `dags` entry shape.
+    """
+
+    serialized: dict[str, Any] | None = None
+    serialization_error: str | None = None
+    started = time.perf_counter()
+    try:
+        encoded = serializer.serialize_dag(dag)
+        serialized = json.loads(json.dumps(encoded))
+    except Exception as error:
+        serialization_error = str(error)
+    serialization_seconds = time.perf_counter() - started
+    return {
+        "tags": sorted(dag.tags),
+        "tasks": [_encode_task(task) for task in dag.tasks],
+        "can_be_scheduled": dag.timetable.can_be_scheduled,
+        "catchup": bool(getattr(dag, "catchup", False)),
+        "fileloc": str(getattr(dag, "fileloc", "")),
+        "serialized": serialized,
+        "serialization_error": serialization_error,
+        "serialization_seconds": serialization_seconds,
+    }
+
+
+def _encode_parse(
+    dags: dict[str, Any],
+    import_errors: dict[str, str],
+    stats: Sequence[Any],
+    runtime_lookups: Sequence[Any],
+) -> dict[str, Any]:
+    """Project one parse's results into a JSON-compatible payload.
+
+    Parameters:
+        dags: dict[str, Any] mapping `dag_id` to a live parsed Dag.
+        import_errors: dict[str, str] mapping file path to import failure message.
+        stats: Sequence[Any] containing one Airflow ``FileLoadStat``-shaped entry per file.
+        runtime_lookups: Sequence[Any] containing the parse's recorded
+            `_compat.introspection.SecretsLookup`-shaped secrets lookups.
+
+    Returns:
+        dict[str, Any] containing the portable corpus payload.
+    """
+
+    serializer = _get_dag_serializer() if dags else None
+    serialized_dags = {}
+    total = len(dags)
+    for index, (dag_id, dag) in enumerate(sorted(dags.items()), start=1):
+        encoded = _encode_dag(dag, serializer=serializer)
+        serialized_dags[dag_id] = encoded
+        seconds = encoded["serialization_seconds"]
+        if encoded["serialization_error"] is None:
+            LOGGER.info(f"Serialized Dag `{dag_id}` in {seconds:.3f}s ({index}/{total})")
+        else:
+            LOGGER.warning(
+                f"Dag `{dag_id}` failed to serialize after {seconds:.3f}s "
+                f"({index}/{total}): {encoded['serialization_error']}"
+            )
+    return {
+        "import_errors": dict(import_errors),
+        "dagbag_stats": [
+            {
+                "file": stat.file,
+                "duration": stat.duration.total_seconds(),
+                "dag_num": stat.dag_num,
+                "task_num": stat.task_num,
+            }
+            for stat in stats
+        ],
+        "runtime_lookups": [
+            {"kind": lookup.kind, "key": lookup.key, "file": lookup.file, "line": lookup.line}
+            for lookup in runtime_lookups
+        ],
+        "dags": serialized_dags,
+    }
+
+
 def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
     """Parse and serialize the configured Dag folder in the elected process.
 
@@ -225,34 +320,10 @@ def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorp
             # and serialization alone. `--airflow-parse-secrets=off` keeps the build
             # database-free.
             ensure_database(get_bootstrap_state(config).root)
-        if fanout_enabled(config):
-            file_paths = list_dag_file_paths(dag_folder)
-            if should_fan_out(len(file_paths), config):
-                try:
-                    payload = fan_out_dag_bag(
-                        config=config,
-                        state=get_bootstrap_state(config),
-                        dag_folder=dag_folder,
-                        file_paths=file_paths,
-                        comms_needed=comms is not None,
-                    )
-                except DagBagFanoutError as error:
-                    LOGGER.warning(
-                        f"Dag bag fan-out failed, falling back to a single-process parse: {error}"
-                    )
-                else:
-                    return _dag_corpus_from_payload(
-                        {
-                            **payload,
-                            "version": DAG_CORPUS_VERSION,
-                            "producer_pid": os.getpid(),
-                            "producer_worker": os.environ.get("PYTEST_XDIST_WORKER", "master"),
-                        }
-                    )
         with _parse_timeout_override(timeout), record_secrets_lookups(dag_folder) as recorded:
             dag_bag = build_dag_bag(dag_folder, comms=comms)
         runtime_lookups = tuple(dict.fromkeys(recorded))
-    payload = encode_shard(
+    payload = _encode_parse(
         dag_bag.dags,
         dag_bag.import_errors,
         dag_bag.dagbag_stats,

@@ -69,15 +69,6 @@ pytest --cov=dags --cov=src --cov-report=term-missing
 Coverage needs no plugin machinery. It attributes executed lines to their real filenames, and
 in-process runners measure task bodies too.
 
-Fan-out parsing (`airflow_dag_bag_fanout`) automatically falls back to a parent-process
-parse while a trace callback or an active `coverage.Coverage` instance is present. This
-includes pytest-cov, pytest-testmon, coverage's `sys.monitoring` backend, and trace-based
-debuggers. A warning explains the fallback. It applies to both the smoke catalog and
-`dag_corpus`, even when subprocess coverage is configured: combining child coverage does
-not restore testmon's per-test dependencies. Unmeasured runs still fan out normally.
-This preserves measurement of the parse, not attribution to every consumer of the cached,
-session-scoped corpus.
-
 The exception is `run_dag(..., executor=...)`: its worker subprocess is outside the plugin's
 coverage setup. Cover the body through an in-process rung and keep the executor test for what it
 uniquely proves -- re-import and Task Execution API transport. To measure Python
@@ -111,5 +102,5 @@ import `dags_under` from `pytest_airflow_in_a_box.dagcorpus`.
 
 The shared corpus serializes every Dag because the builder cannot predict which fields a test
 will inspect. Under xdist, prefer `-n auto --dist loadgroup` so corpus consumers share one
-worker. Large repositories can fan out parsing; see
+worker. See
 [performance and parallelism](../reference/smoke.md#performance-and-parallelism).

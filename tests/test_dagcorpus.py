@@ -1,10 +1,9 @@
-"""Test the portable, fan-out-eligible Dag corpus builder and its cross-process cache."""
+"""Test the portable Dag corpus builder and its cross-process cache."""
 
 from __future__ import annotations
 
 import contextlib
 import dataclasses
-import logging
 import os
 from datetime import timedelta
 from pathlib import Path
@@ -24,11 +23,6 @@ def _config(
     disable: object = (),
     airflow_smoke: object = None,
     ini_smoke: object = False,
-    fanout: object = None,
-    ini_fanout: object = False,
-    fanout_workers: object = "0",
-    fanout_min_files: object = "200",
-    fanout_timeout: object = "600",
     rootpath: Path = Path("/repo"),
 ) -> Any:
     """Create a minimal configuration double for corpus-builder tests.
@@ -40,11 +34,6 @@ def _config(
         disable: object containing the ``airflow_smoke_disable`` ini value.
         airflow_smoke: object containing the parsed ``--airflow-smoke`` option value.
         ini_smoke: object containing the ``airflow_smoke`` ini value.
-        fanout: object containing the parsed ``--airflow-dag-bag-fanout`` option value.
-        ini_fanout: object containing the ``airflow_dag_bag_fanout`` ini value.
-        fanout_workers: object containing the ``airflow_dag_bag_fanout_workers`` ini value.
-        fanout_min_files: object containing the ``airflow_dag_bag_fanout_min_files`` ini value.
-        fanout_timeout: object containing the ``airflow_dag_bag_fanout_timeout`` ini value.
         rootpath: pathlib.Path containing the configuration double's root.
 
     Returns:
@@ -59,15 +48,10 @@ def _config(
         # `tests/enduser/test_parse_time_secrets.py`; the corpus builder is under test
         # here, so the shim stays out of the way.
         "airflow_parse_secrets": "off",
-        "airflow_dag_bag_fanout": ini_fanout,
-        "airflow_dag_bag_fanout_workers": fanout_workers,
-        "airflow_dag_bag_fanout_min_files": fanout_min_files,
-        "airflow_dag_bag_fanout_timeout": fanout_timeout,
     }
     option_values = {
         "airflow_smoke": airflow_smoke,
         "airflow_parse_secrets": None,
-        "airflow_dag_bag_fanout": fanout,
     }
     return SimpleNamespace(
         getoption=lambda name: option_values[name],
@@ -404,7 +388,7 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(dagcorpus, "build_dag_bag", parse)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=serialize),
     )
 
@@ -439,7 +423,7 @@ def test_dag_corpus_serializes_every_dag(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
     )
 
@@ -471,7 +455,7 @@ def test_dag_corpus_build_produces_read_only_mappings(monkeypatch: pytest.Monkey
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -488,115 +472,6 @@ def test_dag_corpus_build_produces_read_only_mappings(monkeypatch: pytest.Monkey
         import_errors["new.py"] = "traceback"
 
 
-def test_dag_corpus_falls_back_to_serial_parse_when_fanout_fails(
-    tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Log a warning and still build a correct corpus when fan-out itself fails."""
-
-    good = SimpleNamespace(tags=set(), tasks=[], timetable=SimpleNamespace(can_be_scheduled=True))
-    dag_bag = SimpleNamespace(dags={"good": good}, import_errors={}, dagbag_stats=[])
-
-    def explode(**_kwargs: object) -> Any:
-        raise dagcorpus.DagBagFanoutError("no workers available")
-
-    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
-    monkeypatch.setattr(
-        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
-    )
-    monkeypatch.setattr(dagcorpus, "list_dag_file_paths", lambda _folder: ["dags/good.py"])
-    monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._measurement_active", lambda: False
-    )
-    monkeypatch.setattr(dagcorpus, "fan_out_dag_bag", explode)
-    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
-    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
-    monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
-        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
-    )
-
-    session: Any = SimpleNamespace(stash=pytest.Stash())
-    with caplog.at_level(logging.WARNING):
-        corpus = dagcorpus._build_dag_corpus(
-            session, _config(parse_timeout="1", fanout=True, fanout_min_files="0")
-        )
-
-    assert set(corpus.dags) == {"good"}
-    assert "no workers available" in caplog.text
-
-
-def test_dag_corpus_skips_fanout_below_the_minimum_file_count(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Parse serially, without ever calling `fan_out_dag_bag`, below the file-count floor."""
-
-    good = SimpleNamespace(tags=set(), tasks=[], timetable=SimpleNamespace(can_be_scheduled=True))
-    dag_bag = SimpleNamespace(dags={"good": good}, import_errors={}, dagbag_stats=[])
-
-    def _fail_if_called(**_kwargs: object) -> Any:
-        raise AssertionError("fan_out_dag_bag must not run below the minimum file count")
-
-    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
-    monkeypatch.setattr(
-        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
-    )
-    monkeypatch.setattr(dagcorpus, "list_dag_file_paths", lambda _folder: ["dags/good.py"])
-    monkeypatch.setattr(dagcorpus, "fan_out_dag_bag", _fail_if_called)
-    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
-    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
-    monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
-        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
-    )
-
-    session: Any = SimpleNamespace(stash=pytest.Stash())
-    corpus = dagcorpus._build_dag_corpus(
-        session, _config(parse_timeout="1", fanout=True, fanout_min_files="2")
-    )
-
-    assert set(corpus.dags) == {"good"}
-
-
-def test_dag_corpus_fanout_serializes_shared_corpus(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Use fan-out for a fixture-only corpus when enabled.
-
-    Parameters:
-        tmp_path: pathlib.Path containing the test bootstrap root.
-        monkeypatch: pytest.MonkeyPatch replacing the parse boundaries.
-    """
-
-    called = False
-
-    def fake_fan_out(**_kwargs: object) -> dict[str, Any]:
-        nonlocal called
-        called = True
-        return {"import_errors": {}, "dagbag_stats": [], "runtime_lookups": [], "dags": {}}
-
-    def _fail_if_called(*_args: object, **_kwargs: object) -> Any:
-        raise AssertionError("must not fall back to a serial parse")
-
-    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
-    monkeypatch.setattr(
-        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
-    )
-    monkeypatch.setattr(dagcorpus, "list_dag_file_paths", lambda _folder: ["dags/good.py"])
-    monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._measurement_active", lambda: False
-    )
-    monkeypatch.setattr(dagcorpus, "fan_out_dag_bag", fake_fan_out)
-    monkeypatch.setattr(dagcorpus, "build_dag_bag", _fail_if_called)
-
-    config = _config(parse_timeout="1", fanout=True, fanout_min_files="0")
-    session: Any = SimpleNamespace(stash=pytest.Stash())
-
-    corpus = dagcorpus._build_dag_corpus(session, config)
-
-    assert called is True
-    assert corpus.dags == {}
-
-
 def test_dag_corpus_build_records_runtime_secrets_lookups(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -610,7 +485,7 @@ def test_dag_corpus_build_records_runtime_secrets_lookups(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([lookup, lookup]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -641,7 +516,7 @@ def test_dag_corpus_reuses_dag_bag_parsed_by_dag_bag(
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(dagcorpus, "build_dag_bag", _fail_if_called)
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -669,7 +544,7 @@ def test_dag_corpus_reuse_adopts_lookups_recorded_by_dag_bag(
     monkeypatch.setenv("AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT", "999")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -699,7 +574,7 @@ def test_dag_corpus_does_not_pin_dag_bag_when_dag_bag_never_ran(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -917,3 +792,150 @@ def test_dags_under_empty_corpus_returns_empty_mapping(tmp_path: Path) -> None:
     corpus = _corpus_with_filelocs({})
 
     assert dict(dagcorpus.dags_under(corpus, tmp_path / "dags", ".")) == {}
+
+
+class _FakeTimetable:
+    """Minimal timetable double exposing only `can_be_scheduled`."""
+
+    def __init__(self, *, can_be_scheduled: bool) -> None:
+        """Create a fake timetable.
+
+        Parameters:
+            can_be_scheduled: bool controlling `can_be_scheduled`.
+        """
+
+        self.can_be_scheduled = can_be_scheduled
+
+
+class _FakeTask:
+    """Minimal operator double exposing only what `_encode_task` reads."""
+
+    def __init__(self, task_id: str) -> None:
+        """Create a fake operator.
+
+        Parameters:
+            task_id: str naming the task.
+        """
+
+        self.task_id = task_id
+        self.owner = "airflow"
+        self.pool = "default_pool"
+
+
+class _FakeDag:
+    """Minimal Dag double exposing only what `_encode_dag` reads."""
+
+    def __init__(
+        self, *, dag_id: str, tasks: tuple[_FakeTask, ...], catchup: bool = False
+    ) -> None:
+        """Create a fake parsed Dag.
+
+        Parameters:
+            dag_id: str naming the Dag.
+            tasks: tuple[_FakeTask, ...] containing the Dag's tasks.
+            catchup: bool controlling `catchup`.
+        """
+
+        self.dag_id = dag_id
+        self.tags = frozenset({"team-a"})
+        self.tasks = tasks
+        self.timetable = _FakeTimetable(can_be_scheduled=True)
+        self.catchup = catchup
+        self.fileloc = f"/dags/{dag_id}.py"
+
+
+class _FakeSerializer:
+    """Serializer double returning a canned encoding or raising per Dag id."""
+
+    def __init__(self, *, failing_dag_ids: frozenset[str] = frozenset()) -> None:
+        """Create a fake serializer.
+
+        Parameters:
+            failing_dag_ids: frozenset[str] naming Dag ids whose serialization fails.
+        """
+
+        self._failing_dag_ids = failing_dag_ids
+
+    def serialize_dag(self, dag: _FakeDag) -> dict[str, Any]:
+        """Return a canned encoding, or raise for a configured failing Dag id.
+
+        Parameters:
+            dag: _FakeDag being serialized.
+
+        Returns:
+            dict[str, Any] containing a canned encoding.
+
+        Raises:
+            RuntimeError: `dag.dag_id` is in `failing_dag_ids`.
+        """
+
+        if dag.dag_id in self._failing_dag_ids:
+            raise RuntimeError(f"cannot serialize '{dag.dag_id}'")
+        return {"dag_id": dag.dag_id}
+
+
+def test_encode_parse_includes_every_dag_task_and_stat(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Encode dags, tasks, stats, and lookups into the portable payload shape.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the Dag serializer.
+    """
+
+    monkeypatch.setattr(dagcorpus, "_get_dag_serializer", lambda: _FakeSerializer())
+    dag = _FakeDag(dag_id="alpha", tasks=(_FakeTask("t1"),))
+    stat = SimpleNamespace(
+        file="alpha.py", duration=SimpleNamespace(total_seconds=lambda: 1.5), dag_num=1, task_num=1
+    )
+    lookup = SimpleNamespace(kind="variable", key="v", file="alpha.py", line=3)
+
+    payload = dagcorpus._encode_parse({"alpha": dag}, {"broken.py": "boom"}, [stat], [lookup])
+
+    assert payload["import_errors"] == {"broken.py": "boom"}
+    assert payload["dagbag_stats"] == [
+        {"file": "alpha.py", "duration": 1.5, "dag_num": 1, "task_num": 1}
+    ]
+    assert payload["runtime_lookups"] == [
+        {"kind": "variable", "key": "v", "file": "alpha.py", "line": 3}
+    ]
+    encoded_dag = payload["dags"]["alpha"]
+    assert encoded_dag["tags"] == ["team-a"]
+    assert encoded_dag["tasks"] == [
+        {
+            "task_id": "t1",
+            "owner": "airflow",
+            "pool": "default_pool",
+        }
+    ]
+    assert encoded_dag["can_be_scheduled"] is True
+    assert encoded_dag["catchup"] is False
+    assert encoded_dag["fileloc"] == "/dags/alpha.py"
+    assert encoded_dag["serialized"] == {"dag_id": "alpha"}
+    assert encoded_dag["serialization_error"] is None
+    assert isinstance(encoded_dag["serialization_seconds"], float)
+
+
+def test_encode_dag_records_serialization_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Record a serialization failure message instead of raising.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the Dag serializer.
+        caplog: pytest.LogCaptureFixture recording the failure diagnostic.
+    """
+
+    monkeypatch.setattr(
+        dagcorpus,
+        "_get_dag_serializer",
+        lambda: _FakeSerializer(failing_dag_ids=frozenset({"alpha"})),
+    )
+    dag = _FakeDag(dag_id="alpha", tasks=())
+
+    payload = dagcorpus._encode_parse({"alpha": dag}, {}, [], [])
+
+    encoded_dag = payload["dags"]["alpha"]
+    assert encoded_dag["serialized"] is None
+    assert encoded_dag["serialization_error"] == "cannot serialize 'alpha'"
+    assert "failed to serialize" in caplog.text
+    assert "(1/1)" in caplog.text
+    assert "Serialized Dag `alpha`" not in caplog.text

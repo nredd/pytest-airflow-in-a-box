@@ -79,12 +79,6 @@ if TYPE_CHECKING:
         migration_strict as migration_strict,
     )
     from pytest_airflow_in_a_box import (
-        parallel_dagbag as parallel_dagbag,
-    )
-    from pytest_airflow_in_a_box import (
-        parallel_dagbag_child as parallel_dagbag_child,
-    )
-    from pytest_airflow_in_a_box import (
         parse_secrets as parse_secrets,
     )
     from pytest_airflow_in_a_box import (

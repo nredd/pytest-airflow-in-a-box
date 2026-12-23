@@ -101,3 +101,7 @@ fan-out payload codecs (`parallel_dagbag.py`'s `encode_shard`/`merge_shard_paylo
 5% of total fan-out wall-clock at every scale tested -- subprocess spawn and Airflow import
 plus DAG-file parsing dominate by a wide margin -- so the dependency add was not worth
 carrying.
+
+## Amendment (issue #416)
+
+Parse fan-out is removed: `parallel_dagbag.py`, its child script and their payload merge are gone, and the corpus is one in-process parse. The portable codec now lives in `dagcorpus.py`. `CorpusTask` no longer carries mapping fields and `DAG_CORPUS_VERSION` is 3. The extraction decision above still holds; read its fan-out references as historical.

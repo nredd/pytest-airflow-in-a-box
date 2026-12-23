@@ -29,7 +29,7 @@ directly, with a property pre-seeded, is the test seam for a check -- no monkeyp
 `smoke` internals needed.
 
 **DagCorpus**:
-The portable, fan-out-eligible representation of one parsed Dag folder (`dagcorpus.py`):
+The portable representation of one parsed Dag folder (`dagcorpus.py`):
 `dags` (a `dag_id`-keyed map of `CorpusDag` records -- tags, tasks, `fileloc`,
 `can_be_scheduled`, `catchup`, and, when serialized, `serialized`), `import_errors`,
 `dagbag_stats`, and `runtime_lookups`. `dags`/`import_errors` are read-only

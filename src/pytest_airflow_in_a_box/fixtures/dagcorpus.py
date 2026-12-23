@@ -1,4 +1,4 @@
-"""Provide a session-scoped, fan-out-eligible Dag corpus for repository-defined checks.
+"""Provide a session-scoped Dag corpus for repository-defined checks.
 
 References:
     https://docs.pytest.org/en/stable/how-to/fixtures.html
@@ -19,11 +19,11 @@ DAG_CORPUS_XDIST_GROUP: Final[str] = "pytest-airflow-in-a-box::dag-corpus"
 
 @pytest.fixture(scope="session")
 def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> DagCorpus:
-    """Return the portable, fan-out-eligible Dag corpus, once per worker process.
+    """Return the portable Dag corpus, once per worker process.
 
     Backed by the exact same builder and cross-process cache the bundled smoke catalog
     uses (`dagcorpus.get_dag_corpus`), so a repository-defined whole-corpus check (e.g.
-    "every Dag must carry an `owner` tag") reuses fan-out and cross-worker sharing for
+    "every Dag must carry an `owner` tag") reuses cross-worker sharing for
     free instead of parsing the Dag folder itself. Unlike `dag_bag`, this fixture never
     calls `ensure_database` unconditionally: the corpus builder already initializes the
     metadata database only when parse-time secrets resolution is active

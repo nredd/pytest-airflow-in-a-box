@@ -1,4 +1,4 @@
-"""Test the public, fan-out-eligible Dag corpus fixture.
+"""Test the public, Dag corpus fixture.
 
 References:
     https://docs.pytest.org/en/stable/how-to/fixtures.html
@@ -143,7 +143,7 @@ def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
     result = pytester.runpytest_subprocess(
         "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
     )
-    result.assert_outcomes(passed=6)
+    result.assert_outcomes(passed=5)
 
 
 def test_dag_bag_first_restores_timeout_before_corpus_serialization(
@@ -169,11 +169,11 @@ def test_dag_bag_first_restores_timeout_before_corpus_serialization(
         import os
 
         def test_bag_then_corpus(dag_bag, request, monkeypatch):
-            from pytest_airflow_in_a_box import parallel_dagbag
+            from pytest_airflow_in_a_box import dagcorpus
 
             assert "seen_5.0" in dag_bag.dags
             assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
-            serializer = parallel_dagbag._get_dag_serializer()
+            serializer = dagcorpus._get_dag_serializer()
 
             class CheckedSerializer:
                 @staticmethod
@@ -181,7 +181,7 @@ def test_dag_bag_first_restores_timeout_before_corpus_serialization(
                     assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
                     return serializer.serialize_dag(dag)
 
-            monkeypatch.setattr(parallel_dagbag, "_get_dag_serializer", lambda: CheckedSerializer)
+            monkeypatch.setattr(dagcorpus, "_get_dag_serializer", lambda: CheckedSerializer)
             corpus = request.getfixturevalue("dag_corpus")
             assert corpus.dags["seen_5.0"].serialized is not None
             assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
@@ -190,7 +190,7 @@ def test_dag_bag_first_restores_timeout_before_corpus_serialization(
     result = pytester.runpytest_subprocess(
         "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
     )
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
 
 
 def test_corpus_restores_configured_parse_timeout(pytester: pytest.Pytester) -> None:

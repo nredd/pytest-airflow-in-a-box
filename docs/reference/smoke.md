@@ -114,17 +114,4 @@ workers decode it. With `--dist loadgroup`, the plugin co-locates the catalog wi
 It never replaces an explicit user `xdist_group`. Other distribution modes cannot honor this
 grouping and may emit `SmokeColocationWarning` for avoidable decoding or parsing.
 
-For very large repositories, `--airflow-dag-bag-fanout` /
-`airflow_dag_bag_fanout = true` shards one Airflow-aware file listing across subprocesses and
-merges their portable results, including duplicate-ID detection and parse timings. Fan-out:
-
-- skips below `airflow_dag_bag_fanout_min_files` (default `200`);
-- skips with a warning while parent-process tracing or coverage is active, preserving
-  [Dag coverage and per-test dependency tracking](../guide/smoke-tests.md#dag-coverage);
-- uses the configured worker count, or a CPU-based count bounded by the file count;
-- falls back to one serial parse after a spawn failure, timeout, child crash, or invalid output;
-- never backs the live `dag_bag` fixture, whose return value must remain a real Airflow
-  `DagBag`.
-
-The [canonical option rows](ini-options.md#smoke-catalog) define the fan-out timeout, worker,
-threshold and parse-time defaults.
+The [canonical option rows](ini-options.md#smoke-catalog) define the parse-time defaults.

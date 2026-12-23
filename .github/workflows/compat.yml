@@ -87,7 +87,7 @@ jobs:
           # fix (unrelated to migration-strict mode, but found while spiking on it) live
           # real-Airflow coverage on top of the mocked regression test in `test_plugin.py`.
           # The 2.x tier is serial by default -- those legs finish in 1-2m, where a
-          # per-worker Airflow bootstrap costs more than the fan-out returns -- so this
+          # per-worker Airflow bootstrap costs more than xdist returns -- so this
           # one asks for parallelism explicitly.
           - airflow-version: "2.11.2"
             python-version: "3.12"
@@ -197,7 +197,7 @@ jobs:
           if [ -n "${{ matrix.pytest-spec }}" ]; then
             uv pip install --python .venv-ci/bin/python "${{ matrix.pytest-spec }}"
           fi
-          # The nested fan-out and changelog tests exercise pytest-cov and towncrier.
+          # The nested changelog tests exercise pytest-cov and towncrier.
           uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
           uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
           .venv-ci/bin/python scripts/install_coverage_pth.py

@@ -29,11 +29,6 @@ def _config(
     io_modules: object = (),
     forbid_catchup: object = False,
     disable: object = (),
-    fanout: object = None,
-    ini_fanout: object = False,
-    fanout_workers: object = "0",
-    fanout_min_files: object = "200",
-    fanout_timeout: object = "600",
     rootpath: Path = Path("/repo"),
 ) -> Any:
     """Create a minimal configuration double for smoke config-reader tests.
@@ -50,11 +45,6 @@ def _config(
         io_modules: object containing the ``airflow_top_level_io_modules`` ini value.
         forbid_catchup: object containing the ``airflow_forbid_catchup`` ini value.
         disable: object containing the ``airflow_smoke_disable`` ini value.
-        fanout: object containing the parsed ``--airflow-dag-bag-fanout`` option value.
-        ini_fanout: object containing the ``airflow_dag_bag_fanout`` ini value.
-        fanout_workers: object containing the ``airflow_dag_bag_fanout_workers`` ini value.
-        fanout_min_files: object containing the ``airflow_dag_bag_fanout_min_files`` ini value.
-        fanout_timeout: object containing the ``airflow_dag_bag_fanout_timeout`` ini value.
         rootpath: pathlib.Path containing the configuration double's root.
 
     Returns:
@@ -77,15 +67,10 @@ def _config(
         # `tests/enduser/test_parse_time_secrets.py`; the corpus builder is under test
         # here, so the shim stays out of the way.
         "airflow_parse_secrets": "off",
-        "airflow_dag_bag_fanout": ini_fanout,
-        "airflow_dag_bag_fanout_workers": fanout_workers,
-        "airflow_dag_bag_fanout_min_files": fanout_min_files,
-        "airflow_dag_bag_fanout_timeout": fanout_timeout,
     }
     option_values = {
         "airflow_smoke": airflow_smoke,
         "airflow_parse_secrets": None,
-        "airflow_dag_bag_fanout": fanout,
     }
     return SimpleNamespace(
         getoption=lambda name: option_values[name],
@@ -2305,6 +2290,11 @@ def test_top_level_io_modules_ini_replaces_the_builtin_list(
         ("airflow_smoke_disable = test_required_dag_tags\n", (), "`test_required_dag_tags`"),
         ("airflow_smoke_disable = test_forbid_default_owner\n", (), "`test_forbid_default_owner`"),
         ("airflow_smoke_disable = test_no_unbounded_expand\n", (), "`test_no_unbounded_expand`"),
+        ("airflow_dag_bag_fanout = true\n", (), "`airflow_dag_bag_fanout`"),
+        ("airflow_dag_bag_fanout_workers = 2\n", (), "`airflow_dag_bag_fanout_workers`"),
+        ("airflow_dag_bag_fanout_min_files = 0\n", (), "`airflow_dag_bag_fanout_min_files`"),
+        ("airflow_dag_bag_fanout_timeout = 1\n", (), "`airflow_dag_bag_fanout_timeout`"),
+        ("", ("--airflow-dag-bag-fanout",), "`--airflow-dag-bag-fanout`"),
         (
             "airflow_smoke_disable = test_dag_serialization_snapshot\n",
             (),

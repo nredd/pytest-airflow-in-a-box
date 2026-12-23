@@ -64,9 +64,16 @@ _REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
     "airflow_forbid_default_owner",
     "airflow_forbid_unbounded_expand",
     "airflow_forbid_runtime_varying_dag_args",
+    "airflow_dag_bag_fanout",
+    "airflow_dag_bag_fanout_workers",
+    "airflow_dag_bag_fanout_min_files",
+    "airflow_dag_bag_fanout_timeout",
 )
 _UNSET: Final[object] = object()
-_REMOVED_FLAGS: Final[tuple[str, ...]] = ("--airflow-smoke-update",)
+_REMOVED_FLAGS: Final[tuple[str, ...]] = (
+    "--airflow-smoke-update",
+    "--airflow-dag-bag-fanout",
+)
 _REMOVED_SMOKE_ITEMS: Final[tuple[str, ...]] = (
     "test_dag_serialization_snapshot",
     "test_dag_id_pattern",
@@ -233,34 +240,6 @@ def register_options(parser: pytest.Parser) -> None:
         "Fail Dags that enable catchup.",
         type="bool",
         default=False,
-    )
-    group.addoption(
-        "--airflow-dag-bag-fanout",
-        action="store_true",
-        default=None,
-        dest="airflow_dag_bag_fanout",
-        help="Fan the smoke corpus's Dag parse out across subprocess workers.",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout",
-        "Fan the smoke corpus's Dag parse out across subprocess workers for large corpora.",
-        type="bool",
-        default=False,
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_workers",
-        "Subprocess worker count for Dag bag fan-out; 0 auto-selects a CPU-based default.",
-        default="0",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_min_files",
-        "Minimum discovered Dag file count below which fan-out is skipped even when enabled.",
-        default="200",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_timeout",
-        "Seconds the whole Dag bag fan-out may take before falling back to a serial parse.",
-        default="600",
     )
     # Registered so pytest reads them from ini files and `-o` alike; see
     # `reject_removed_options`.

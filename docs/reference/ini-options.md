@@ -29,7 +29,6 @@ The plugin requires no configuration.
 | Flag | Alias | Value and default | INI twin | Effect and detail |
 | --- | --- | --- | --- | --- |
 | `--airflow-smoke` | none | switch; off | `airflow_smoke` | Enables the generated smoke catalog. Its default checks initialize the database lazily. [Smoke Tests](../guide/smoke-tests.md) |
-| `--airflow-dag-bag-fanout` | none | switch; off | `airflow_dag_bag_fanout` | Parses a large portable corpus in subprocess shards. It never changes the live `dag_bag` fixture. [Fan-out](smoke.md#performance-and-parallelism) |
 
 ### Diagnostics and reports
 
@@ -91,7 +90,7 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 
 These values are consumed by the smoke catalog or its shared corpus builder. The
 [smoke reference](smoke.md) defines every generated item and the interactions among
-selection and fan-out.
+selection.
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
@@ -103,10 +102,6 @@ selection and fan-out.
 | `airflow_forbid_top_level_io` | bool | `True` | Enables import-time calls into known I/O-module checks. |
 | `airflow_top_level_io_modules` | linelist | `[]` | Replaces, rather than extends, the built-in module-prefix list. |
 | `airflow_forbid_catchup` | bool | `False` | Enables the no-catchup policy. |
-| `airflow_dag_bag_fanout` | bool | `False` | Enables subprocess parsing for the portable corpus. |
-| `airflow_dag_bag_fanout_workers` | string | `0` | Non-negative worker count; `0` selects a CPU-based default. |
-| `airflow_dag_bag_fanout_min_files` | string | `200` | Non-negative file threshold below which fan-out is skipped. |
-| `airflow_dag_bag_fanout_timeout` | string | `600` | Positive whole-fan-out timeout in seconds before serial fallback. |
 
 ### Warnings
 
