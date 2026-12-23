@@ -21,6 +21,7 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     resolve_capabilities,
 )
 from pytest_airflow_in_a_box._compat.components import _is_timetable
+from pytest_airflow_in_a_box._compat.database import open_raw_session
 from pytest_airflow_in_a_box._compat.registry import (
     record_persisted_dag_id,
     register_authoring_dag,
@@ -380,13 +381,7 @@ def open_dag_session(dag_id: str) -> Session:
         resolve_capabilities()
         if _is_v2():
             _register_v2_orm_models()
-        # Deferred because Airflow settings are bootstrap-sensitive.
-        from airflow import settings
-
-        session_factory = settings.Session
-        if session_factory is None:
-            raise RuntimeError("Airflow metadata session factory is not initialized")
-        return session_factory.session_factory()
+        return open_raw_session()
     except Exception as error:
         raise DagPersistenceError(
             f"Could not open an Airflow metadata session for Dag '{dag_id}': {error}"

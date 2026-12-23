@@ -309,7 +309,7 @@ def test_listener_hookimpls_keeps_a_non_self_first_parameter() -> None:
         def on_starting(this, component: object) -> None:
             del this, component
 
-    (info,) = compat_components._listener_hookimpls(OddReceiver)
+    (info,) = compat_components._hookimpls(OddReceiver, "airflow.listeners")
 
     assert info.method_name == "on_starting"
     assert info.hookspec_name == "on_starting"
@@ -340,7 +340,7 @@ def test_listener_hookimpls_excludes_varargs_kwargs_keyword_only_and_defaulted()
         ) -> None:
             del previous_state, task_instance, args, only_kwarg, defaulted, kwargs
 
-    (info,) = compat_components._listener_hookimpls(KwargsListener)
+    (info,) = compat_components._hookimpls(KwargsListener, "airflow.listeners")
 
     assert info.params == ("previous_state", "task_instance")
 
@@ -355,7 +355,7 @@ def test_listener_hookimpls_reads_specname() -> None:
         def handle_success(self, previous_state: object, task_instance: object) -> None:
             del previous_state, task_instance
 
-    (info,) = compat_components._listener_hookimpls(RenamedListener)
+    (info,) = compat_components._hookimpls(RenamedListener, "airflow.listeners")
 
     assert info.method_name == "handle_success"
     assert info.hookspec_name == "on_task_instance_success"
@@ -423,8 +423,9 @@ def test_listener_hookspecs_skips_an_unimportable_module() -> None:
     certified 3.x release.
     """
 
-    specs = compat_components._listener_hookspecs(
-        ("airflow.listeners.spec.dagrun", "pytest_airflow_in_a_box._no_such_module")
+    specs = compat_components._hookspecs(
+        ("airflow.listeners.spec.dagrun", "pytest_airflow_in_a_box._no_such_module"),
+        "airflow.listeners",
     )
 
     assert "on_dag_run_success" in specs
@@ -972,8 +973,8 @@ def test_secrets_backend_raises_on_miss_flags_every_offending_getter() -> None:
 def test_policy_hookspecs_skips_an_unimportable_module() -> None:
     """Degrade conservatively rather than raise when the policy module cannot import."""
 
-    specs = compat_components._policy_hookspecs(
-        ("airflow.policies", "pytest_airflow_in_a_box._no_such_module")
+    specs = compat_components._hookspecs(
+        ("airflow.policies", "pytest_airflow_in_a_box._no_such_module"), "airflow.policies"
     )
 
     assert "task_instance_mutation_hook" in specs
@@ -1677,6 +1678,22 @@ def test_v3_classifiers_degrade_conservatively_when_their_airflow_submodule_is_u
     assert classifier(object()) is False
 
 
+def test_listener_checks_degrade_when_marker_module_is_unimportable(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Skip listener checks if the Airflow listener marker cannot be imported.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch blocking the listener marker module.
+    """
+
+    monkeypatch.setitem(sys.modules, "airflow.listeners", None)
+    assert list(compat_components._check_listener_no_matching_hookspec(object())) == []
+    assert list(compat_components._check_listener_unknown_argument(object())) == []
+    assert list(compat_components._check_listener_core_manager_only(object())) == []
+    assert list(compat_components._check_listener_sdk_manager_only(object())) == []
+
+
 def test_policy_hookspecs_degrades_conservatively_when_airflow_policies_is_unimportable(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -1691,7 +1708,7 @@ def test_policy_hookspecs_degrades_conservatively_when_airflow_policies_is_unimp
 
     monkeypatch.setitem(sys.modules, "airflow.policies", None)
 
-    assert compat_components._policy_hookspecs(("airflow.policies",)) == {}
+    assert compat_components._hookspecs(("airflow.policies",), "airflow.policies") == {}
 
 
 def test_policy_hookimpls_degrades_conservatively_when_airflow_policies_is_unimportable(
@@ -1704,7 +1721,7 @@ def test_policy_hookimpls_degrades_conservatively_when_airflow_policies_is_unimp
     class _SomeClass:
         pass
 
-    assert compat_components._policy_hookimpls(_SomeClass) == ()
+    assert compat_components._hookimpls(_SomeClass, "airflow.policies") == ()
 
 
 def test_is_policy_degrades_conservatively_when_airflow_policies_is_unimportable(

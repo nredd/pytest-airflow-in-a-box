@@ -31,35 +31,16 @@ References:
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import Enum
 
 from pytest_airflow_in_a_box._compat.capabilities import CertificationTier, installed_certification
 from pytest_airflow_in_a_box._compat.components import (
     CHECK_REGISTRY,
     KIND_CLASSIFIERS,
+    ComponentKind,
     ComponentProblem,
     ComponentSandboxError,
     _as_type,
 )
-
-
-class ComponentKind(str, Enum):
-    """Closed set of custom Airflow component kinds `check_component` understands.
-
-    Values match `pytest_airflow_in_a_box._compat.components`'s bare-string registry
-    keys exactly; `tests/test_components.py` pins the two from drifting apart.
-    """
-
-    TIMETABLE = "timetable"
-    LISTENER = "listener"
-    EXECUTOR = "executor"
-    XCOM = "xcom"
-    WEIGHT_STRATEGY = "weight-strategy"
-    NOTIFIER = "notifier"
-    SECRETS_BACKEND = "secrets-backend"
-    POLICY = "policy"
-    PLUGIN = "plugin"
-    PROVIDER = "provider"
 
 
 class ComponentContractError(Exception):

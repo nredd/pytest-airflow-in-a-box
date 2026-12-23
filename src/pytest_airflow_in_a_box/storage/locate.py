@@ -360,28 +360,6 @@ def _darwin_statfs(path: Path) -> DarwinFilesystem | None:
     )
 
 
-def _windows_path_is_network(path: Path) -> bool:
-    """Classify a Windows path without assuming unknown drives are local.
-
-    Parameters:
-        path: pathlib.Path to inspect.
-
-    Returns:
-        bool indicating a remote or conservatively unknown drive.
-    """
-
-    value = str(path)
-    if value.startswith(("\\\\", "//")):
-        return True
-    if os.name != "nt" or not path.drive:
-        return True
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:
-        return True
-    drive_type = int(windll.kernel32.GetDriveTypeW(f"{path.drive}\\"))
-    return drive_type not in {2, 3, 6}
-
-
 def _inspect_filesystem(
     path: Path,
     mounts: Sequence[Mount],
@@ -432,8 +410,6 @@ def _inspect_filesystem(
             darwin_classification = not darwin_info.local_flag
         return _FilesystemInfo(darwin_info.filesystem_type, None, darwin_classification)
 
-    if platform_name.startswith("win"):
-        return _FilesystemInfo(filesystem_type, None, _windows_path_is_network(resolved))
     return _FilesystemInfo(filesystem_type, None, True)
 
 

@@ -36,6 +36,7 @@ import json
 import logging
 import sys
 from dataclasses import dataclass
+from enum import Enum
 from importlib import import_module, metadata
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
@@ -95,19 +96,35 @@ def _reset_degrade_warnings_for_testing() -> None:
     _EMITTED_DEGRADE_WARNINGS.clear()
 
 
-# Bare strings, not `pytest_airflow_in_a_box.components.ComponentKind` members: importing
-# the public enum here would import this module's own consumer, a cycle. The public
-# `ComponentKind` values match these exactly; `tests/test_components.py` pins the match.
-TIMETABLE = "timetable"
-LISTENER = "listener"
-EXECUTOR = "executor"
-XCOM = "xcom"
-WEIGHT_STRATEGY = "weight-strategy"
-NOTIFIER = "notifier"
-SECRETS_BACKEND = "secrets-backend"
-POLICY = "policy"
-PLUGIN = "plugin"
-PROVIDER = "provider"
+class ComponentKind(str, Enum):
+    """Closed set of custom Airflow component kinds `check_component` understands."""
+
+    __module__ = "pytest_airflow_in_a_box.components"
+
+    TIMETABLE = "timetable"
+    LISTENER = "listener"
+    EXECUTOR = "executor"
+    XCOM = "xcom"
+    WEIGHT_STRATEGY = "weight-strategy"
+    NOTIFIER = "notifier"
+    SECRETS_BACKEND = "secrets-backend"
+    POLICY = "policy"
+    PLUGIN = "plugin"
+    PROVIDER = "provider"
+
+
+(
+    TIMETABLE,
+    LISTENER,
+    EXECUTOR,
+    XCOM,
+    WEIGHT_STRATEGY,
+    NOTIFIER,
+    SECRETS_BACKEND,
+    POLICY,
+    PLUGIN,
+    PROVIDER,
+) = (kind.value for kind in ComponentKind)
 
 
 @dataclass(frozen=True)
@@ -368,7 +385,7 @@ LISTENER_SDK_MANAGER_ONLY = "listener-sdk-manager-only"
 # and the one and only manager builds all five hookspecs directly from
 # `airflow.listeners.spec.*`, `lifecycle`/`taskinstance` included; those two legacy
 # candidates are listed after the `_shared` ones and are simply skipped by
-# `_listener_hookspecs` wherever the `_shared` split exists instead. Verified against the
+# `_hookspecs` wherever the `_shared` split exists instead. Verified against the
 # installed 3.3.0 and against 3.1.0/3.2.0 in isolated environments; see `PROVENANCE.md`.
 _CORE_LISTENER_SPEC_MODULES = (
     "airflow._shared.listeners.spec.lifecycle",
@@ -385,7 +402,7 @@ _SDK_LISTENER_SPEC_MODULES = (
 )
 
 
-def _listener_marker_attribute(name: str) -> str:
+def _marker_attribute(module_name: str, name: str) -> str | None:
     """Build the pluggy marker attribute name pluggy stamps onto a decorated function.
 
     Both `airflow.listeners.hookimpl` and every `hookspec` in Airflow's own listener spec
@@ -395,14 +412,17 @@ def _listener_marker_attribute(name: str) -> str:
     Airflow's pluggy project name changes this too instead of silently going stale.
 
     Parameters:
+        module_name: str naming the module exporting the hook implementation marker.
         name: str containing `"impl"` or `"spec"`.
 
     Returns:
-        str containing the attribute name pluggy stamps for that marker kind.
+        str | None containing the marker attribute, or None when its module is unavailable.
     """
 
-    from airflow.listeners import hookimpl
-
+    try:
+        hookimpl = import_module(module_name).hookimpl
+    except ImportError:
+        return None
     return f"{hookimpl.project_name}_{name}"
 
 
@@ -445,7 +465,7 @@ def _pluggy_argnames(func: Callable[..., object]) -> tuple[str, ...]:
     return required
 
 
-def _listener_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+def _hookspecs(module_names: tuple[str, ...], marker_module: str) -> dict[str, tuple[str, ...]]:
     """Map each `@hookspec` function name in the given modules to its validated parameters.
 
     A module that fails to import is skipped rather than raised: these listener checks
@@ -456,13 +476,16 @@ def _listener_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, .
 
     Parameters:
         module_names: tuple[str, ...] containing hookspec module import paths.
+        marker_module: str naming the module exporting the hook implementation marker.
 
     Returns:
         dict[str, tuple[str, ...]] mapping hookspec function name to the parameter names
         pluggy would validate, in declaration order.
     """
 
-    marker = _listener_marker_attribute("spec")
+    marker = _marker_attribute(marker_module, "spec")
+    if marker is None:
+        return {}
     specs: dict[str, tuple[str, ...]] = {}
     for module_name in module_names:
         try:
@@ -493,18 +516,21 @@ class _HookimplInfo:
     params: tuple[str, ...]
 
 
-def _listener_hookimpls(component_type: type) -> tuple[_HookimplInfo, ...]:
+def _hookimpls(component_type: type, marker_module: str) -> tuple[_HookimplInfo, ...]:
     """Collect every `@hookimpl`-decorated method's effective name and validated parameters.
 
     Parameters:
-        component_type: type containing the listener class under check.
+        component_type: type containing the component class under check.
+        marker_module: str naming the module exporting the hook implementation marker.
 
     Returns:
         tuple[_HookimplInfo, ...] containing one entry per hookimpl-marked method, in
         `inspect.getmembers` order (alphabetical by method name).
     """
 
-    marker = _listener_marker_attribute("impl")
+    marker = _marker_attribute(marker_module, "impl")
+    if marker is None:
+        return ()
     infos: list[_HookimplInfo] = []
     for name, value in inspect.getmembers(component_type, callable):
         opts = getattr(value, marker, None)
@@ -532,11 +558,11 @@ def _check_listener_no_matching_hookspec(component: object) -> Iterable[Componen
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
-    known = set(_listener_hookspecs(_CORE_LISTENER_SPEC_MODULES)) | set(
-        _listener_hookspecs(_SDK_LISTENER_SPEC_MODULES)
+    known = set(_hookspecs(_CORE_LISTENER_SPEC_MODULES, "airflow.listeners")) | set(
+        _hookspecs(_SDK_LISTENER_SPEC_MODULES, "airflow.listeners")
     )
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name in known:
@@ -570,12 +596,12 @@ def _check_listener_unknown_argument(component: object) -> Iterable[ComponentPro
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
     specs = {
-        **_listener_hookspecs(_SDK_LISTENER_SPEC_MODULES),
-        **_listener_hookspecs(_CORE_LISTENER_SPEC_MODULES),
+        **_hookspecs(_SDK_LISTENER_SPEC_MODULES, "airflow.listeners"),
+        **_hookspecs(_CORE_LISTENER_SPEC_MODULES, "airflow.listeners"),
     }
     for info in sorted(impls, key=lambda item: item.method_name):
         hookspec_params = specs.get(info.hookspec_name)
@@ -630,13 +656,13 @@ def _check_listener_manager_scope(
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
-    other_hookspecs = set(_listener_hookspecs(other_scope))
+    other_hookspecs = set(_hookspecs(other_scope, "airflow.listeners"))
     if not other_hookspecs:
         return
-    only_this = set(_listener_hookspecs(this_scope)) - other_hookspecs
+    only_this = set(_hookspecs(this_scope, "airflow.listeners")) - other_hookspecs
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name not in only_this:
             continue
@@ -965,7 +991,7 @@ def _check_xcom_backend_signature(component: object) -> Iterable[ComponentProble
         # metadata alone, never this submodule's actual importability -- an uncertified
         # release (a pre-release build, or a future release this project has not
         # certified yet) that has moved or removed it must degrade to reporting nothing,
-        # the same conservative-degradation precedent `_listener_hookspecs` already sets,
+        # the same conservative-degradation precedent `_hookspecs` already sets,
         # not raise out of `check_component` for a reason unrelated to the checked
         # component.
         return
@@ -1440,92 +1466,6 @@ POLICY_ARGUMENT_NAME_MISMATCH = "policy-argument-name-mismatch"
 _POLICY_HOOKSPEC_MODULES = ("airflow.policies",)
 
 
-def _policy_marker_attribute(name: str) -> str:
-    """Build the pluggy marker attribute name pluggy stamps onto a decorated function.
-
-    Mirrors `_listener_marker_attribute` for `airflow.policies`, whose `hookimpl`/
-    `local_settings_hookspec` markers are built from a
-    `pluggy.HookimplMarker("airflow.policy")`/`pluggy.HookspecMarker("airflow.policy")`
-    pair -- a different pluggy project name than the listener markers use. Derived from
-    the real `hookimpl` rather than hardcoded, so a future rename changes this too
-    instead of silently going stale.
-
-    Parameters:
-        name: str containing `"impl"` or `"spec"`.
-
-    Returns:
-        str containing the attribute name pluggy stamps for that marker kind.
-    """
-
-    from airflow.policies import hookimpl
-
-    return f"{hookimpl.project_name}_{name}"
-
-
-def _policy_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
-    """Map each `@local_settings_hookspec` function name to its validated parameters.
-
-    Mirrors `_listener_hookspecs` for `airflow.policies`; a module that fails to import
-    is skipped rather than raised, the same conservative-degradation precedent.
-
-    Parameters:
-        module_names: tuple[str, ...] containing hookspec module import paths.
-
-    Returns:
-        dict[str, tuple[str, ...]] mapping hookspec function name to the parameter names
-        pluggy would validate, in declaration order.
-    """
-
-    try:
-        marker = _policy_marker_attribute("spec")
-    except ImportError:
-        # Mirrors the per-module `ImportError` tolerance just below: `airflow.policies`
-        # itself failing to import (an uncertified release moving or removing it) must
-        # degrade to reporting nothing, not raise out of `check_component`.
-        return {}
-    specs: dict[str, tuple[str, ...]] = {}
-    for module_name in module_names:
-        try:
-            module = import_module(module_name)
-        except ImportError:
-            continue
-        for name, value in vars(module).items():
-            if callable(value) and hasattr(value, marker):
-                specs[name] = _pluggy_argnames(value)
-    return specs
-
-
-def _policy_hookimpls(component_type: type) -> tuple[_HookimplInfo, ...]:
-    """Collect every `@hookimpl`-decorated policy method's name and validated parameters.
-
-    Mirrors `_listener_hookimpls` for `airflow.policies.hookimpl`.
-
-    Parameters:
-        component_type: type containing the policy class under check.
-
-    Returns:
-        tuple[_HookimplInfo, ...] containing one entry per hookimpl-marked method, in
-        `inspect.getmembers` order (alphabetical by method name).
-    """
-
-    try:
-        marker = _policy_marker_attribute("impl")
-    except ImportError:
-        return ()
-    infos: list[_HookimplInfo] = []
-    for name, value in inspect.getmembers(component_type, callable):
-        opts = getattr(value, marker, None)
-        if opts is None:
-            continue
-        hookspec_name = opts.get("specname") or name
-        infos.append(
-            _HookimplInfo(
-                method_name=name, hookspec_name=hookspec_name, params=_pluggy_argnames(value)
-            )
-        )
-    return tuple(infos)
-
-
 def _check_policy_unknown_hookspec(component: object) -> Iterable[ComponentProblem]:
     """Flag a policy hookimpl method whose name matches no real `airflow.policies` hookspec.
 
@@ -1541,10 +1481,10 @@ def _check_policy_unknown_hookspec(component: object) -> Iterable[ComponentProbl
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _policy_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.policies")
     if not impls:
         return
-    known = _policy_hookspecs(_POLICY_HOOKSPEC_MODULES)
+    known = _hookspecs(_POLICY_HOOKSPEC_MODULES, "airflow.policies")
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name in known:
             continue
@@ -1583,10 +1523,10 @@ def _check_policy_argument_name_mismatch(component: object) -> Iterable[Componen
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _policy_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.policies")
     if not impls:
         return
-    specs = _policy_hookspecs(_POLICY_HOOKSPEC_MODULES)
+    specs = _hookspecs(_POLICY_HOOKSPEC_MODULES, "airflow.policies")
     for info in sorted(impls, key=lambda item: item.method_name):
         hookspec_params = specs.get(info.hookspec_name)
         if hookspec_params is None:
@@ -2026,9 +1966,10 @@ def _is_listener(component: object) -> bool:
         bool indicating whether any callable member carries the hookimpl marker.
     """
 
-    marker = _listener_marker_attribute("impl")
-    component_type = _as_type(component)
-    return any(hasattr(value, marker) for _, value in inspect.getmembers(component_type, callable))
+    marker = _marker_attribute("airflow.listeners", "impl")
+    return marker is not None and any(
+        hasattr(value, marker) for _, value in inspect.getmembers(_as_type(component), callable)
+    )
 
 
 def _is_executor(component: object) -> bool:
@@ -2145,12 +2086,10 @@ def _is_policy(component: object) -> bool:
 
     if installed_family() is not AirflowFamily.V3:
         return False
-    try:
-        marker = _policy_marker_attribute("impl")
-    except ImportError:
-        return False
-    component_type = _as_type(component)
-    return any(hasattr(value, marker) for _, value in inspect.getmembers(component_type, callable))
+    marker = _marker_attribute("airflow.policies", "impl")
+    return marker is not None and any(
+        hasattr(value, marker) for _, value in inspect.getmembers(_as_type(component), callable)
+    )
 
 
 def _is_plugin(component: object) -> bool:
