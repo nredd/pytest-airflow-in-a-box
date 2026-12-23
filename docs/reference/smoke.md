@@ -1,7 +1,7 @@
 # Smoke catalog and corpus mechanics
 
 The [Smoke Tests guide](../guide/smoke-tests.md) helps you choose between the catalog,
-per-file collection, and coverage. This page defines every generated item and the shared
+and coverage. This page defines every generated item and the shared
 `DagCorpus` that makes corpus-wide checks portable.
 
 ## Catalog
@@ -59,9 +59,6 @@ The catalog and `dag_corpus` resolve their folder in this order:
 2. `airflow_dags_folder` (a relative path uses pytest's root)
 3. the isolated `AIRFLOW_HOME/dags` scratch folder
 
-Per-file collection uses the separate `--collect-dag-folder` /
-`airflow_collect_dags_folder` channel described below.
-
 ## Serialization cost
 
 The shared corpus serializes every Dag, including when smoke checks do not need serialization
@@ -70,30 +67,6 @@ complete serialization cache.
 
 Use `--log-cli-level=INFO` to stream parse and serialization progress. Captured output cannot
 survive an outer process kill.
-
-## Dag-file collection contract
-
-`--collect-dag-folder` (or `airflow_collect_dags_folder`) recursively collects each `.py` file
-whose name does not begin with `_`. Every file gets a `dag-import` item; import errors and files
-declaring no Dags fail independently. Each item carries `db_test`, not `smoke`. When pytest's
-normal Python collector also collects test functions from a file that has a `dag-import` item,
-those duplicates are removed. Every other item below the folder, such as tests in `_`-prefixed
-files or items from other plugins, is kept.
-
-A module-level literal adds pinned parameter cases without importing the module during
-collection:
-
-```python
-PYTEST_DAG_CASES = {
-    "dev": {"environment": "dev"},
-    "prod": {"environment": "prod"},
-}
-```
-
-Each case becomes `dag-params[<name>]` and validates its mapping against every Dag in that file.
-A malformed declaration is a collection error; import failures, unknown parameter names, and
-schema-invalid values fail the generated item. This collection path is independent of the
-catalog and parses files again when both are enabled.
 
 ## Performance and parallelism
 

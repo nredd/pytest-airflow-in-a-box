@@ -33,11 +33,6 @@ from pytest_airflow_in_a_box.bootstrap import (
     warn_if_worker_env_repaired,
 )
 from pytest_airflow_in_a_box.certification import warn_if_airflow_uncertified
-from pytest_airflow_in_a_box.collection import (
-    DagFile,
-    collect_dag_file,
-    prune_duplicate_items,
-)
 from pytest_airflow_in_a_box.defaults import (
     apply_bootstrap_warning_filters,
     apply_default_filterwarnings,
@@ -231,22 +226,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="SECONDS",
         help="Seconds one task instance may take to settle during an executor-driven run.",
     )
-    group.addoption(
-        "--collect-dag-folder",
-        action="store",
-        default=None,
-        dest="collect_dag_folder",
-        metavar="PATH",
-        help="Collect Dag files below PATH as import-check test items.",
-    )
     parser.addini(
         "airflow_dags_folder",
         "Directory parsed by the dag_bag fixture.",
-        default="",
-    )
-    parser.addini(
-        "airflow_collect_dags_folder",
-        "Directory whose Dag files are collected as import-check test items.",
         default="",
     )
     group.addoption(
@@ -478,21 +460,6 @@ def pytest_report_header(config: pytest.Config) -> list[str]:
     return _airflow_home.report_header(get_bootstrap_state(config))
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_collect_file(file_path: Path, parent: pytest.Collector) -> DagFile | None:
-    """Collect one file below the opt-in Dag collection directory.
-
-    Parameters:
-        file_path: pathlib.Path visited by pytest's collection walk.
-        parent: pytest.Collector owning the new file node.
-
-    Returns:
-        DagFile | None containing the collector for an eligible Dag file.
-    """
-
-    return collect_dag_file(file_path, parent)
-
-
 @pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_collection_modifyitems")
 def pytest_collection_modifyitems_node_ids(items: list[pytest.Item]) -> Generator[None]:
     """Reconcile legacy xdist ID writes after all collection-modification hooks.
@@ -514,7 +481,7 @@ def pytest_collection_modifyitems(
     config: pytest.Config,
     items: list[pytest.Item],
 ) -> None:
-    """Drop duplicate Dag-file items, append the smoke catalog, then apply the baseline.
+    """Append the smoke catalog, then apply the baseline.
 
     `baseline.apply_selection_and_xfail` and the xdist co-location steps run last: all
     three must see the final collected item list, not an intermediate one, and
@@ -528,10 +495,9 @@ def pytest_collection_modifyitems(
     Parameters:
         session: pytest.Session that owns the synthetic smoke collector.
         config: pytest.Config containing plugin options and ini values.
-        items: list[pytest.Item] mutated to exclude duplicates and include smoke items.
+        items: list[pytest.Item] mutated to include smoke items.
     """
 
-    prune_duplicate_items(config, items)
     smoke_start = len(items)
     smoke.collect_smoke_items(session, config, items)
     # `collect_smoke_items` only ever appends (`items.extend(...)`), so the smoke

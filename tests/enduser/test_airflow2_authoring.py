@@ -167,31 +167,6 @@ def test_run_after_is_rejected_loudly(dag_maker) -> None:
         dag_maker.create_dagrun(run_after=datetime(2021, 5, 5, tzinfo=UTC))
 
 
-def test_declared_params_reject_a_bad_pinned_case(dag_maker) -> None:
-    """Validate pinned params against the 2.x `airflow.models.param` schema.
-
-    Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
-    """
-
-    param = _symbol("airflow.models.param", "Param")
-    python_operator = _symbol("airflow.operators.python", "PythonOperator")
-
-    from pytest_airflow_in_a_box._compat.params import ParamsCaseError, validate_dag_params
-
-    with dag_maker(
-        "airflow2_params",
-        params={"retries": param(1, type="integer", minimum=0)},
-    ) as dag:
-        python_operator(task_id="noop", python_callable=lambda: None)
-
-    validate_dag_params(dag, {"retries": 3})
-    with pytest.raises(ParamsCaseError, match="rejected the pinned params"):
-        validate_dag_params(dag, {"retries": "not-a-number"})
-    with pytest.raises(ParamsCaseError, match="declares no params"):
-        validate_dag_params(dag, {"undeclared": True})
-
-
 def test_harness_kwargs_route_to_persistence(dag_maker, session) -> None:
     """Accept the upstream harness keywords without forwarding them to ``DAG``.
 

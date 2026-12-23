@@ -297,14 +297,17 @@ def test_smoke_catalog_and_dag_bag_consumer_share_one_worker_and_parse(
 
 
 @pytest.mark.timeout(NESTED_RUN_TIMEOUT_SECONDS)
-def test_smoke_and_dag_folder_collection_are_xdist_consistent(
+def test_smoke_collection_is_xdist_consistent(
     pytester: pytest.Pytester,
 ) -> None:
-    """Collect identical synthetic smoke and Dag-import items on both workers.
+    """Collect identical synthetic smoke items on both workers.
 
-    The corpus deliberately bundles ``broken.py``, so its `dag-import` item and
-    the smoke integrity item fail by design; pinning the exact outcome counts is
-    what proves both workers collected and ran the same synthetic items.
+    The corpus deliberately bundles ``broken.py``, so the smoke integrity item fails by
+    design; pinning the exact outcome counts is what proves both workers collected and
+    ran the same synthetic items.
+
+    Parameters:
+        pytester: pytest.Pytester running the xdist session.
     """
 
     result = pytester.runpytest_subprocess(
@@ -313,13 +316,11 @@ def test_smoke_and_dag_folder_collection_are_xdist_consistent(
         "2",
         "--airflow-smoke",
         f"--dag-folder={CORPUS}",
-        f"--collect-dag-folder={CORPUS}",
         str(CORPUS),
     )
 
-    result.assert_outcomes(passed=13, failed=2)
+    result.assert_outcomes(passed=6, failed=1)
     assert "Different tests were collected" not in result.stdout.str()
-    result.stdout.fnmatch_lines(["*dag-import*"])
 
 
 @pytest.mark.timeout(NESTED_RUN_TIMEOUT_SECONDS)

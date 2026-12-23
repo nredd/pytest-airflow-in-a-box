@@ -6,7 +6,6 @@ or a broken serialization. Choose the corpus-wide tool by the result you need:
 | Tool | Question | Enable |
 | --- | --- | --- |
 | Smoke catalog | Does the corpus follow our policies? | `--airflow-smoke` |
-| Dag-file collection | Which individual file fails to import? | `--collect-dag-folder=dags/` |
 | `pytest-cov` | Which Dag lines did the suite execute? | `--cov=dags` |
 
 The catalog shares one portable `DagCorpus` across its checks. See the
@@ -31,34 +30,6 @@ Every item carries the `smoke` marker. Bare and directory runs include the catal
 node-ID runs exclude it unless `-m` selects `smoke`. The
 [selection reference](../reference/smoke.md#selection-and-configuration) covers filtering and
 disabling.
-
-## One item per Dag file
-
-```console
-pytest --collect-dag-folder=dags/
-```
-
-Every non-underscore `*.py` file below the folder becomes a `dag-import` item. Import errors and
-files that declare no Dags fail separately, giving each file a selectable target and JUnit row.
-These items initialize the metadata database lazily; they do not start the API.
-
-Use collection when per-file reporting matters; use the catalog for corpus-wide policy. Using
-both parses the folder twice, so do it only when you need both report shapes.
-
-### Pinned param cases
-
-`PYTEST_DAG_CASES` pins named parameter dictionaries inside a Dag file. The collector reads the
-literal without importing the module, then validates each `dag-params[name]` case against every
-Dag in that file. Use it only when production Dag files may contain test metadata.
-
-### The two Dag folder options
-
-Two options sound alike because they feed different consumers:
-
-| Option | Feeds |
-| --- | --- |
-| `--dag-folder` / `airflow_dags_folder` | `dag_bag`, executor-driven `run_dag`, the smoke catalog, and `dag_corpus` |
-| `--collect-dag-folder` / `airflow_collect_dags_folder` | Per-file Dag collection |
 
 ## Dag coverage
 

@@ -17,7 +17,6 @@ from pytest_airflow_in_a_box import (
     _compat,
     artifact,
     baseline,
-    collection,
     components,
     config,
     db,
@@ -90,18 +89,6 @@ def test_no_fixture_name_shadows_a_package_module() -> None:
 def test_public_surface_is_explicit() -> None:
     """Expose only the intentionally supported package symbols."""
     assert pytest_airflow_in_a_box.__all__ == ("__version__",)
-    assert collection.__all__ == (
-        "DagCasesDeclarationError",
-        "DagFile",
-        "DagFileImportError",
-        "DagImportItem",
-        "DagParamsCaseItem",
-        "collect_dag_file",
-        "collection_folder",
-        "format_import_errors",
-        "prune_duplicate_items",
-        "read_declared_cases",
-    )
     assert components.__all__ == (
         "CertificationTier",
         "ComponentContractError",
@@ -295,7 +282,6 @@ def test_public_surface_is_explicit() -> None:
         "FakeSupervisorComms",
         "InProcessRunResult",
         "InProcessTaskContext",
-        "ParamsCaseError",
         "ParseTimeComms",
         "SeedCleanupError",
         "SeedPersistenceError",
@@ -316,7 +302,6 @@ def test_public_surface_is_explicit() -> None:
         "seed_variables",
         "task_context_in_process",
         "validate_connections",
-        "validate_dag_params",
         "validate_variables",
     )
 

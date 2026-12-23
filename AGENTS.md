@@ -81,7 +81,7 @@ zero-ini defaults on purpose.
 - `defaults.py` -- zero-ini pytest defaults and narrowed warning filters
 - `ini_config.py` -- the `airflow_config` ini option: grammar, bootstrap-owned denylist,
   and pre-conftest application
-- `collection.py` / `smoke.py` / `doctor.py` / `dagcorpus.py` -- Dag import collection,
+- `smoke.py` / `doctor.py` / `dagcorpus.py` --
   `--airflow-smoke` checks, `--airflow-doctor` diagnostics, the shared portable Dag
   corpus builder both `smoke.py` and the `dag_corpus` fixture consume
 - `taskinstance.py` -- `run_trigger`, `ordered_task_instances`

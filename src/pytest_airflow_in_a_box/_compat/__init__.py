@@ -39,7 +39,6 @@ from pytest_airflow_in_a_box._compat.in_process import (
     run_task_in_process,
     task_context_in_process,
 )
-from pytest_airflow_in_a_box._compat.params import ParamsCaseError, validate_dag_params
 from pytest_airflow_in_a_box._compat.parse_time import ParseTimeComms, parse_time_supervision
 from pytest_airflow_in_a_box._compat.seed import (
     SeedCleanupError,
@@ -63,7 +62,6 @@ __all__ = (
     "FakeSupervisorComms",
     "InProcessRunResult",
     "InProcessTaskContext",
-    "ParamsCaseError",
     "ParseTimeComms",
     "SeedCleanupError",
     "SeedPersistenceError",
@@ -84,6 +82,5 @@ __all__ = (
     "seed_variables",
     "task_context_in_process",
     "validate_connections",
-    "validate_dag_params",
     "validate_variables",
 )

@@ -36,7 +36,6 @@ from pytest_airflow_in_a_box.bootstrap import (
     get_bootstrap_state,
 )
 from pytest_airflow_in_a_box.certification import LAST_CERTIFIED_VERSION
-from pytest_airflow_in_a_box.collection import collection_folder
 from pytest_airflow_in_a_box.fixtures.dagbag import _dag_folder
 from pytest_airflow_in_a_box.ini_config import INI_OPTION_NAME, INI_OVERRIDES_KEY
 from pytest_airflow_in_a_box.migration_strict import migration_strict_enabled
@@ -345,15 +344,14 @@ def _covering_source(dag_folder: Path, sources: list[object], invocation_dir: Pa
 
 
 def _coverage_section(config: pytest.Config, state: BootstrapState) -> list[str]:
-    """Render Dag coverage diagnostics: resolved folders and `--cov` containment.
+    """Render Dag coverage diagnostics: resolved folder and `--cov` containment.
 
     `pytest-cov` registers its controller under the plugin name `_cov` only once a
     `--cov` option activates it, so `hasplugin` distinguishes an active coverage run
     while the `cov_source` option existing at all distinguishes an installed
     `pytest-cov`. `--no-cov` leaves `_cov` registered but disables all measurement, so
     it is checked separately. Neither check imports `pytest_cov` -- this module sits on
-    `plugin.py`'s import path and must stay import-light. A misconfigured collection
-    folder degrades to a bullet, matching every other section in this module.
+    `plugin.py`'s import path and must stay import-light.
 
     Parameters:
         config: pytest.Config containing plugin options, ini values, and rootpath.
@@ -375,19 +373,6 @@ def _coverage_section(config: pytest.Config, state: BootstrapState) -> list[str]
         ]
     else:
         lines = [f"- Dag folder: `{dag_folder}`"]
-    try:
-        collect_folder = collection_folder(config)
-    except pytest.UsageError as error:
-        lines.append(f"- Collection folder: MISCONFIGURED: {error}")
-    else:
-        if collect_folder is None:
-            lines.append(
-                "- Collection folder: not configured (`--collect-dag-folder` / "
-                "`airflow_collect_dags_folder`)"
-            )
-        else:
-            lines.append(f"- Collection folder: `{collect_folder}`")
-
     sources = _cov_sources(config)
     if sources is None:
         lines.append(

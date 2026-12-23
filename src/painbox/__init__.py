@@ -42,9 +42,6 @@ if TYPE_CHECKING:
         certification as certification,
     )
     from painbox import (
-        collection as collection,
-    )
-    from painbox import (
         components as components,
     )
     from painbox import (

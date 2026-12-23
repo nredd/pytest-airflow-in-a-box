@@ -15,8 +15,6 @@ _authoring = _resolve("airflow.sdk", "airflow.decorators")
 dag = _authoring.dag
 task = _authoring.task
 
-PYTEST_DAG_CASES = {"smoke": {"factor": 2}}
-
 
 @dag(schedule=None, params={"factor": 2}, **_dag_kwargs())
 def mapped() -> None:

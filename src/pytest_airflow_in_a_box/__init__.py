@@ -34,9 +34,6 @@ if TYPE_CHECKING:
         certification as certification,
     )
     from pytest_airflow_in_a_box import (
-        collection as collection,
-    )
-    from pytest_airflow_in_a_box import (
         components as components,
     )
     from pytest_airflow_in_a_box import (

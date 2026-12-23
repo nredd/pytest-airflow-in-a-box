@@ -517,21 +517,24 @@ def test_covering_source_skips_the_empty_filterless_form(tmp_path: Path) -> None
     assert covering is None
 
 
-def test_coverage_section_reports_folders_and_missing_pytest_cov(
+def test_coverage_section_reports_the_folder_and_missing_pytest_cov(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Render the resolved folders and flag an absent `pytest-cov` install."""
+    """Render the resolved folder and flag an absent `pytest-cov` install.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch pinning the resolved Dag folder.
+        tmp_path: pathlib.Path containing the fabricated scratch and repository paths.
+    """
 
     state = _state(tmp_path / "scratch")
     dag_folder = tmp_path / "repo" / "dags"
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: dag_folder)
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
     config = _coverage_config(tmp_path)
 
     lines = doctor._coverage_section(config, state)
 
     assert f"- Dag folder: `{dag_folder}`" in lines
-    assert any("Collection folder: not configured" in line for line in lines)
     assert any("`pytest-cov`: not installed" in line for line in lines)
 
 
@@ -542,45 +545,11 @@ def test_coverage_section_reports_inactive_pytest_cov(
 
     state = _state(tmp_path / "scratch")
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: tmp_path / "dags")
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
     config = _coverage_config(tmp_path, cov_source=[], has_cov_plugin=False)
 
     lines = doctor._coverage_section(config, state)
 
     assert any("installed but inactive" in line for line in lines)
-
-
-def test_coverage_section_reports_a_misconfigured_collection_folder(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
-) -> None:
-    """Degrade a broken collection-folder configuration to a bullet, never a crash."""
-
-    state = _state(tmp_path / "scratch")
-    error = pytest.UsageError("Dag collection folder is not a directory: 'missing'")
-
-    def _raise(_config: Any) -> Path | None:
-        """Simulate a configured collection folder that does not exist.
-
-        Parameters:
-            _config: Any standing in for the unused pytest configuration.
-
-        Returns:
-            pathlib.Path | None, never reached.
-
-        Raises:
-            pytest.UsageError: Always, simulating the misconfiguration.
-        """
-
-        raise error
-
-    monkeypatch.setattr(doctor, "_dag_folder", lambda _config: tmp_path / "dags")
-    monkeypatch.setattr(doctor, "collection_folder", _raise)
-    config = _coverage_config(tmp_path)
-
-    lines = doctor._coverage_section(config, state)
-
-    assert any("Collection folder: MISCONFIGURED" in line and str(error) in line for line in lines)
-    assert any("`pytest-cov`" in line for line in lines)
 
 
 def test_coverage_section_reports_a_no_cov_disabled_run(
@@ -590,7 +559,6 @@ def test_coverage_section_reports_a_no_cov_disabled_run(
 
     state = _state(tmp_path / "scratch")
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: tmp_path / "dags")
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
     config = _coverage_config(tmp_path, cov_source=["dags"], has_cov_plugin=True, no_cov=True)
 
     lines = doctor._coverage_section(config, state)
@@ -606,7 +574,6 @@ def test_coverage_section_flags_the_scratch_fallback_folder(
 
     state = _state(tmp_path / "scratch")
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: state.dags_folder)
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
     config = _coverage_config(tmp_path, cov_source=["dags"], has_cov_plugin=True)
 
     lines = doctor._coverage_section(config, state)
@@ -624,12 +591,10 @@ def test_coverage_section_reports_a_covered_dag_folder(
     state = _state(tmp_path / "scratch")
     dag_folder = tmp_path / "repo" / "dags"
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: dag_folder)
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: dag_folder)
     config = _coverage_config(tmp_path, cov_source=["repo"], has_cov_plugin=True)
 
     lines = doctor._coverage_section(config, state)
 
-    assert f"- Collection folder: `{dag_folder}`" in lines
     assert "- Dag folder covered by `--cov=repo`" in lines
 
 
@@ -641,7 +606,6 @@ def test_coverage_section_reports_an_uncovered_dag_folder(
     state = _state(tmp_path / "scratch")
     dag_folder = tmp_path / "repo" / "dags"
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: dag_folder)
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
     config = _coverage_config(tmp_path, cov_source=["src"], has_cov_plugin=True)
 
     lines = doctor._coverage_section(config, state)
@@ -744,7 +708,6 @@ def test_render_doctor_report_combines_every_section(
     monkeypatch.setattr(doctor, "resolve_capabilities", lambda: CAPABILITIES)
     monkeypatch.setattr(doctor, "_resolve_executor", lambda: "LocalExecutor")
     monkeypatch.setattr(doctor, "_dag_folder", lambda _config: tmp_path / "repo" / "dags")
-    monkeypatch.setattr(doctor, "collection_folder", lambda _config: None)
 
     def _fake_get_bootstrap_state(config: Any) -> Any:
         """Return the fabricated state regardless of the passed configuration."""
@@ -874,7 +837,6 @@ def test_airflow_doctor_prints_report_and_exits(pytester: pytest.Pytester) -> No
             "*airflow_worker_env_drift*: `error`*",
             "*## Dag coverage*",
             "*- Dag folder: *scratch fallback*",
-            "*- Collection folder: not configured*",
             "*## API server*",
             "*Not started*",
         ]

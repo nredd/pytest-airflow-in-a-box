@@ -39,32 +39,6 @@ with _dag.DAG("parse_time_secrets", schedule=None, **_family._dag_kwargs()):
     pass
 '''
 
-SESSION_SEED_CONFTEST = '''
-"""Commit the rows the Dag folder's top-level lookups need, before anything parses.
-
-Collected Dag items are plain `pytest.Item`s with no fixture support, so seeding for
-them belongs in `pytest_sessionstart` rather than an autouse fixture.
-"""
-
-
-def pytest_sessionstart(session):
-    """Initialize the metadata database and commit the rows the Dag folder reads."""
-
-    from airflow.models.connection import Connection
-    from airflow.models.variable import Variable
-    from airflow.utils.session import create_session
-
-    from pytest_airflow_in_a_box._compat import ensure_database
-    from painbox.bootstrap import get_bootstrap_state
-
-    ensure_database(get_bootstrap_state(session.config).root)
-    with create_session() as db_session:
-        db_session.add(Variable(key="parse_time_var", val="from-metastore"))
-        db_session.add(
-            Connection(conn_id="parse_time_conn", conn_type="http", host="metastore-host")
-        )
-'''
-
 
 def _dag_folder(pytester: pytest.Pytester) -> Path:
     """Write the top-level-lookup Dag into a folder of its own.
@@ -163,24 +137,6 @@ def test_opting_out_reproduces_the_unshimmed_failure(pytester: pytest.Pytester) 
     result = pytester.runpytest_subprocess(
         "-q", f"--dag-folder={folder}", "--airflow-parse-secrets=off"
     )
-
-    result.assert_outcomes(passed=1)
-
-
-def test_collected_dag_items_resolve_top_level_lookups(pytester: pytest.Pytester) -> None:
-    """Import-check a Dag whose top-level lookups need rows committed before collection.
-
-    Collected Dag items run outside any seeding fixture, so the consumer commits the
-    rows themselves from a session-scoped fixture; the shim reads them per lookup.
-
-    Parameters:
-        pytester: pytest.Pytester running the nested session.
-    """
-
-    folder = _dag_folder(pytester)
-    pytester.makeconftest(SESSION_SEED_CONFTEST)
-
-    result = pytester.runpytest_subprocess("-q", f"--collect-dag-folder={folder}")
 
     result.assert_outcomes(passed=1)
 
