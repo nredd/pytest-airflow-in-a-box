@@ -1,27 +1,36 @@
 """Require a changelog fragment when the branch changes source or tests.
 
 References:
-    https://towncrier.readthedocs.io/en/latest/cli.html#towncrier-check
+    https://towncrier.readthedocs.io/en/latest/tutorial.html#creating-news-fragments
 """
 
 from __future__ import annotations
 
+import importlib
 import logging
 import os
 import re
 import subprocess
+import sys
+from pathlib import Path
+
+if sys.version_info >= (3, 11):
+    import tomllib
+else:
+    tomllib = importlib.import_module("tomli")
 
 LOGGER = logging.getLogger(__name__)
 INIT_FILE = "src/pytest_airflow_in_a_box/__init__.py"
 VERSION = re.compile(r'^__version__ = "\d+\.\d+\.\d+"$', re.MULTILINE)
 
 
-def release_cut_only(base: str, changed: list[str]) -> bool:
+def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str]) -> bool:
     """Recognize the version and changelog changes made by the release cutter.
 
     Parameters:
         base: str containing the push's previous commit.
-        changed: list[str] of paths changed by the push.
+        changes: list[tuple[str, str]] of Git statuses and paths.
+        types: set[str] of configured towncrier fragment types.
 
     Returns:
         bool True when only release-cut files changed and the source diff is version-only.
@@ -29,10 +38,19 @@ def release_cut_only(base: str, changed: list[str]) -> bool:
     Raises:
         subprocess.CalledProcessError: A version file cannot be read from Git.
     """
-    allowed = {INIT_FILE, "pyproject.toml", "uv.lock", "CHANGELOG.md"}
-    if INIT_FILE not in changed or any(
-        path not in allowed and not path.startswith("changelog.d/") for path in changed
-    ):
+    required = {("M", INIT_FILE), ("M", "pyproject.toml"), ("M", "uv.lock")}
+    changes_set = set(changes)
+    if not required <= changes_set:
+        return False
+    rest = changes_set - required
+    fragments = {
+        item
+        for item in rest
+        if item[0] == "D"
+        and (match := re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", item[1]))
+        and match.group(1) in types
+    }
+    if rest != fragments | ({("M", "CHANGELOG.md")} if fragments else set()):
         return False
     versions = []
     for revision in (base, "HEAD"):
@@ -50,7 +68,7 @@ def release_cut_only(base: str, changed: list[str]) -> bool:
 
 
 def main() -> int:
-    """Compare the branch with its base and delegate relevant changes to towncrier.
+    """Require an added towncrier fragment for source and test changes.
 
     Returns:
         int process exit status, zero when the check is skipped or passes.
@@ -62,19 +80,29 @@ def main() -> int:
     base = os.environ.get("CHANGELOG_BASE", "origin/main")
     if os.environ.get("CHANGELOG_PUSH") == "true":
         subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], check=True)
-    changed = subprocess.run(
-        ["git", "diff", "--name-only", f"{base}...HEAD"],
+    output = subprocess.run(
+        ["git", "diff", "--no-renames", "--name-status", "-z", f"{base}...HEAD"],
         capture_output=True,
         text=True,
+        errors="surrogateescape",
         check=True,
-    ).stdout.splitlines()
-    if not any(path.startswith(("src/", "tests/")) for path in changed):
+    ).stdout
+    fields = output.removesuffix("\0").split("\0") if output else []
+    changes = list(zip(fields[::2], fields[1::2], strict=True))
+    if not any(path.startswith(("src/", "tests/")) for _, path in changes):
         LOGGER.info(f"Checks SKIPPED: no source or test changes against {base}.")
         return 0
-    if os.environ.get("CHANGELOG_PUSH") == "true" and release_cut_only(base, changed):
+    with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as config:
+        types = {item["directory"] for item in tomllib.load(config)["tool"]["towncrier"]["type"]}
+    if os.environ.get("CHANGELOG_PUSH") == "true" and release_cut_only(base, changes, types):
         LOGGER.info("Checks SKIPPED: release cut changes only the package version.")
         return 0
-    return subprocess.run(["uv", "run", "towncrier", "check", "--compare-with", base]).returncode
+    for status, path in changes:
+        match = re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", path)
+        if status == "A" and match and match.group(1) in types:
+            return 0
+    LOGGER.error("Source or test changes require an added changelog fragment.")
+    return 1
 
 
 if __name__ == "__main__":

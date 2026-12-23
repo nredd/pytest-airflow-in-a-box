@@ -23,9 +23,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # `towncrier check` (the `changelog-fragment-required` hook below) diffs
-          # against `origin/main`; the default shallow, single-ref checkout never
-          # fetches that branch, so towncrier can't resolve it and aborts.
+          # The changelog hook compares against the event's base commit; a shallow
+          # checkout may not contain that commit or the merge base.
           fetch-depth: 0
           # `.claude/skills/` and `.agents/skills/` symlink into skills/mattpocock/, a
           # submodule; without this the broken-symlink hooks below fail on an empty dir.

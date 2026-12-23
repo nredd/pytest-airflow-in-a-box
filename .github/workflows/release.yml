@@ -44,6 +44,7 @@ jobs:
             exit 1
           fi
       - name: Verify CI is green for this commit
+        timeout-minutes: 105
         # Release publication is gated on the exact commit's main push, including
         # independently published releases. Leave 20 minutes for setup and the build.
         env:
@@ -53,7 +54,7 @@ jobs:
           echo "Waiting for ci.yml to complete for ${GITHUB_SHA}..."
           deadline=$((SECONDS + 6000))
           while (( SECONDS < deadline )); do
-            conclusion="$(timeout "$((deadline - SECONDS))" gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
+            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
               --jq '.workflow_runs[0].conclusion // "missing"')"
             if [ "$conclusion" = "success" ]; then
               echo "CI succeeded for ${GITHUB_SHA}"

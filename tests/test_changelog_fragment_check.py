@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import os
-import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -70,13 +69,10 @@ def test_compares_entire_branch_instead_of_head_identity(
     _git(repo, "add", ".")
     env = os.environ | {"GIT_AUTHOR_NAME": author}
     _git(repo, "commit", "-qm", subject, env=env)
-    stub = tmp_path / "uv"
-    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         cwd=repo,
-        env=env | {"PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}", "CHANGELOG_BASE": base},
+        env=env | {"CHANGELOG_BASE": base},
         capture_output=True,
         text=True,
         check=False,
@@ -119,6 +115,9 @@ def test_release_cut_push(tmp_path: Path, extra_source: bool, expected: int) -> 
     init = repo / "src/pytest_airflow_in_a_box/__init__.py"
     init.parent.mkdir(parents=True)
     init.write_text('__version__ = "1.0.0"\n', encoding="utf-8")
+    (repo / "pyproject.toml").write_text('version = "1.0.0"\n', encoding="utf-8")
+    (repo / "uv.lock").write_text('version = "1.0.0"\n', encoding="utf-8")
+    (repo / "CHANGELOG.md").write_text("Old.\n", encoding="utf-8")
     fragments = repo / "changelog.d"
     fragments.mkdir()
     (fragments / "1.fixed.md").write_text("Fix.\n", encoding="utf-8")
@@ -136,18 +135,10 @@ def test_release_cut_push(tmp_path: Path, extra_source: bool, expected: int) -> 
     (repo / "CHANGELOG.md").write_text("Fix.\n", encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", "Update CHANGELOG.md for v1.1.0")
-    stub = tmp_path / "uv"
-    stub.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
-    stub.chmod(stub.stat().st_mode | stat.S_IXUSR)
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         cwd=repo,
-        env=os.environ
-        | {
-            "PATH": f"{tmp_path}{os.pathsep}{os.environ['PATH']}",
-            "CHANGELOG_BASE": base,
-            "CHANGELOG_PUSH": "true",
-        },
+        env=os.environ | {"CHANGELOG_BASE": base, "CHANGELOG_PUSH": "true"},
         capture_output=True,
         text=True,
         check=False,
@@ -164,6 +155,11 @@ def test_push_unavailable_base_fails_closed(tmp_path: Path, base: str) -> None:
         base: str unavailable prior commit.
     """
     _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    (tmp_path / "file").write_text("base", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         cwd=tmp_path,
@@ -173,3 +169,63 @@ def test_push_unavailable_base_fails_closed(tmp_path: Path, base: str) -> None:
         check=False,
     )
     assert result.returncode != 0
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected"),
+    [
+        ("rename", 1),
+        ("unicode", 1),
+        ("changelog", 1),
+        ("invalid", 1),
+        ("modified", 1),
+        *[
+            (kind, 0)
+            for kind in ("added", "changed", "deprecated", "removed", "fixed", "security")
+        ],
+    ],
+)
+def test_fragment_gate_real_diff(tmp_path: Path, scenario: str, expected: int) -> None:
+    """Inspect actual NUL-delimited Git changes and only accept added valid fragments.
+
+    Parameters:
+        tmp_path: Path for the temporary repository.
+        scenario: str identifying the change to exercise.
+        expected: int expected exit status.
+    """
+    _git(tmp_path, "init", "-q")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Test")
+    source = tmp_path / "src/file.py"
+    source.parent.mkdir()
+    source.write_text("original\n", encoding="utf-8")
+    fragments = tmp_path / "changelog.d"
+    fragments.mkdir()
+    (fragments / "old.fixed.md").write_text("old\n", encoding="utf-8")
+    (tmp_path / "CHANGELOG.md").write_text("old\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    base = _git(tmp_path, "rev-parse", "HEAD")
+    if scenario == "rename":
+        source.rename(tmp_path / "file.py")
+    elif scenario == "unicode":
+        (source.parent / "é.py").write_text("change\n", encoding="utf-8")
+    else:
+        source.write_text("changed\n", encoding="utf-8")
+        if scenario == "changelog":
+            (tmp_path / "CHANGELOG.md").write_text("changed\n", encoding="utf-8")
+        elif scenario == "modified":
+            (fragments / "old.fixed.md").write_text("changed\n", encoding="utf-8")
+        else:
+            (fragments / f"123.{scenario}.md").write_text("change\n", encoding="utf-8")
+    _git(tmp_path, "add", "-A")
+    _git(tmp_path, "commit", "-qm", "change")
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT)],
+        cwd=tmp_path,
+        env=os.environ | {"CHANGELOG_BASE": base, "CHANGELOG_PUSH": "false"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == expected
