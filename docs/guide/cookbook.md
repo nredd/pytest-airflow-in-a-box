@@ -177,8 +177,9 @@ operators that render from *inside* `execute()`.
 `run()` and `run_ti()` make one attempt. A retryable failure settles `up_for_retry`; they do not
 wait and requeue it. On Airflow 3, drive the next attempt against the same `DagRun`:
 
-1. Execute the first attempt and assert its failure, state, and callback. The retry deadline is
-   only readable before Airflow 3.4, which moves the failed `end_date` to an archived attempt.
+1. Execute the first attempt and assert its failure, state, callback, and retry deadline
+   (`ti.next_retry_datetime()`). On Airflow 3.4 `ti.end_date` is `None` at this point, because
+   the failed attempt's end date stays on its archived row.
 2. Call `run_ti(..., ignore_ti_state=True, ignore_task_deps=True)` to bypass the existing state
    and "Not In Retry Period" dependency.
 

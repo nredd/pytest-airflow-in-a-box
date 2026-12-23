@@ -888,6 +888,16 @@ class _FakeV2CleanupSession:
         return None
 
     def get(self, model: Any, key: Any) -> Any:
+        """Return the fake row for one key.
+
+        Parameters:
+            model: object ignored.
+            key: object naming the row.
+
+        Returns:
+            object standing in for the row.
+        """
+
         name = getattr(model, "__name__", str(model))
         if name == "DagRun":
             return SimpleNamespace(kind=f"{name}:{key}", dag_id=self.run_dag_id, run_id="run")

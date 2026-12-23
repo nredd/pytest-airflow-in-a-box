@@ -214,7 +214,13 @@ def test_list_dag_file_paths_dispatches_on_dag_processing_location(
     monkeypatch: pytest.MonkeyPatch,
     stub_file_discovery_modules: _DiscoveryCalls,
 ) -> None:
-    """Discover files through the importer registry on the dag-processing location."""
+    """Discover files through the importer registry on the dag-processing location.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the test files.
+        monkeypatch: pytest.MonkeyPatch replacing the Airflow surfaces.
+        stub_file_discovery_modules: _DiscoveryCalls recording file discovery.
+    """
 
     monkeypatch.setattr(
         dagbag_module,
@@ -249,6 +255,8 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
     plain.write_text("")
 
     class _ImportError:
+        """Stand in for Airflow's `DagImportError`."""
+
         def __init__(self, source_reference: str) -> None:
             """Record the failing source.
 
@@ -259,6 +267,8 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
             self.source_reference = source_reference
 
     class _Definition:
+        """Stand in for one Dag definition."""
+
         def __init__(self, location: Path) -> None:
             """Record the definition's location.
 
@@ -269,7 +279,11 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
             self.location = location
 
         def __repr__(self) -> str:
-            """Report the location, as Airflow's definitions do."""
+            """Report the location, as Airflow's definitions do.
+
+            Returns:
+                str naming the location.
+            """
 
             return str(self.location)
 
@@ -282,12 +296,17 @@ def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
     ]
 
     class _Registry:
+        """Stand in for the importer registry."""
+
         def list_dag_definitions(self, bundle: Any, *, safe_mode: bool) -> Any:
             """Check the forwarded arguments and return the fixed listing.
 
             Parameters:
                 bundle: Any carrying the listed path.
                 safe_mode: bool forwarded from the caller.
+
+            Returns:
+                Any listing of importer and item pairs.
             """
 
             assert (bundle.path, safe_mode) == (str(tmp_path.resolve()), False)
@@ -425,7 +444,13 @@ def test_build_partial_dag_bag_constructs_with_collect_dags_disabled(
     monkeypatch: pytest.MonkeyPatch,
     stub_partial_dagbag_modules: type[_PartialRecordingDagBag],
 ) -> None:
-    """Construct the underlying Dag bag with `collect_dags=False` and no shard files."""
+    """Construct the underlying Dag bag with `collect_dags=False` and no shard files.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the test files.
+        monkeypatch: pytest.MonkeyPatch replacing the Airflow surfaces.
+        stub_partial_dagbag_modules: type[_PartialRecordingDagBag] recording constructions.
+    """
 
     monkeypatch.setattr(
         dagbag_module,
@@ -506,7 +531,13 @@ def test_build_partial_dag_bag_wraps_process_file_failures(
     monkeypatch: pytest.MonkeyPatch,
     stub_partial_dagbag_modules: type[_PartialRecordingDagBag],
 ) -> None:
-    """Wrap a `process_file` failure the same way construction failures are wrapped."""
+    """Wrap a `process_file` failure the same way construction failures are wrapped.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the test files.
+        monkeypatch: pytest.MonkeyPatch replacing the Airflow surfaces.
+        stub_partial_dagbag_modules: type[_PartialRecordingDagBag] recording constructions.
+    """
 
     monkeypatch.setattr(
         dagbag_module,

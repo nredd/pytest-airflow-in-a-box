@@ -1407,7 +1407,13 @@ def task_is_mapped(task: Any) -> bool:
 
 
 def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> None:
-    """Expand a persisted mapped task for one DagRun when mapping applies."""
+    """Expand a persisted mapped task for one DagRun when mapping applies.
+
+    Parameters:
+        task: Any containing the mapped scheduler task.
+        run_id: str identifying the DagRun.
+        session: sqlalchemy.orm.Session committed after expansion.
+    """
 
     if not task_is_mapped(task):
         return

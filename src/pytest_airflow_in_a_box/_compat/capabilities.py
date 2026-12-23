@@ -1627,7 +1627,7 @@ def _probe_dag_bag(version: str) -> tuple[DagBagLocation, object]:
 
 
 def _probe_dag_importer_registry(version: str) -> DagImporterRegistry:
-    """Resolve which module owns the Dag importer registry.
+    """Resolve which module owns the Dag importer registry, and verify its listing.
 
     Parameters:
         version: str reported by package metadata.
@@ -1636,21 +1636,63 @@ def _probe_dag_importer_registry(version: str) -> DagImporterRegistry:
         DagImporterRegistry naming the first module exposing `get_importer_registry`.
 
     Raises:
-        AirflowCompatibilityError: Neither registry resolves.
+        AirflowCompatibilityError: Neither registry resolves, or its factory or
+            listing method is not callable.
     """
 
     failure: Exception = ImportError("no Dag importer registry")
     for registry in DagImporterRegistry:
         symbol = f"{registry.value}.get_importer_registry"
         try:
-            _ = import_module(registry.value).get_importer_registry
+            module = import_module(registry.value)
+            factory = module.get_importer_registry
         except (ImportError, AttributeError) as error:
             failure = error
             continue
         except Exception as error:
             _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, error)
+        method = (
+            "list_dag_files" if registry is DagImporterRegistry.FILES else "list_dag_definitions"
+        )
+        listing = getattr(getattr(module, "DagImporterRegistry", None), method, None)
+        for name, target in (
+            (symbol, factory),
+            (f"{registry.value}.DagImporterRegistry.{method}", listing),
+        ):
+            if not callable(target):
+                error = TypeError("Dag importer symbol is not callable")
+                _raise_compatibility_error(
+                    version, "validating callable Airflow symbol", name, error
+                )
         return registry
     _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, failure)
+
+
+def _probe_mapped_expansion(task_instance: object, version: str) -> MappedExpansion:
+    """Resolve the 3.x callable that expands mapped tasks.
+
+    Parameters:
+        task_instance: object containing the ORM TaskInstance class.
+        version: str reported by package metadata.
+
+    Returns:
+        MappedExpansion naming the class whose `expand_mapped_task` is callable.
+
+    Raises:
+        AirflowCompatibilityError: The selected callable is missing or unusable.
+    """
+
+    if hasattr(task_instance, "expand_mapped_task"):
+        expansion, owner = MappedExpansion.TASK_INSTANCE, task_instance
+    else:
+        expansion = MappedExpansion.TASK_MAP
+        owner = _resolve_symbol("airflow.models.taskmap", "TaskMap", version)
+    if not callable(getattr(owner, "expand_mapped_task", None)):
+        error = TypeError("resolved symbol is not callable")
+        _raise_compatibility_error(
+            version, "validating callable Airflow symbol", expansion.value, error
+        )
+    return expansion
 
 
 def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
@@ -2018,11 +2060,7 @@ def _resolve_uncached(
     if is_v3:
         if hasattr(task_instance, "working_set"):
             task_instance_storage = TaskInstanceStorage.PER_ATTEMPT
-        mapped_expansion = (
-            MappedExpansion.TASK_INSTANCE
-            if hasattr(task_instance, "expand_mapped_task")
-            else MappedExpansion.TASK_MAP
-        )
+        mapped_expansion = _probe_mapped_expansion(task_instance, installed_version)
 
     observed = AirflowCapabilities(
         release=release,

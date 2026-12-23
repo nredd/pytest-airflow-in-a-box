@@ -239,6 +239,9 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
     """
 
     modules = _base_modules()
+    modules["airflow.models.taskmap"] = SimpleNamespace(
+        TaskMap=SimpleNamespace(expand_mapped_task=_callable_symbol)
+    )
     generic_class = type("GenericGeneratedSymbol", (), {})
     generated_fields = ("queue",) if release[:2] == (3, 3) else ()
     modules["airflow.sdk.api.datamodels._generated"] = SimpleNamespace(
@@ -264,7 +267,8 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         modules["airflow.dag_processing.dagbag"] = SimpleNamespace(DagBag=dag_bag)
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=task_instance)
         modules["airflow.dag_processing.importers"] = SimpleNamespace(
-            get_importer_registry=_callable_symbol
+            get_importer_registry=_callable_symbol,
+            DagImporterRegistry=SimpleNamespace(list_dag_files=_callable_symbol),
         )
         modules["airflow.serialization.definitions.dag"] = SimpleNamespace(
             SerializedDAG=generic_class
@@ -767,7 +771,14 @@ def test_resolves_certified_release_capabilities(
     release: tuple[int, int, int],
     expected: AirflowCapabilities,
 ) -> None:
-    """Accept certified exact releases with standard development and local suffixes."""
+    """Accept certified exact releases with standard development and local suffixes.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+        version: str naming the certified release.
+        release: tuple[int, int, int] selecting the fake interface.
+        expected: AirflowCapabilities the resolution must equal.
+    """
 
     _install_fake_environment(monkeypatch, version, _fake_modules(release))
 
@@ -1987,7 +1998,11 @@ def test_success_is_cached(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
-    """Validate every required symbol against current Airflow in an isolated process."""
+    """Validate every required symbol against current Airflow in an isolated process.
+
+    Parameters:
+        pytester: pytest.Pytester running the isolated probe.
+    """
 
     pytester.makepyfile(
         """
@@ -2031,7 +2046,10 @@ def test_probes_the_per_attempt_shapes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     modules = _fake_modules((3, 3, 0))
     del modules["airflow.dag_processing.importers"]
-    modules["airflow.sdk.importers"] = SimpleNamespace(get_importer_registry=_callable_symbol)
+    modules["airflow.sdk.importers"] = SimpleNamespace(
+        get_importer_registry=_callable_symbol,
+        DagImporterRegistry=SimpleNamespace(list_dag_definitions=_callable_symbol),
+    )
     modules["airflow.models.taskinstance"].TaskInstance = type(
         "_PerAttemptTaskInstance",
         (_DagRunAwareTaskInstance,),
@@ -2069,6 +2087,12 @@ def test_importer_registry_probe_fails_closed(
 
         Parameters:
             name: str naming the requested module.
+
+        Returns:
+            object never, the annotation matches the replaced importer.
+
+        Raises:
+            Exception: The configured failure.
         """
 
         del name
@@ -2078,3 +2102,81 @@ def test_importer_registry_probe_fails_closed(
 
     with pytest.raises(AirflowCompatibilityError, match=re.escape(expected)):
         capability_module._probe_dag_importer_registry("3.4.1")
+
+
+@pytest.mark.parametrize(
+    "module",
+    [
+        SimpleNamespace(get_importer_registry=object()),
+        SimpleNamespace(get_importer_registry=_callable_symbol),
+        SimpleNamespace(
+            get_importer_registry=_callable_symbol,
+            DagImporterRegistry=SimpleNamespace(list_dag_definitions=object()),
+        ),
+    ],
+)
+@pytest.mark.parametrize("registry", list(DagImporterRegistry))
+def test_importer_registry_probe_requires_a_callable_listing(
+    monkeypatch: pytest.MonkeyPatch, registry: DagImporterRegistry, module: SimpleNamespace
+) -> None:
+    """Reject a registry module whose factory or listing method is unusable.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the module importer.
+        registry: DagImporterRegistry naming the only importable location.
+        module: types.SimpleNamespace standing in for the broken module.
+    """
+
+    def import_only(name: str) -> object:
+        """Return the broken module for the selected location.
+
+        Parameters:
+            name: str naming the requested module.
+
+        Returns:
+            object standing in for the module.
+
+        Raises:
+            ImportError: The other location was requested.
+        """
+
+        if name != registry.value:
+            raise ImportError(name)
+        return module
+
+    monkeypatch.setattr(capability_module, "import_module", import_only)
+
+    with pytest.raises(AirflowCompatibilityError, match="importer"):
+        capability_module._probe_dag_importer_registry("3.4.1")
+
+
+@pytest.mark.parametrize(
+    ("instance_attributes", "task_map"),
+    [
+        ({"expand_mapped_task": None}, SimpleNamespace(expand_mapped_task=_callable_symbol)),
+        ({}, SimpleNamespace()),
+        ({}, SimpleNamespace(expand_mapped_task=object())),
+    ],
+)
+def test_mapped_expansion_probe_rejects_unusable_shapes(
+    monkeypatch: pytest.MonkeyPatch,
+    instance_attributes: dict[str, object],
+    task_map: SimpleNamespace,
+) -> None:
+    """Fail resolution when the selected expansion callable is missing or unusable.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+        instance_attributes: dict[str, object] added to the fake `TaskInstance`.
+        task_map: types.SimpleNamespace standing in for `TaskMap`.
+    """
+
+    modules = _fake_modules((3, 3, 0))
+    modules["airflow.models.taskmap"] = SimpleNamespace(TaskMap=task_map)
+    modules["airflow.models.taskinstance"].TaskInstance = type(
+        "_BrokenTaskInstance", (_DagRunAwareTaskInstance,), instance_attributes
+    )
+    _install_fake_environment(monkeypatch, "3.3.0", modules)
+
+    with pytest.raises(AirflowCompatibilityError, match="expand_mapped_task"):
+        capability_module.resolve_capabilities()

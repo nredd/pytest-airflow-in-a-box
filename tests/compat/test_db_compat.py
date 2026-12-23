@@ -199,6 +199,12 @@ def test_clear_tables_skips_only_the_read_only_xcom_union(
 
         Parameters:
             spec: tuple[str, str] naming the requested model.
+
+        Returns:
+            Any the union stand-in.
+
+        Raises:
+            ImportError: A V1 or V2 model was requested.
         """
 
         if spec[1].startswith("XComModelV"):

@@ -527,6 +527,10 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
     2.x's pre-2.10 `try_number` is a read-only derived property rather than a plain
     column, so this recipe is 3.x-only -- matching the `airflow.sdk` import the doc
     example already requires.
+
+    Parameters:
+        dag_maker: DagMaker building the Dag and its run.
+        tmp_path: pathlib.Path holding the test files.
     """
 
     retried_marker = tmp_path / "retried"
