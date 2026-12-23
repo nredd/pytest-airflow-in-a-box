@@ -118,6 +118,52 @@ def test_run_record_writes_artifact_and_omits_baseline_flag_when_none(tmp_path: 
     assert args[-2:] == ["-k", "smoke"]
 
 
+def test_run_record_rejects_a_stale_artifact_from_an_earlier_run(tmp_path: Path) -> None:
+    """Fail when the child crashes and only an earlier run's artifact exists.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the temporary directory.
+    """
+    record_path = tmp_path / "live.json"
+    record_path.write_text("{}", encoding="utf-8")
+
+    def crashing_runner(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(args, 3, "", "")
+
+    with pytest.raises(RecordRunError, match="did not write an artifact"):
+        run_record(
+            env=_env(AirflowFamily.V3, tmp_path / "venv-v3" / "bin" / "python"),
+            project_dir=tmp_path,
+            record_path=record_path,
+            baseline_path=None,
+            pytest_args=[],
+            runner=crashing_runner,
+        )
+
+
+def test_run_record_reports_an_unremovable_artifact_path(tmp_path: Path) -> None:
+    """Refuse to run when the earlier artifact path cannot be cleared.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the temporary directory.
+    """
+    record_path = tmp_path / "live.json"
+    record_path.mkdir()
+
+    def unused_runner(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        raise AssertionError(f"pytest must not run: {args}")
+
+    with pytest.raises(RecordRunError, match="Could not clear"):
+        run_record(
+            env=_env(AirflowFamily.V3, tmp_path / "venv-v3" / "bin" / "python"),
+            project_dir=tmp_path,
+            record_path=record_path,
+            baseline_path=None,
+            pytest_args=[],
+            runner=unused_runner,
+        )
+
+
 def test_run_record_includes_baseline_flag_when_given(tmp_path: Path) -> None:
     """Include `--airflow-baseline` on the live (3.x) recording pass."""
     record_path = tmp_path / "live.json"
