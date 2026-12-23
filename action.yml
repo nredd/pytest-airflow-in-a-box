@@ -46,8 +46,8 @@ inputs:
     description: >-
       Optional directory (relative to working-directory, or absolute) for
       pytest.log and pytest.xml report artifacts. When set, the directory is
-      created and "--airflow-report-dir=<abs path>" is appended to
-      PYTEST_ADDOPTS, so a plain pytest invocation picks it up unchanged.
+      created and "--junit-xml", "--log-file" and "--log-file-level=DEBUG" are
+      appended to PYTEST_ADDOPTS, so a plain pytest invocation picks them up.
     required: false
     default: ""
 
@@ -163,25 +163,9 @@ runs:
         if [ -n "$REPORT_DIR" ]; then
           mkdir -p "$REPORT_DIR"
           report_dir="$(cd "$REPORT_DIR" && pwd)"
-          # `plugin-version` is consumer-controlled and may name a release older
-          # than `--airflow-report-dir`; appending a flag that installation cannot
-          # parse would fail every pytest run with a usage error, so probe first.
-          # Matched with `case` rather than a `grep` pipeline: `set -o pipefail`
-          # plus a short-circuiting reader turns a match into a SIGPIPE failure.
           # pytest shlex-splits PYTEST_ADDOPTS; quote spaces and apostrophes alike.
-          if help_output="$(COLUMNS=200 "${venv_path}/bin/python" -m pytest --help 2>/dev/null)"; then
-            case "$help_output" in
-              *--airflow-report-dir*)
-                quoted_report_dir="$("${venv_path}/bin/python" -c 'import shlex, sys; print(shlex.quote(sys.argv[1]))' "$report_dir")"
-                echo "PYTEST_ADDOPTS=${PYTEST_ADDOPTS:+${PYTEST_ADDOPTS} }--airflow-report-dir=${quoted_report_dir}" \
-                  >> "$GITHUB_ENV"
-                ;;
-              *)
-                echo "::warning::installed pytest-airflow-in-a-box does not support --airflow-report-dir; PYTEST_ADDOPTS left unchanged."
-                ;;
-            esac
-          else
-            echo "::warning::could not probe pytest for --airflow-report-dir support; PYTEST_ADDOPTS left unchanged."
-          fi
+          report_args="$("${venv_path}/bin/python" -c 'import shlex, sys; d = sys.argv[1]; print(shlex.join([f"--junit-xml={d}/pytest.xml", f"--log-file={d}/pytest.log", "--log-file-level=DEBUG"]))' "$report_dir")"
+          echo "PYTEST_ADDOPTS=${PYTEST_ADDOPTS:+${PYTEST_ADDOPTS} }${report_args}" \
+            >> "$GITHUB_ENV"
         fi
         echo "report-dir=${report_dir}" >> "$GITHUB_OUTPUT"

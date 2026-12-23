@@ -116,7 +116,8 @@ available Docker daemon. See
 
 ## Report artifacts
 
-Set `report-dir` to append `--airflow-report-dir=<absolute path>` to `PYTEST_ADDOPTS`. Upload
+Set `report-dir` to append `--junit-xml`, `--log-file`, and `--log-file-level=DEBUG` for that
+directory to `PYTEST_ADDOPTS`. Upload
 that directory in a separate `always()` step:
 
 ```yaml
@@ -139,16 +140,13 @@ Use the same literal report path for upload. If provisioning fails, the action n
 `report-dir` output; passing that empty output to `upload-artifact` can obscure the original
 failure.
 
-The plugin writes `pytest.log` at `DEBUG` and `pytest.xml` in xunit2 format. Explicit
-`--log-file`, log-level, or `--junit-xml` settings take precedence. Under xdist, each worker
+Pytest writes `pytest.log` at `DEBUG` and `pytest.xml`. The same flags given on the pytest
+command line take precedence; `log_file` and `log_file_level` ini settings do not. Under
+xdist, each worker
 writes a suffixed log such as `pytest.gw0.log`, while the controller writes JUnit XML.
 `airflow_isolated` children suffix both artifacts so they cannot overwrite the parent files.
 When `COVERAGE_FILE` is set, isolated children also receive suffixed coverage filenames unless
 `pytest-cov` is loaded and already owns them.
-
-An older `plugin-version` may not support `--airflow-report-dir`. The action probes
-`pytest --help`; if the option is absent or the probe fails, it emits a warning and leaves
-`PYTEST_ADDOPTS` unchanged.
 
 !!! note "DEBUG logging can change `caplog`"
 

@@ -207,7 +207,8 @@ jobs:
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v
-          --airflow-report-dir="${{ github.workspace }}/reports"
+          --junit-xml="${{ github.workspace }}/reports/pytest.xml"
+          --log-file="${{ github.workspace }}/reports/pytest.log" --log-file-level=DEBUG
           ${{ steps.leg.outputs.pytest_args }} ${{ steps.leg.outputs.pytest_paths }}
       - name: Upload reports
         # `always()` because a report from a failing leg is the whole point;
@@ -265,7 +266,8 @@ jobs:
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v
-          --airflow-report-dir="${{ github.workspace }}/reports"
+          --junit-xml="${{ github.workspace }}/reports/pytest.xml"
+          --log-file="${{ github.workspace }}/reports/pytest.log" --log-file-level=DEBUG
           -n auto --dist loadgroup
       - name: Upload reports
         if: always()

@@ -1,20 +1,12 @@
-"""Report artifact destinations: one opt-in directory, and per-worker scoping.
+"""Report artifact destinations: per-worker scoping.
 
-``configure_report_dir`` derives pytest's own log-file and JUnit XML
-destinations from a single opt-in ``--airflow-report-dir``, so a CI job archives
-``pytest.log`` and ``pytest.xml`` without wiring three unrelated pytest flags.
-It is inert unless that option (or its ini form) is set: the plugin never writes
-report files into a consumer's repository by default.
-
-``configure_reporting`` then scopes shared destinations per xdist worker.
+``configure_reporting`` scopes shared destinations per xdist worker.
 pytest's own ``junitxml`` plugin already skips XML writing on xdist workers, so
 JUnit output needs no handling there. The stdlib-logging plugin has no such
 guard: every worker opens the configured ``--log-file`` destination and the
 writers race. Externally orchestrated coverage through ``COVERAGE_FILE`` has
 the same collision. Both destinations are rewritten to per-worker names on
-workers only; controller and serial runs are untouched. Deriving before scoping
-is what lets a derived log file be worker-suffixed exactly like a user-supplied
-one.
+workers only; controller and serial runs are untouched.
 
 References:
     https://docs.pytest.org/en/stable/how-to/logging.html
@@ -41,14 +33,6 @@ LOGGER = logging.getLogger(__name__)
 COVERAGE_FILE_ENVIRONMENT_VARIABLE = "COVERAGE_FILE"
 PYTEST_COV_PLUGIN_NAME = "_cov"
 WORKER_ID_KEY = "workerid"
-
-REPORT_DIR_SETTING = "airflow_report_dir"
-REPORT_LOG_FILE_NAME = "pytest.log"
-REPORT_LOG_FILE_LEVEL = "DEBUG"
-REPORT_JUNIT_XML_NAME = "pytest.xml"
-# pytest resolves the log-file level as `log_file_level` first, then `log_level`;
-# an explicit value in either one is a level the user chose, so neither is derived.
-LOG_LEVEL_SETTINGS = ("log_file_level", "log_level")
 
 
 def worker_suffixed_path(path: Path, worker: str) -> Path:
@@ -125,10 +109,9 @@ def _worker_identity(config: pytest.Config) -> str | None:
 def _configured_value(config: pytest.Config, name: str) -> str | None:
     """Resolve one setting whose option destination and ini key share a name.
 
-    Every setting read through this helper -- pytest's own ``log_file`` and
-    ``log_file_level``, and the plugin's ``airflow_report_dir`` -- is registered
-    as a command-line option and an ini key under the same name, with the parsed
-    option winning over the ini value and either possibly absent.
+    pytest's ``log_file`` is registered as a command-line option and an ini key under
+    the same name, with the parsed option winning over the ini value and either
+    possibly absent.
 
     Callers must establish that the pair is registered at all: ``pytest
     -p no:logging`` leaves neither the option attribute nor the ini key, and
@@ -149,59 +132,6 @@ def _configured_value(config: pytest.Config, name: str) -> str | None:
     if isinstance(ini_value, str) and ini_value:
         return ini_value
     return None
-
-
-def configure_report_dir(config: pytest.Config) -> None:
-    """Derive pytest's log-file and JUnit XML destinations from one directory.
-
-    Inert unless ``--airflow-report-dir`` or the ``airflow_report_dir`` ini value
-    is set. Every derived destination yields to an explicit one, so
-    ``--log-file``, ``--log-file-level``, ``--log-level`` (pytest's own fallback
-    for the log-file level), and ``--junit-xml`` -- and their ini forms -- always
-    win. ``junit_family`` is deliberately untouched: pytest already defaults it to
-    ``xunit2``.
-
-    Must run before ``configure_reporting`` so a derived log file is scoped per
-    xdist worker exactly like a user-supplied one, and inside a ``tryfirst``
-    ``pytest_configure`` so both land before pytest's own ``logging`` and
-    ``junitxml`` plugins read these settings. Each destination is derived only
-    when the plugin owning it is loaded: ``pytest -p no:junitxml`` has no
-    ``xmlpath`` option to write, and writing one would be a crash, not a feature.
-
-    Deriving ``log_file_level`` is not a write-only side effect: pytest lowers the
-    root logger to that level for the session, so more records reach ``caplog``
-    than an unflagged run captures.
-
-    Parameters:
-        config: pytest.Config for the active test process.
-
-    Raises:
-        pytest.UsageError: The report directory cannot be created.
-    """
-
-    configured = _configured_value(config, REPORT_DIR_SETTING)
-    if configured is None:
-        return
-    report_dir = Path(configured)
-    try:
-        report_dir.mkdir(parents=True, exist_ok=True)
-    except OSError as error:
-        raise pytest.UsageError(
-            f"Could not create report directory `{report_dir}`: {error}"
-        ) from error
-    # One guard for the whole logging block: pytest's own `logging` plugin
-    # registers `log_file`, `log_file_level`, and `log_level` together, so either
-    # all three exist or the plugin is disabled and none of them do.
-    if hasattr(config.option, "log_file"):
-        if _configured_value(config, "log_file") is None:
-            config.option.log_file = str(report_dir / REPORT_LOG_FILE_NAME)
-        if all(_configured_value(config, name) is None for name in LOG_LEVEL_SETTINGS):
-            config.option.log_file_level = REPORT_LOG_FILE_LEVEL
-    # `xmlpath` is the one destination with no ini form, so `_configured_value`
-    # cannot answer for it: pytest's `junitxml` plugin registers the option alone.
-    if hasattr(config.option, "xmlpath") and config.option.xmlpath is None:
-        config.option.xmlpath = str(report_dir / REPORT_JUNIT_XML_NAME)
-    LOGGER.debug(f"Derived report artifact destinations below '{report_dir}'")
 
 
 def configure_reporting(config: pytest.Config) -> None:
@@ -256,7 +186,6 @@ def configure_reporting(config: pytest.Config) -> None:
 
 
 __all__ = (
-    "configure_report_dir",
     "configure_reporting",
     "worker_coverage_file",
     "worker_suffixed_path",

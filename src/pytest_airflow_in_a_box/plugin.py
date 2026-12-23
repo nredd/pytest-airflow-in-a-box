@@ -93,7 +93,7 @@ from pytest_airflow_in_a_box.migration_strict import (
     apply_migration_strict_filterwarnings,
     warn_if_migration_strict_is_a_noop,
 )
-from pytest_airflow_in_a_box.reporting import configure_report_dir, configure_reporting
+from pytest_airflow_in_a_box.reporting import configure_reporting
 from pytest_airflow_in_a_box.results import assertrepr_compare
 
 if TYPE_CHECKING:
@@ -289,19 +289,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
     )
     _airflow_home.register_options(parser)
-    group.addoption(
-        "--airflow-report-dir",
-        action="store",
-        default=None,
-        dest="airflow_report_dir",
-        metavar="PATH",
-        help="Write `pytest.log` and `pytest.xml` report artifacts into PATH.",
-    )
-    parser.addini(
-        "airflow_report_dir",
-        "Directory receiving the `pytest.log` and `pytest.xml` report artifacts.",
-        default="",
-    )
     record.register_options(parser)
     baseline.register_options(parser)
     register_default_filterwarnings_option(parser)
@@ -368,9 +355,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
     Runs ``tryfirst`` so artifact paths are rewritten before pytest's logging and
     junitxml plugins read the ``log_file`` and ``xmlpath`` options during their own
-    configuration. ``configure_report_dir`` runs before ``configure_reporting`` so a
-    destination derived from ``--airflow-report-dir`` is scoped per xdist worker
-    exactly like a user-supplied one.
+    configuration.
 
     The ``AIRFLOW_HOME`` retention policy and its retention count are resolved first and
     their values discarded: resolution caches onto the config stash, so a malformed ini
@@ -390,7 +375,6 @@ def pytest_configure(config: pytest.Config) -> None:
     validate_configure(config)
     smoke.reject_removed_options(config)
     validate_smoke_conflict(config)
-    configure_report_dir(config)
     configure_reporting(config)
     apply_default_filterwarnings(config)
     record.configure(config)

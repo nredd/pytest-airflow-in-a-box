@@ -92,7 +92,8 @@ jobs:
         id: test
         run: |
           .venv-ci/bin/python -m pytest -v -m compat \
-            --airflow-report-dir="${GITHUB_WORKSPACE}/reports"
+            --junit-xml="${GITHUB_WORKSPACE}/reports/pytest.xml" \
+            --log-file="${GITHUB_WORKSPACE}/reports/pytest.log" --log-file-level=DEBUG
           printf 'complete=true\n' >> "$GITHUB_OUTPUT"
       - name: Probe certification tier and cache-name drift
         id: certify

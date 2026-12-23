@@ -34,7 +34,6 @@ The plugin requires no configuration.
 | Flag | Alias | Value and default | INI twin | Effect and detail |
 | --- | --- | --- | --- | --- |
 | `--airflow-doctor` | none | switch; off | none | Prints the bootstrapped environment and exits before collection, workers, or tests. [Airflow Doctor](diagnostics.md) |
-| `--airflow-report-dir=PATH` | none | path; unset | `airflow_report_dir` | Creates `pytest.log` and `pytest.xml` unless explicit pytest logging/JUnit destinations win. [Report artifacts](../guide/ci/github-action.md#report-artifacts) |
 
 ### Migration runs
 
@@ -73,7 +72,6 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 | `allow_network_airflow_home` | bool | `False` | Allows an explicit Airflow storage base on a network or unclassified filesystem. |
 | `airflow_worker_env_drift` | string | `error` | `error` or `repair` when a worker or isolated child inherits mutated bootstrap-owned variables; see [environment ownership](../internals/test-environments.md#pytest-xdist-and-environment-ownership). |
 | `airflow_migration_strict` | bool | `False` | Enables [migration-strict mode](../guide/migration.md#migration-strict-mode). |
-| `airflow_report_dir` | string | `""` | Directory receiving derived `pytest.log` and `pytest.xml` artifacts. |
 | `airflow_baseline_allow_incomplete` | bool | `False` | Allows incomplete baseline and prior-live artifacts. |
 
 ### Retention
@@ -124,7 +122,6 @@ for everything else.
 | `-n N`, `--numprocesses=N`, `--dist=loadgroup` | Owned by pytest-xdist. `loadgroup` is required for the plugin's `xdist_group` colocation; see [smoke parallelism](smoke.md#performance-and-parallelism). |
 | `-m EXPR`, `-k EXPR`, `--deselect=NODEID` | Select generated smoke items through normal pytest collection; see [smoke selection](smoke.md#selection-and-configuration). |
 | `--cov=SOURCE`, `--no-cov` | Owned by pytest-cov. Doctor reads them only to diagnose whether the Dag folder is measured; see [coverage verdicts](diagnostics.md#coverage-verdicts). |
-| `--log-file=PATH`, `--log-file-level=LEVEL`, `--log-level=LEVEL`, `--junit-xml=PATH` | Explicit destinations or levels override values derived from `--airflow-report-dir`; see [report artifacts](../guide/ci/github-action.md#report-artifacts). |
 | `-q`, `--no-header` | Suppress the plugin's `AIRFLOW_HOME` session-header line along with pytest's normal header. |
 | `--max-warnings=N` | Pytest raises this failure after retention is decided; use `--airflow-home-retention=all` when investigating such a run. [Known retention edge](../internals/test-environments.md#the-isolated-airflow_home) |
 
