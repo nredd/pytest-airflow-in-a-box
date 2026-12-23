@@ -114,7 +114,12 @@ def test_run_task_serves_seeded_variables(run_task: RunTask) -> None:
 def test_run_task_isolates_cached_variables(
     run_task: RunTask, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Keep cached variables from one task call out of the next."""
+    """Keep cached variables from one task call out of the next.
+
+    Parameters:
+        run_task: RunTask fixture executing the operator with seeded variables.
+        monkeypatch: pytest.MonkeyPatch enabling Airflow's secrets cache.
+    """
 
     SecretCache = pytest.importorskip("airflow.sdk.execution_time.cache").SecretCache
 

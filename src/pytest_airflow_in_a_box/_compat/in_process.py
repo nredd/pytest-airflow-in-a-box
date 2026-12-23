@@ -452,15 +452,25 @@ def _build_runtime_task_instance(
 def _reset_secret_cache() -> None:
     """Clear Airflow's secret cache and restore its configured state."""
 
+    # Defer the import to preserve bootstrap safety and avoid Airflow's import cost.
     from airflow.sdk.execution_time.cache import SecretCache
 
     SecretCache.reset()
+    # Reset disables the cache; init restores the state requested by configuration.
     SecretCache.init()
 
 
 @contextlib.contextmanager
 def _supervisor_comms(task_runner: Any, comms: Any) -> Generator[None]:
-    """Install one supervisor with an isolated cache, restoring the previous endpoint."""
+    """Install one supervisor with an isolated cache, restoring the previous endpoint.
+
+    Parameters:
+        task_runner: Any containing the Airflow task runner module.
+        comms: Any containing the supervisor endpoint to install.
+
+    Yields:
+        None while the supervisor is installed.
+    """
 
     absent = object()
     previous_comms = getattr(task_runner, "SUPERVISOR_COMMS", absent)
