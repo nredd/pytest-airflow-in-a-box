@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/nredd/pytest-airflow-in-a-box/main/assets/piab.png" alt="pytest-airflow-in-a-box logo" width="160">
+  <img src="https://raw.githubusercontent.com/nredd/pytest-airflow-in-a-box/main/assets/plugin.png" alt="pytest-airflow-in-a-box logo" width="160">
 </p>
 
 # pytest-airflow-in-a-box
@@ -104,7 +104,7 @@ for every input and output, report uploads, version matrices, and pinning.
 
 - CPython 3.10 through 3.14, pytest 8 or newer
 - Apache Airflow 3.1 or newer, below 4; or a certified Airflow 2 release from 2.7 through 2.11
-- Linux or macOS. Airflow has no native Windows support -- use WSL2 or the devcontainer
+- Linux or macOS. Airflow has no native Windows support -- use WSL2
 
 Which Airflow and Python combinations are actually exercised in CI, and what the 2.x tier does
 and does not cover, are stated once in

@@ -26,7 +26,7 @@ pytest --airflow-doctor
 If your project already pins Airflow, install the plugin without an Airflow extra. For Airflow
 2, Postgres, parallel testing, and common extra combinations, see
 [Dependencies and extras](reference/dependencies.md). Linux and macOS are supported; on
-Windows, use WSL2 or the devcontainer.
+Windows, use WSL2.
 
 ## Run a Dag from your repository
 

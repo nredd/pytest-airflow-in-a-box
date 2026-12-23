@@ -14,7 +14,7 @@ The plugin supports Apache Airflow 3.1 or newer below 4. Certification records t
 Airflow releases and Python combinations exercised by this repository.
 
 - The package supports CPython 3.10-3.14 and pytest 8 or newer.
-- Linux and macOS are supported. On Windows, use WSL2 or the devcontainer.
+- Linux and macOS are supported. On Windows, use WSL2.
 - Airflow 3 releases at or above 3.1.0 can resolve through the compatibility layer. Releases
   with a checked-in contract row are **certified**; other 3.x releases are **probed**.
 - Airflow 2 is a closed certification tier: only 2.7.3, 2.8.4, 2.9.3, 2.10.5, and 2.11.2

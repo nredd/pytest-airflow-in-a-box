@@ -2,7 +2,7 @@
 
 A pytest plugin that tests Apache Airflow 3 DAGs without a live deployment: an isolated
 `AIRFLOW_HOME`, a disposable metadata database, and typed fixtures for Dags, DagRuns, task
-instances, and a live REST API.
+instances, and a live REST API. Architectural decisions live in `docs/adr/`.
 
 ## Language
 

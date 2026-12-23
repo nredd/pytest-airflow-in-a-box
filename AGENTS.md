@@ -1,7 +1,6 @@
 # Agent guide
 
-Guidance for coding agents (and humans in a hurry) working in this repo. `CLAUDE.md` is a
-symlink here -- edit this file only.
+Guidance for coding agents (and humans in a hurry) working in this repo.
 
 ## What this is
 
@@ -12,7 +11,7 @@ and exposes typed fixtures for Dags, DagRuns, task instances, sessions, and a li
 API. Airflow import and DB migration are lazy -- the plugin is inert for non-Airflow runs.
 
 Supports CPython 3.10-3.14 and Airflow 3.1-3.4. Windows is unsupported (Airflow has no
-native Windows support) -- use WSL2 or the devcontainer.
+native Windows support) -- use WSL2.
 
 ## Commands
 
@@ -131,35 +130,8 @@ status checks in the repo ruleset -- renaming a leg blocks every PR.
 `airflow-canary.yml` runs weekly against the newest Airflow and files an issue on
 failure. `act pull_request` can run the Linux workflow locally.
 
-## Agent skills
+## Issue tracker and domain docs
 
-### Standing skills
-
-`skills/` vendors every skill this repo expects, verbatim and model-agnostic (see
-`skills/README.md`). `.claude/skills/` and `.agents/skills/` symlink into it by name, so
-they're discoverable in-repo without relying on a global, machine-specific install.
-
-- Implementation work: use `tdd` for test-first feature/bugfix work, `codebase-design`
-  when shaping or reworking a module's interface, `diagnosing-bugs` for hard bugs or perf
-  regressions before attempting a fix. `coding-like-redd` already auto-loads globally for
-  any Python/Rust work here
-- Review: use `/code-review` (Standards + Spec axes) before opening a PR, or when asked to
-  review a branch/PR/WIP diff
-- Shipping a GitHub issue end-to-end: use `/ship-issue` -- worktree, implement, gate,
-  review, PR, auto-merge. Landing a batch of already-open PRs: use `/get-it-merged`
-- Delegation rule: when spawning a subagent for implementation, review, or issue work, name
-  the applicable skill explicitly in its prompt (e.g. "apply the `tdd` skill"). A
-  freshly-spawned subagent has not read this file, so auto-triggering by description alone
-  is not reliable
-
-### Issue tracker
-
-Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default label vocabulary (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Single-context layout (`CONTEXT.md` + `docs/adr/` at repo root, created lazily by `/domain-modeling`). See `docs/agents/domain.md`.
+Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. Triage
+labels include `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and
+`wontfix`. Domain terminology lives in `CONTEXT.md` and decisions in `docs/adr/`.

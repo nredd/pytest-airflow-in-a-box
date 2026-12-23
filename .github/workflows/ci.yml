@@ -26,9 +26,6 @@ jobs:
           # The changelog hook compares against the event's base commit; a shallow
           # checkout may not contain that commit or the merge base.
           fetch-depth: 0
-          # `.claude/skills/` and `.agents/skills/` symlink into skills/mattpocock/, a
-          # submodule; without this the broken-symlink hooks below fail on an empty dir.
-          submodules: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}

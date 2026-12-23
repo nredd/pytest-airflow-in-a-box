@@ -3,7 +3,6 @@
 ## Set up the repository
 
 ```console
-git submodule update --init
 make install
 ```
 
