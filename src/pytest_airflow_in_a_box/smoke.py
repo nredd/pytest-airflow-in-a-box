@@ -41,8 +41,6 @@ from pytest_airflow_in_a_box.dagcorpus import (
     CorpusDag,
     DagCorpus,
     _parse_timeout,
-    _select_serialization_sample,
-    _serialization_sample_size,
     get_dag_corpus,
 )
 from pytest_airflow_in_a_box.fixtures.dagbag import _dag_folder
@@ -238,16 +236,6 @@ def register_options(parser: pytest.Parser) -> None:
         "airflow_dag_snapshot_dir",
         "Directory of committed Dag serialization snapshots, checked by the smoke catalog.",
         default="",
-    )
-    parser.addini(
-        "airflow_serialization_sample_size",
-        "Number of Dags the serialization smoke checks cover; 0 covers every Dag.",
-        default="0",
-    )
-    parser.addini(
-        "airflow_serialization_sample_seed",
-        "Seed for deterministic selection of the serialization smoke sample.",
-        default="0",
     )
     parser.addini(
         "airflow_forbid_top_level_variable_access",
@@ -539,25 +527,6 @@ def _disabled_smoke_items(config: pytest.Config) -> frozenset[str]:
     return disabled
 
 
-def _smoke_serialization_needed(config: pytest.Config) -> bool:
-    """Report whether any still-collected item requires a serialized Dag.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_smoke_disable`` and
-            ``airflow_dag_snapshot_dir`` ini values.
-
-    Returns:
-        bool indicating whether the corpus builder must call the Airflow DAG serializer.
-    """
-
-    disabled = _disabled_smoke_items(config)
-    if "test_dag_serialization_roundtrip" not in disabled:
-        return True
-    if "test_schedule_sanity" not in disabled:
-        return True
-    return _snapshot_dir(config) is not None and "test_dag_serialization_snapshot" not in disabled
-
-
 def _pool_seeds(config: pytest.Config) -> tuple[PoolSeed, ...]:
     """Read the pools seeded before `test_pool_references_exist` runs.
 
@@ -846,7 +815,7 @@ def _smoke_item_timeout(config: pytest.Config) -> float:
 def _serialized_dag_cache(
     session: pytest.Session, config: pytest.Config
 ) -> dict[str, SerializedDagEntry]:
-    """Expose the producer's sampled serialization results to every smoke item.
+    """Expose the producer's serialization results to every smoke item.
 
     Portable Dags were serialized by the process that published the shared corpus. Authoring Dag
     test doubles are serialized here so this helper remains independently testable.
@@ -863,7 +832,7 @@ def _serialized_dag_cache(
         return session.stash[SERIALIZED_DAG_CACHE_KEY]
 
     dag_bag = get_dag_corpus(session, config)
-    selected = _select_serialization_sample(config, dag_bag.dags)
+    selected = sorted(dag_bag.dags)
 
     serialized_dag_class: Any | None = None
     entries: dict[str, SerializedDagEntry] = {}
@@ -910,23 +879,10 @@ def _validate_smoke_options(config: pytest.Config) -> None:
         config: pytest.Config containing plugin options and ini values.
 
     Raises:
-        pytest.UsageError: `airflow_smoke_disable` is malformed or names an unknown item, or
-            snapshot update mode is combined with serialization sampling, which would
-            regenerate only a subset of the committed snapshots.
+        pytest.UsageError: `airflow_smoke_disable` is malformed or names an unknown item.
     """
 
-    disabled = _disabled_smoke_items(config)
-    if (
-        _smoke_update(config)
-        and _snapshot_dir(config) is not None
-        and "test_dag_serialization_snapshot" not in disabled
-        and _serialization_sample_size(config) > 0
-    ):
-        raise pytest.UsageError(
-            "`--airflow-smoke-update` cannot be combined with "
-            "`airflow_serialization_sample_size`; regenerating snapshots from a sample would "
-            "silently drop the unsampled Dags"
-        )
+    _disabled_smoke_items(config)
 
 
 def _render_table(headers: Sequence[str], rows: Sequence[Mapping[str, str]]) -> str:
@@ -1128,9 +1084,8 @@ def _run_dag_serialization_roundtrip(context: SmokeContext, _enabled: bool) -> N
 def _run_schedule_sanity(context: SmokeContext, _enabled: bool) -> None:
     """Compute the next scheduled run for every scheduled Dag in the serialized cache.
 
-    Dags missing from a sampled cache are skipped. Serialization failures normally belong
-    to ``test_dag_serialization_roundtrip``; when that item is disabled via
-    ``airflow_smoke_disable``, this check reports them itself instead, so a Dag the
+    Serialization failures normally belong to ``test_dag_serialization_roundtrip``; when that
+    item is disabled via ``airflow_smoke_disable``, this check reports them itself, so a Dag the
     scheduler cannot serialize does not silently pass just because its usual reporter
     is gone.
 
@@ -1741,7 +1696,7 @@ class SmokeContext:
 
     @cached_property
     def serialized_cache(self) -> dict[str, SerializedDagEntry]:
-        """Return the sampled serialization outcome for every selected Dag.
+        """Return the serialization outcome for every Dag.
 
         Returns:
             dict[str, SerializedDagEntry] mapping each selected ``dag_id`` to its outcome.

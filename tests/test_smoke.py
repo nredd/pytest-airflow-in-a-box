@@ -28,8 +28,6 @@ def _config(
     forbid_default_owner: object = False,
     airflow_smoke_update: object = None,
     snapshot_dir: object = "",
-    sample_size: object = "0",
-    sample_seed: object = "0",
     pools: object = (),
     forbid_variable_access: object = True,
     forbid_io: object = True,
@@ -57,8 +55,6 @@ def _config(
         forbid_default_owner: object containing the ``airflow_forbid_default_owner`` ini value.
         airflow_smoke_update: object containing the parsed ``--airflow-smoke-update`` value.
         snapshot_dir: object containing the ``airflow_dag_snapshot_dir`` ini value.
-        sample_size: object containing the ``airflow_serialization_sample_size`` ini value.
-        sample_seed: object containing the ``airflow_serialization_sample_seed`` ini value.
         pools: object containing the ``airflow_pools`` ini value.
         forbid_variable_access: object containing the
             ``airflow_forbid_top_level_variable_access`` ini value.
@@ -91,8 +87,6 @@ def _config(
         else required_dag_tags,
         "airflow_forbid_default_owner": forbid_default_owner,
         "airflow_dag_snapshot_dir": snapshot_dir,
-        "airflow_serialization_sample_size": sample_size,
-        "airflow_serialization_sample_seed": sample_seed,
         "airflow_pools": list(pools) if isinstance(pools, (list, tuple)) else pools,
         "airflow_forbid_top_level_variable_access": forbid_variable_access,
         "airflow_forbid_top_level_io": forbid_io,
@@ -458,47 +452,6 @@ def test_disabled_smoke_items_rejects_malformed_values(value: object, match: str
         smoke._disabled_smoke_items(_config(disable=value))
 
 
-def test_smoke_serialization_needed_defaults_to_true() -> None:
-    """Return enabled when nothing is disabled."""
-
-    assert smoke._smoke_serialization_needed(_config()) is True
-
-
-def test_smoke_serialization_needed_true_when_only_schedule_sanity_remains() -> None:
-    """Return enabled when the roundtrip item is disabled but schedule sanity is not."""
-
-    needed = smoke._smoke_serialization_needed(
-        _config(disable=["test_dag_serialization_roundtrip"])
-    )
-
-    assert needed is True
-
-
-def test_smoke_serialization_needed_false_once_every_consumer_is_disabled() -> None:
-    """Return disabled once both unconditional serialization items are disabled."""
-
-    disabled = smoke._smoke_serialization_needed(
-        _config(disable=["test_dag_serialization_roundtrip", "test_schedule_sanity"])
-    )
-
-    assert disabled is False
-
-
-def test_smoke_serialization_needed_true_when_snapshot_item_still_enabled(
-    tmp_path: Path,
-) -> None:
-    """Return enabled when the snapshot item is configured and not disabled."""
-
-    needed = smoke._smoke_serialization_needed(
-        _config(
-            disable=["test_dag_serialization_roundtrip", "test_schedule_sanity"],
-            snapshot_dir=str(tmp_path),
-        )
-    )
-
-    assert needed is True
-
-
 def test_forbid_default_owner_defaults_to_false() -> None:
     """Return disabled when the ini value is unset."""
 
@@ -622,48 +575,6 @@ def test_smoke_update_reads_configured_value() -> None:
     """Return the configured CLI option value."""
 
     assert smoke._smoke_update(_config(airflow_smoke_update=True)) is True
-
-
-def test_validate_smoke_options_rejects_update_with_sampling() -> None:
-    """Reject snapshot update mode combined with serialization sampling."""
-
-    config = _config(airflow_smoke_update=True, snapshot_dir="snapshots", sample_size="1")
-
-    with pytest.raises(pytest.UsageError, match="cannot be combined"):
-        smoke._validate_smoke_options(config)
-
-
-@pytest.mark.parametrize(
-    ("update", "snapshot_dir", "sample_size"),
-    [
-        (None, "snapshots", "1"),
-        (True, "", "1"),
-        (True, "snapshots", "0"),
-    ],
-)
-def test_validate_smoke_options_passes_partial_combinations(
-    update: object, snapshot_dir: object, sample_size: object
-) -> None:
-    """Raise nothing unless update mode, a snapshot dir, and sampling are all active."""
-
-    config = _config(
-        airflow_smoke_update=update, snapshot_dir=snapshot_dir, sample_size=sample_size
-    )
-
-    smoke._validate_smoke_options(config)
-
-
-def test_validate_smoke_options_passes_when_snapshot_item_is_disabled() -> None:
-    """Raise nothing when the snapshot item itself is disabled, despite sampling."""
-
-    config = _config(
-        airflow_smoke_update=True,
-        snapshot_dir="snapshots",
-        sample_size="1",
-        disable=["test_dag_serialization_snapshot"],
-    )
-
-    smoke._validate_smoke_options(config)
 
 
 def test_normalize_serialized_dag_strips_run_dependent_keys() -> None:
@@ -924,62 +835,6 @@ def test_serialized_dag_cache_logs_per_dag_progress(
     assert "Serialized Dag `one`" in caplog.text
     assert "(1/2)" in caplog.text
     assert "(2/2)" in caplog.text
-
-
-def test_serialized_dag_cache_applies_sampling(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Serialize only the deterministic sample and announce the narrowed coverage."""
-
-    dag_bag: Any = SimpleNamespace(
-        dags={dag_id: _dag(dag_id) for dag_id in ("alpha", "bravo", "charlie")}
-    )
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
-    monkeypatch.setattr(
-        smoke,
-        "_get_dag_serializer",
-        lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
-    )
-    logging.getLogger("pytest_airflow_in_a_box.smoke").disabled = False
-
-    # The "narrowed coverage" announcement is logged by `dagcorpus._select_serialization_sample`
-    # (`pytest_airflow_in_a_box.dagcorpus` logger), not `smoke.py`'s own logger -- both need
-    # scoping here since `_serialized_dag_cache` delegates sample selection to it.
-    with (
-        caplog.at_level("INFO", logger="pytest_airflow_in_a_box.smoke"),
-        caplog.at_level("INFO", logger="pytest_airflow_in_a_box.dagcorpus"),
-    ):
-        entries = smoke._serialized_dag_cache(_session(), _config(sample_size="1"))
-
-    assert len(entries) == 1
-    assert set(entries) == set(
-        dagcorpus._sampled_dag_ids(("alpha", "bravo", "charlie"), sample_size=1, seed="0")
-    )
-    assert "deterministic sample of 1 of 3 Dags (seed '0')" in caplog.text
-
-
-def test_serialized_dag_cache_skips_selection_when_serialization_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Select and serialize nothing once every consumer of the cache is disabled.
-
-    `_corpus_serialization_needed` only defers to `_smoke_serialization_needed` when the
-    catalog is enabled and in scope -- a real `SmokeContext.serialized_cache` is only ever
-    built from an item that exists because both were already true, so `_smoke_enabled`/
-    `_smoke_in_scope` are stubbed here rather than routed through the full ini/positional
-    surface `_smoke_in_scope` reads, which this test's minimal `_config` double does not
-    model.
-    """
-
-    dag_bag: Any = SimpleNamespace(dags={"one": _dag("one"), "two": _dag("two")})
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
-    monkeypatch.setattr(smoke, "_smoke_enabled", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_in_scope", lambda _config: True)
-    config = _config(disable=["test_dag_serialization_roundtrip", "test_schedule_sanity"])
-
-    entries = smoke._serialized_dag_cache(_session(), config)
-
-    assert entries == {}
 
 
 def test_corpus_timeout_scales_with_file_count(
@@ -2231,38 +2086,6 @@ def test_ini_option_enables_the_catalog(pytester: pytest.Pytester) -> None:
     result.assert_outcomes(passed=7)
 
 
-def test_serialization_sampling_bounds_the_catalog(pytester: pytest.Pytester) -> None:
-    """Pass the full catalog while serializing only the configured sample."""
-
-    second = VALID_DAG.replace("valid_dag", "second_dag")
-    _write_dags(pytester, valid=VALID_DAG, second=second)
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_serialization_sample_size = 1\n")
-
-    result = pytester.runpytest_subprocess(
-        "-q", "--dag-folder=dags", "-m", "smoke", "--log-cli-level=INFO"
-    )
-
-    result.assert_outcomes(passed=7)
-    result.stdout.fnmatch_lines(["*deterministic sample of 1 of 2 Dags (seed '0')*"])
-
-
-def test_smoke_update_rejects_sampling_at_startup(pytester: pytest.Pytester) -> None:
-    """Refuse to regenerate snapshots from a serialization sample."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini(
-        "[pytest]\n"
-        "airflow_smoke = true\n"
-        "airflow_dag_snapshot_dir = snapshots\n"
-        "airflow_serialization_sample_size = 1\n"
-    )
-
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "--airflow-smoke-update")
-
-    assert result.ret != 0
-    result.stderr.fnmatch_lines(["*`--airflow-smoke-update` cannot be combined*"])
-
-
 def test_smoke_disable_drops_one_item_but_keeps_serializing(pytester: pytest.Pytester) -> None:
     """Drop only the named item while another serialization consumer still runs."""
 
@@ -2280,10 +2103,10 @@ def test_smoke_disable_drops_one_item_but_keeps_serializing(pytester: pytest.Pyt
     result.stdout.fnmatch_lines(["*Serialized Dag*"])
 
 
-def test_smoke_disable_every_serialization_item_skips_the_serializer(
+def test_smoke_disable_every_serialization_item_still_serializes(
     pytester: pytest.Pytester,
 ) -> None:
-    """Skip calling the Airflow DAG serializer once no collected item needs it."""
+    """Always serialize the shared corpus even when no smoke item needs it."""
 
     _write_dags(pytester, valid=VALID_DAG)
     pytester.makeini(
@@ -2301,7 +2124,7 @@ def test_smoke_disable_every_serialization_item_skips_the_serializer(
     result.assert_outcomes(passed=5)
     assert "::smoke::test_dag_serialization_roundtrip" not in result.stdout.str()
     assert "::smoke::test_schedule_sanity" not in result.stdout.str()
-    assert "Serialized Dag" not in result.stdout.str()
+    assert "Serialized Dag" in result.stdout.str()
     assert "Serializing a deterministic sample" not in result.stdout.str()
 
 

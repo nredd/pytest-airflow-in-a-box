@@ -95,13 +95,13 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 ### Smoke catalog
 
 These values are consumed by the smoke catalog or its shared corpus builder. The
-[smoke reference](smoke.md) defines every generated item and the interactions among sampling,
+[smoke reference](smoke.md) defines every generated item and the interactions among
 snapshots, selection, and fan-out.
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
 | `airflow_smoke` | bool | `False` | Enables the generated catalog. |
-| `airflow_dag_parse_timeout` | string | `30` | Positive per-file parse timeout in seconds; also pins `core.dagbag_import_timeout` and scales the slowpoke budget. |
+| `airflow_dag_parse_timeout` | string | `30` | Finite, positive per-file timeout in seconds; also sets `core.dagbag_import_timeout` for the corpus parse and scales the slowpoke budget. |
 | `airflow_dag_parse_slowpoke_ratio` | string | `0.75` | Fraction in `(0, 1]` above which a parse is logged as slow. |
 | `airflow_dag_id_pattern` | string | `""` | Optional regular expression every `dag_id` must match. |
 | `airflow_required_dag_tags` | linelist | `[]` | Tags every Dag must carry. |
@@ -114,8 +114,6 @@ snapshots, selection, and fan-out.
 | `airflow_forbid_catchup` | bool | `False` | Enables the no-catchup policy. |
 | `airflow_forbid_unbounded_expand` | bool | `False` | Requires runtime-mapped tasks to set `max_active_tis_per_dag`. |
 | `airflow_dag_snapshot_dir` | string | `""` | Directory containing committed serialization snapshots. |
-| `airflow_serialization_sample_size` | string | `0` | Non-negative number of Dags sampled; `0` means every Dag. |
-| `airflow_serialization_sample_seed` | string | `0` | Integer seed for deterministic sample selection. |
 | `airflow_dag_bag_fanout` | bool | `False` | Enables subprocess parsing for the portable corpus. |
 | `airflow_dag_bag_fanout_workers` | string | `0` | Non-negative worker count; `0` selects a CPU-based default. |
 | `airflow_dag_bag_fanout_min_files` | string | `200` | Non-negative file threshold below which fan-out is skipped. |
@@ -198,7 +196,9 @@ the rest of bootstrap's environment surface. Each error names the supported plug
 
 `core.dagbag_import_timeout` is allowed on ordinary runs but rejected while the smoke catalog
 is enabled. Set `airflow_dag_parse_timeout` then, because it controls Airflow's import timeout,
-the plugin watchdog, and the slowpoke threshold together.
+the plugin watchdog, and the slowpoke threshold together. For fixture-only corpus runs, the
+previous `core.dagbag_import_timeout` environment value is restored after parsing, including
+when parsing fails.
 
 For test- and fixture-scoped alternatives, see
 [configuration scopes](../internals/test-environments.md#overriding-configuration) and the

@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pytest_airflow_in_a_box import _airflow_home, baseline, dagcorpus, record, smoke
+from pytest_airflow_in_a_box import _airflow_home, baseline, record, smoke
 from pytest_airflow_in_a_box._compat import AirflowCompatibilityError, ensure_database
 from pytest_airflow_in_a_box._pytest_compat import reconcile_xdist_node_ids
 from pytest_airflow_in_a_box.bootstrap import (
@@ -790,16 +790,6 @@ def _colocate_dag_corpus_consumers(
     mean it independently pays the `dagcorpus._shared_dag_corpus` flock-wait and
     JSON-decode cost the whole grouping mechanism exists to avoid.
 
-    Also calls `dagcorpus.mark_dag_corpus_requested` whenever *any* item in this run
-    requires `dag_corpus`, so `dagcorpus._corpus_serialization_needed` knows to build a
-    fully serialized corpus independent of the bundled smoke catalog's own
-    serialization-need ini knobs. That marking is deliberately unconditional on
-    `--dist loadgroup` or on any candidate surviving disqualification -- `--dist
-    loadgroup` is opt-in and most runs never pass it, so gating the mark on successful
-    grouping would leave the overwhelmingly common case (a bare `dag_corpus` consumer,
-    no xdist grouping in play) exposed to the exact ini-knob-controls-a-public-fixture
-    gap this predicate exists to close.
-
     Parameters:
         items: list[pytest.Item] surviving collection, inspected for `dag_corpus` use.
         smoke_items: list[pytest.Item] containing the synthesized smoke catalog items.
@@ -813,8 +803,6 @@ def _colocate_dag_corpus_consumers(
     """
 
     corpus_requested = any(_requires_dag_corpus(item) for item in items)
-    if corpus_requested:
-        dagcorpus.mark_dag_corpus_requested(config)
     if not corpus_requested or not _loadgroup_dist_active(config):
         return False
     consumers: list[pytest.Item] = []

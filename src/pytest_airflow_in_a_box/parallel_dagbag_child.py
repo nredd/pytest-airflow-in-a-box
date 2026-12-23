@@ -90,7 +90,6 @@ def main() -> int:
             dag_bag.import_errors,
             stats,
             tuple(dict.fromkeys(recorded)),
-            serialize=spec.serialize,
         )
     except Exception as error:
         sys.stderr.write(f"Dag bag fan-out shard failed: {error}\n")

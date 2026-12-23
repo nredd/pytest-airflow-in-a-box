@@ -45,15 +45,8 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
     the underlying `get_dag_corpus` cross-worker cache is populated once and reused
     rather than rebuilt per worker.
 
-    A test reaching this fixture through `request.getfixturevalue("dag_corpus")` instead
-    of taking it as a normal fixture parameter is invisible to `plugin.py`'s collection-time
-    scan (`_requires_dag_corpus` checks `item.fixturenames`, pytest's static fixture
-    closure, which a dynamic `getfixturevalue` lookup never joins) -- the same blind spot
-    `dag_bag`'s own docstring documents for its co-location search. If that test is the
-    only thing in the run that would otherwise force serialization on or make the corpus
-    build fan-out-eligible, `mark_dag_corpus_requested` never fires for it and the corpus
-    it gets back may not have every Dag serialized. Request `dag_corpus` as a normal
-    fixture parameter instead of through `getfixturevalue` whenever that matters.
+    Dynamic fixture requests share the same fully serialized corpus, though they are not
+    visible to the collection-time co-location scan.
 
     Parameters:
         request: pytest.FixtureRequest used to reach the session-scoped corpus cache.

@@ -231,7 +231,6 @@ def test_shard_spec_payload_round_trips() -> None:
         needs_comms=True,
         dagbag_import_timeout=30.0,
         sys_path=("/repo", "/repo/helpers"),
-        serialize=True,
     )
 
     restored = parallel_dagbag.shard_from_payload(spec.to_payload())
@@ -335,9 +334,7 @@ def test_encode_shard_includes_every_dag_task_and_stat(monkeypatch: pytest.Monke
     )
     lookup = SimpleNamespace(kind="variable", key="v", file="alpha.py", line=3)
 
-    payload = parallel_dagbag.encode_shard(
-        {"alpha": dag}, {"broken.py": "boom"}, [stat], [lookup], serialize=True
-    )
+    payload = parallel_dagbag.encode_shard({"alpha": dag}, {"broken.py": "boom"}, [stat], [lookup])
 
     assert payload["import_errors"] == {"broken.py": "boom"}
     assert payload["dagbag_stats"] == [
@@ -366,7 +363,9 @@ def test_encode_shard_includes_every_dag_task_and_stat(monkeypatch: pytest.Monke
     assert isinstance(encoded_dag["serialization_seconds"], float)
 
 
-def test_encode_dag_records_serialization_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_encode_dag_records_serialization_failure(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
     """Record a serialization failure message instead of raising."""
 
     monkeypatch.setattr(
@@ -376,40 +375,23 @@ def test_encode_dag_records_serialization_failure(monkeypatch: pytest.MonkeyPatc
     )
     dag = _FakeDag(dag_id="alpha", tasks=())
 
-    payload = parallel_dagbag.encode_shard({"alpha": dag}, {}, [], [], serialize=True)
+    payload = parallel_dagbag.encode_shard({"alpha": dag}, {}, [], [])
 
     encoded_dag = payload["dags"]["alpha"]
     assert encoded_dag["serialized"] is None
     assert encoded_dag["serialization_error"] == "cannot serialize 'alpha'"
-
-
-def test_encode_shard_skips_the_serializer_entirely_when_not_needed(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Never resolve or call the Dag serializer when `serialize` is `False`."""
-
-    def _fail_if_called() -> Any:
-        raise AssertionError("_get_dag_serializer must not run when serialize=False")
-
-    monkeypatch.setattr(parallel_dagbag, "_get_dag_serializer", _fail_if_called)
-    dag = _FakeDag(dag_id="alpha", tasks=())
-
-    payload = parallel_dagbag.encode_shard({"alpha": dag}, {}, [], [], serialize=False)
-
-    encoded_dag = payload["dags"]["alpha"]
-    assert encoded_dag["serialized"] is None
-    assert encoded_dag["serialization_error"] is None
-    assert encoded_dag["serialization_seconds"] == 0.0
+    assert "failed to serialize" in caplog.text
+    assert "Serialized Dag `alpha`" not in caplog.text
 
 
 def test_merge_shard_payloads_with_no_collisions() -> None:
     """Merge disjoint shards without touching either shard's dags or errors."""
 
     shard_one = parallel_dagbag.encode_shard(
-        {"alpha": _FakeDag(dag_id="alpha", tasks=())}, {}, [], [], serialize=True
+        {"alpha": _FakeDag(dag_id="alpha", tasks=())}, {}, [], []
     )
     shard_two = parallel_dagbag.encode_shard(
-        {"beta": _FakeDag(dag_id="beta", tasks=())}, {"broken.py": "boom"}, [], [], serialize=True
+        {"beta": _FakeDag(dag_id="beta", tasks=())}, {"broken.py": "boom"}, [], []
     )
 
     merged = parallel_dagbag.merge_shard_payloads([shard_one, shard_two])
@@ -421,12 +403,10 @@ def test_merge_shard_payloads_with_no_collisions() -> None:
 def test_merge_shard_payloads_synthesizes_duplicate_id_error() -> None:
     """Keep the first-seen `dag_id` and synthesize a marked import error for the loser."""
 
-    first = parallel_dagbag.encode_shard(
-        {"dup": _FakeDag(dag_id="dup", tasks=())}, {}, [], [], serialize=True
-    )
+    first = parallel_dagbag.encode_shard({"dup": _FakeDag(dag_id="dup", tasks=())}, {}, [], [])
     second_dag = _FakeDag(dag_id="dup", tasks=())
     second_dag.fileloc = "/dags/other/dup.py"
-    second = parallel_dagbag.encode_shard({"dup": second_dag}, {}, [], [], serialize=True)
+    second = parallel_dagbag.encode_shard({"dup": second_dag}, {}, [], [])
 
     merged = parallel_dagbag.merge_shard_payloads([first, second])
 
@@ -564,7 +544,6 @@ def test_fan_out_dag_bag_returns_empty_payload_for_no_files(tmp_path: Path) -> N
         dag_folder=tmp_path,
         file_paths=[],
         comms_needed=False,
-        serialize=True,
     )
 
     assert result == {"import_errors": {}, "dagbag_stats": [], "runtime_lookups": [], "dags": {}}
@@ -607,7 +586,6 @@ def test_fan_out_dag_bag_raises_and_kills_already_spawned_on_popen_failure(
             dag_folder=tmp_path,
             file_paths=["a.py", "b.py"],
             comms_needed=False,
-            serialize=True,
         )
 
     assert killed == [999_999]
@@ -642,7 +620,6 @@ def test_fan_out_dag_bag_raises_and_kills_siblings_on_nonzero_exit(
             dag_folder=tmp_path,
             file_paths=["a.py", "b.py"],
             comms_needed=False,
-            serialize=True,
         )
 
     assert killed == [999_999]
@@ -672,7 +649,6 @@ def test_fan_out_dag_bag_raises_on_timeout(
             dag_folder=tmp_path,
             file_paths=["a.py", "b.py"],
             comms_needed=False,
-            serialize=True,
         )
 
     assert killed == [999_999, 999_999]
@@ -700,5 +676,4 @@ def test_fan_out_dag_bag_raises_on_undecodable_output(
             dag_folder=tmp_path,
             file_paths=["a.py"],
             comms_needed=False,
-            serialize=True,
         )

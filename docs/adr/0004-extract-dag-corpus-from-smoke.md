@@ -1,5 +1,10 @@
 # Extract the Dag corpus builder from smoke.py into dagcorpus.py, fixing a serialization gap
 
+**Amendment (#406):** The sampling and smoke-only serialization elision described below are
+superseded: every corpus serializes every Dag, including dynamic fixture requests. Serial and
+sharded producers share the same projection. The import-timeout environment override is scoped
+to the parse and restored on failure; non-finite timeout values are rejected.
+
 ADR 0001 named `_build_smoke_corpus` and its collaborators (the corpus data model, the
 fan-out-eligible builder, the cross-worker JSON cache) as "out of this change's scope" for
 future reconsideration -- they were still private to `smoke.py`, with the bundled

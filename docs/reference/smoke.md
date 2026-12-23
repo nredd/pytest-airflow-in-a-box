@@ -74,17 +74,11 @@ Per-file collection uses the separate `--collect-dag-folder` /
 
 ## Serialization cost
 
-The round-trip, schedule, and snapshot checks share one serialization cache.
-`airflow_serialization_sample_size` selects Dags by a deterministic SHA-256 rank of the seed
-and `dag_id`; `0` or a size at least as large as the corpus selects every Dag. The final sample
-is ordered by `dag_id`.
+The shared corpus serializes every Dag, including when smoke checks do not need serialization
+or a test requests `dag_corpus` dynamically. The round-trip, schedule, and snapshot checks
+share this complete serialization cache.
 
-Sampling applies only to a smoke-only corpus. If any surviving test requests `dag_corpus`, the
-builder serializes every Dag because it cannot predict which fields that test will inspect.
-For an enabled snapshot check, update mode is rejected when a nonzero sample is active: a
-partial update could leave the committed set inconsistent.
-
-Set `airflow_dag_snapshot_dir` to compare one `<dag_id>.json` file per selected Dag. Relative
+Set `airflow_dag_snapshot_dir` to compare one `<dag_id>.json` file per Dag. Relative
 paths resolve from pytest's root. `--airflow-smoke-update` rewrites those snapshots after
 removing run-dependent file-location fields; it does not enable the catalog or snapshot check
 by itself. Missing snapshots, serialization failures, and unified diffs fail the snapshot item.
@@ -148,10 +142,8 @@ merges their portable results, including duplicate-ID detection and parse timing
   [Dag coverage and per-test dependency tracking](../guide/smoke-tests.md#dag-coverage);
 - uses the configured worker count, or a CPU-based count bounded by the file count;
 - falls back to one serial parse after a spawn failure, timeout, child crash, or invalid output;
-- is skipped for a smoke-only nonzero serialization sample, because a shard cannot see the
-  complete `dag_id` set; and
 - never backs the live `dag_bag` fixture, whose return value must remain a real Airflow
   `DagBag`.
 
 The [canonical option rows](ini-options.md#smoke-catalog) define the fan-out timeout, worker,
-threshold, sampling, and parse-time defaults.
+threshold and parse-time defaults.

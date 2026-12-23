@@ -91,8 +91,6 @@ class ShardSpec:
             `pythonpath`-ini entries pytest inserted into the parent's, without which a
             Dag file importing a sibling package (a common repo layout) would fail in
             the child while succeeding in a serial parse.
-        serialize: bool indicating whether any still-collected smoke item needs a
-            serialized Dag; `False` skips the Dag serializer entirely.
     """
 
     dag_folder: str
@@ -100,7 +98,6 @@ class ShardSpec:
     needs_comms: bool
     dagbag_import_timeout: float
     sys_path: tuple[str, ...]
-    serialize: bool
 
     def to_payload(self) -> dict[str, Any]:
         """Serialize to JSON-compatible primitives.
@@ -115,7 +112,6 @@ class ShardSpec:
             "needs_comms": self.needs_comms,
             "dagbag_import_timeout": self.dagbag_import_timeout,
             "sys_path": list(self.sys_path),
-            "serialize": self.serialize,
         }
 
 
@@ -135,7 +131,6 @@ def shard_from_payload(payload: dict[str, Any]) -> ShardSpec:
         needs_comms=payload["needs_comms"],
         dagbag_import_timeout=payload["dagbag_import_timeout"],
         sys_path=tuple(payload["sys_path"]),
-        serialize=payload["serialize"],
     )
 
 
@@ -366,21 +361,12 @@ def _encode_task(task: Any) -> dict[str, Any]:
     }
 
 
-def _encode_dag(dag: Any, *, serializer: Any | None) -> dict[str, Any]:
+def _encode_dag(dag: Any, *, serializer: Any) -> dict[str, Any]:
     """Encode one live Dag's portable smoke-check metadata, including serialization.
-
-    Every fan-out shard serializes every Dag it parses whenever serialization is needed
-    at all: fan-out only ever serializes when `airflow_serialization_sample_size` is `0`
-    (serialize every Dag), since a seed-keyed sample needs the whole corpus's `dag_id`
-    set, which no single shard has. `serializer=None` skips serialization entirely,
-    matching the serial path's own `_corpus_serialization_needed` short-circuit -- fan-out
-    still parallelizes the (usually dominant) import cost even when no still-collected
-    smoke item needs a serialized Dag.
 
     Parameters:
         dag: Any containing the live parsed Dag.
-        serializer: Any | None containing the resolved Dag serializer class, or `None`
-            when no still-collected smoke item needs a serialized Dag.
+        serializer: Any containing the resolved Dag serializer class.
 
     Returns:
         dict[str, Any] matching `dagcorpus._dag_corpus_payload`'s `dags` entry shape.
@@ -388,15 +374,13 @@ def _encode_dag(dag: Any, *, serializer: Any | None) -> dict[str, Any]:
 
     serialized: dict[str, Any] | None = None
     serialization_error: str | None = None
-    serialization_seconds = 0.0
-    if serializer is not None:
-        started = time.perf_counter()
-        try:
-            encoded = serializer.serialize_dag(dag)
-            serialized = json.loads(json.dumps(encoded))
-        except Exception as error:
-            serialization_error = str(error)
-        serialization_seconds = time.perf_counter() - started
+    started = time.perf_counter()
+    try:
+        encoded = serializer.serialize_dag(dag)
+        serialized = json.loads(json.dumps(encoded))
+    except Exception as error:
+        serialization_error = str(error)
+    serialization_seconds = time.perf_counter() - started
     return {
         "tags": sorted(dag.tags),
         "tasks": [_encode_task(task) for task in dag.tasks],
@@ -414,8 +398,6 @@ def encode_shard(
     import_errors: dict[str, str],
     stats: Sequence[Any],
     runtime_lookups: Sequence[Any],
-    *,
-    serialize: bool,
 ) -> dict[str, Any]:
     """Encode one shard's parse results as the JSON-compatible payload a child writes.
 
@@ -427,16 +409,25 @@ def encode_shard(
             shard file.
         runtime_lookups: Sequence[Any] containing this shard's deduplicated
             `_compat.introspection.SecretsLookup`-shaped secrets lookups.
-        serialize: bool indicating whether any still-collected smoke item needs a
-            serialized Dag (`dagcorpus._corpus_serialization_needed`); `False` skips
-            resolving and calling the Dag serializer entirely, matching the serial
-            path's own short-circuit.
 
     Returns:
         dict[str, Any] containing the shard's portable payload.
     """
 
-    serializer = _get_dag_serializer() if serialize and dags else None
+    serializer = _get_dag_serializer() if dags else None
+    serialized_dags = {}
+    for dag_id, dag in sorted(dags.items()):
+        encoded = _encode_dag(dag, serializer=serializer)
+        serialized_dags[dag_id] = encoded
+        if encoded["serialization_error"] is None:
+            LOGGER.info("Serialized Dag `%s` in %.3fs", dag_id, encoded["serialization_seconds"])
+        else:
+            LOGGER.warning(
+                "Dag `%s` failed to serialize after %.3fs: %s",
+                dag_id,
+                encoded["serialization_seconds"],
+                encoded["serialization_error"],
+            )
     return {
         "import_errors": dict(import_errors),
         "dagbag_stats": [
@@ -452,9 +443,7 @@ def encode_shard(
             {"kind": lookup.kind, "key": lookup.key, "file": lookup.file, "line": lookup.line}
             for lookup in runtime_lookups
         ],
-        "dags": {
-            dag_id: _encode_dag(dag, serializer=serializer) for dag_id, dag in sorted(dags.items())
-        },
+        "dags": serialized_dags,
     }
 
 
@@ -580,7 +569,6 @@ def fan_out_dag_bag(
     dag_folder: Path,
     file_paths: Sequence[str],
     comms_needed: bool,
-    serialize: bool,
 ) -> dict[str, Any]:
     """Fan a whole-corpus Dag parse out across subprocess workers and merge the result.
 
@@ -605,8 +593,6 @@ def fan_out_dag_bag(
         file_paths: Sequence[str] naming every file to shard, from
             `_compat.list_dag_file_paths(dag_folder)`.
         comms_needed: bool indicating whether parse-time secrets resolution is active.
-        serialize: bool indicating whether any still-collected smoke item needs a
-            serialized Dag (`dagcorpus._corpus_serialization_needed`).
 
     Returns:
         dict[str, Any] containing the merged payload, shaped for
@@ -638,7 +624,6 @@ def fan_out_dag_bag(
                 needs_comms=comms_needed,
                 dagbag_import_timeout=import_timeout,
                 sys_path=parent_sys_path,
-                serialize=serialize,
             )
             spec_path = scratch / f"shard-{index}-spec.json"
             output_path = scratch / f"shard-{index}-output.json"

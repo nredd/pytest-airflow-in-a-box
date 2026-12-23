@@ -1,17 +1,10 @@
 """Build and process-cache the portable, fan-out-eligible Dag corpus.
 
 Shared foundation for the public `dag_corpus` fixture and the bundled `smoke.py`
-catalog's corpus-wide checks: both consume the exact same parsed, optionally serialized
-Dag folder, built once per worker process and shared with local xdist workers through a
-flock-guarded JSON artifact (`get_dag_corpus`). Dag parsing optionally fans out across
-subprocess workers (`parallel_dagbag.fan_out_dag_bag`) for large corpora.
-
-Whether the builder calls the Airflow Dag serializer at all is decided by
-`_corpus_serialization_needed`: a run with at least one `dag_corpus` consumer always
-serializes every Dag, since there is no cheap way to know a test body's field usage before
-it runs. Absent a `dag_corpus` consumer, the bundled smoke catalog's own
-`airflow_smoke_disable`/`airflow_dag_snapshot_dir`-driven need decides instead, when the
-catalog is enabled and in scope; a run with neither serializes everything, the safe default.
+catalog's corpus-wide checks: both consume the same fully serialized Dag folder, built once
+per worker process and shared with local xdist workers through a flock-guarded JSON artifact
+(`get_dag_corpus`). Dag parsing optionally fans out across subprocess workers
+(`parallel_dagbag.fan_out_dag_bag`) for large corpora.
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#pytest.Session
@@ -20,11 +13,11 @@ References:
 
 from __future__ import annotations
 
-import hashlib
+import contextlib
 import json
 import logging
+import math
 import os
-import time
 from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
@@ -34,10 +27,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from pytest_airflow_in_a_box._compat import build_dag_bag, ensure_database, list_dag_file_paths
-from pytest_airflow_in_a_box._compat.dag import _get_dag_serializer
 from pytest_airflow_in_a_box._compat.introspection import (
     SecretsLookup,
-    mapped_expansion,
     record_secrets_lookups,
 )
 from pytest_airflow_in_a_box.bootstrap import get_bootstrap_state
@@ -48,6 +39,7 @@ from pytest_airflow_in_a_box.fixtures.dagbag import (
 )
 from pytest_airflow_in_a_box.parallel_dagbag import (
     DagBagFanoutError,
+    encode_shard,
     fan_out_dag_bag,
     fanout_enabled,
     should_fan_out,
@@ -55,7 +47,7 @@ from pytest_airflow_in_a_box.parallel_dagbag import (
 from pytest_airflow_in_a_box.parse_secrets import parse_time_comms
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable, Mapping
+    from collections.abc import Generator, Mapping
 
 LOGGER = logging.getLogger(__name__)
 
@@ -63,11 +55,6 @@ DAG_CORPUS_KEY = pytest.StashKey["DagCorpus"]()
 DAG_CORPUS_VERSION = 2
 DAG_CORPUS_ARTIFACT_NAME = ".airflow-dag-corpus.json"
 DAG_CORPUS_LOCK_NAME = ".airflow-dag-corpus.lock"
-# Stashed by `plugin.py`'s collection hook whenever at least one collected item survives
-# with a `dag_corpus` fixture dependency; read by `_corpus_serialization_needed` so a bare
-# `dag_corpus` request always gets a fully serialized corpus, independent of whatever the
-# bundled smoke catalog's own ini knobs happen to be set to.
-DAG_CORPUS_REQUESTED_KEY = pytest.StashKey[bool]()
 
 
 @dataclass(frozen=True)
@@ -161,7 +148,7 @@ def _parse_timeout(config: pytest.Config) -> float:
         float containing the parse timeout in seconds.
 
     Raises:
-        pytest.UsageError: The ini value is not a positive number.
+        pytest.UsageError: The ini value is not a finite, positive number.
     """
 
     value: object = config.getini("airflow_dag_parse_timeout")
@@ -173,6 +160,10 @@ def _parse_timeout(config: pytest.Config) -> float:
         raise pytest.UsageError(
             f"Ini option `airflow_dag_parse_timeout` must be a number: '{value}'"
         ) from error
+    if not math.isfinite(timeout):
+        raise pytest.UsageError(
+            f"Ini option `airflow_dag_parse_timeout` must be finite: '{value}'"
+        )
     if timeout <= 0:
         raise pytest.UsageError(
             f"Ini option `airflow_dag_parse_timeout` must be positive: '{value}'"
@@ -180,217 +171,19 @@ def _parse_timeout(config: pytest.Config) -> float:
     return timeout
 
 
-def _serialization_sample_size(config: pytest.Config) -> int:
-    """Read how many Dags the serialization smoke checks cover.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_serialization_sample_size`` ini value.
-
-    Returns:
-        int containing the sample size; ``0`` means every Dag.
-
-    Raises:
-        pytest.UsageError: The ini value is not a non-negative integer.
-    """
-
-    value: object = config.getini("airflow_serialization_sample_size")
-    if not isinstance(value, str):
-        raise pytest.UsageError(
-            "Ini option `airflow_serialization_sample_size` must be a non-negative integer"
-        )
+@contextlib.contextmanager
+def _parse_timeout_override(timeout: float) -> Generator[None]:
+    """Install the Airflow import timeout only for the parse."""
+    name = "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"
+    previous = os.environ.get(name)
+    os.environ[name] = str(timeout)
     try:
-        size = int(value)
-    except ValueError as error:
-        raise pytest.UsageError(
-            f"Ini option `airflow_serialization_sample_size` must be a non-negative integer: "
-            f"'{value}'"
-        ) from error
-    if size < 0:
-        raise pytest.UsageError(
-            f"Ini option `airflow_serialization_sample_size` must be a non-negative integer: "
-            f"'{value}'"
-        )
-    return size
-
-
-def _effective_sample_size(config: pytest.Config) -> int:
-    """Read the serialization sample size the corpus builder must actually honor.
-
-    A bare `_serialization_sample_size` read is correct for validating the user's raw ini
-    configuration (see `smoke._validate_smoke_options`), but wrong for deciding how much of
-    the corpus to serialize once a `dag_corpus` consumer exists: `_corpus_serialization_needed`
-    already treats that case as "serialize every Dag", so honoring a nonzero configured sample
-    size here would silently leave some Dags unserialized despite that guarantee. Reduces to
-    `0` ("every Dag", the existing sentinel) whenever `DAG_CORPUS_REQUESTED_KEY` is
-    stashed, and passes the configured value through unchanged otherwise -- including the
-    smoke-only case, where sampling remains an intentional optimization.
-
-    Parameters:
-        config: pytest.Config containing the `airflow_serialization_sample_size` ini value and
-            the `DAG_CORPUS_REQUESTED_KEY` request marker.
-
-    Returns:
-        int containing the sample size to actually use; ``0`` means every Dag.
-
-    Raises:
-        pytest.UsageError: The ini value is not a non-negative integer.
-    """
-
-    if config.stash.get(DAG_CORPUS_REQUESTED_KEY, False):
-        return 0
-    return _serialization_sample_size(config)
-
-
-def _serialization_sample_seed(config: pytest.Config) -> str:
-    """Read the seed selecting which Dags land in the serialization sample.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_serialization_sample_seed`` ini value.
-
-    Returns:
-        str containing the sample seed.
-
-    Raises:
-        pytest.UsageError: The ini value is not a string.
-    """
-
-    value: object = config.getini("airflow_serialization_sample_seed")
-    if not isinstance(value, str):
-        raise pytest.UsageError("Ini option `airflow_serialization_sample_seed` must be a string")
-    return value
-
-
-def mark_dag_corpus_requested(config: pytest.Config) -> None:
-    """Record that at least one collected item this run consumes `dag_corpus`.
-
-    Called from `plugin.py`'s collection hook once per run, alongside the `dag_corpus`
-    xdist-grouping scan, whenever a surviving item requires `dag_corpus`.
-    `_corpus_serialization_needed` reads the stashed marker so a bare `dag_corpus` request
-    always gets a fully serialized corpus, independent of the bundled smoke catalog's own
-    ini-driven serialization need.
-
-    Parameters:
-        config: pytest.Config receiving the request marker on its stash.
-    """
-
-    config.stash[DAG_CORPUS_REQUESTED_KEY] = True
-
-
-def _corpus_serialization_needed(config: pytest.Config) -> bool:
-    """Report whether the corpus builder must call the Airflow Dag serializer.
-
-    A run with at least one `dag_corpus` consumer always serializes every Dag -- there is
-    no cheap way to know in advance which fields a test body's assertions read. Absent
-    that, when the bundled smoke catalog is enabled and in scope, its own
-    `smoke._smoke_serialization_needed` decides, exactly as before this predicate existed.
-    A run with neither builds a corpus with every Dag serialized, the safe default a
-    `dag_bag`-equivalent parse would also produce.
-
-    Parameters:
-        config: pytest.Config containing plugin options, ini values, and the
-            `DAG_CORPUS_REQUESTED_KEY` request marker.
-
-    Returns:
-        bool indicating whether the corpus builder must call the Dag serializer.
-    """
-
-    if config.stash.get(DAG_CORPUS_REQUESTED_KEY, False):
-        return True
-    # Deferred: smoke.py imports this module at load time, so a module-level import here
-    # would cycle. Mirrors `fixtures/dagbag.py::_cached_dag_bag`'s own deferred import of
-    # smoke internals, for the same reason.
-    from pytest_airflow_in_a_box.smoke import (
-        _smoke_enabled,
-        _smoke_in_scope,
-        _smoke_serialization_needed,
-    )
-
-    if _smoke_enabled(config) and _smoke_in_scope(config):
-        return _smoke_serialization_needed(config)
-    return True
-
-
-def _sampled_dag_ids(dag_ids: Iterable[str], *, sample_size: int, seed: str) -> list[str]:
-    """Select a deterministic, seed-keyed sample of Dag identifiers.
-
-    Ranks every ``dag_id`` by the SHA-256 digest of ``f"{seed}:{dag_id}"`` and keeps the first
-    ``sample_size``, so the selection is reproducible across runs, platforms, and processes.
-
-    Parameters:
-        dag_ids: Iterable[str] containing every discovered Dag identifier.
-        sample_size: int containing the number of Dags to keep; ``0`` keeps every Dag.
-        seed: str keying which Dags land in the sample.
-
-    Returns:
-        list[str] containing the selected identifiers in lexical order.
-
-    Raises:
-        ValueError: The sample size is negative.
-    """
-
-    if sample_size < 0:
-        raise ValueError(f"`sample_size` must be non-negative: '{sample_size}'")
-    unique_ids = sorted(set(dag_ids))
-    if sample_size == 0 or sample_size >= len(unique_ids):
-        return unique_ids
-
-    def _rank(dag_id: str) -> str:
-        return hashlib.sha256(f"{seed}:{dag_id}".encode()).hexdigest()
-
-    return sorted(sorted(unique_ids, key=_rank)[:sample_size])
-
-
-def _select_serialization_sample(config: pytest.Config, dag_ids: Iterable[str]) -> list[str]:
-    """Select the Dag IDs to serialize, honoring `_corpus_serialization_needed`.
-
-    Skips sampling (and any Airflow DAG serializer call downstream) entirely once
-    `_corpus_serialization_needed` reports nothing still needs a serialized Dag. Reads
-    `_effective_sample_size`, not the raw configured value, so a `dag_corpus` request
-    always selects every Dag even when `airflow_serialization_sample_size` is nonzero --
-    matching `_corpus_serialization_needed`'s own "serialize everything" guarantee for
-    that case instead of silently honoring a sample meant for the smoke catalog alone.
-
-    Parameters:
-        config: pytest.Config containing plugin options and ini values.
-        dag_ids: Iterable[str] containing every discovered Dag identifier.
-
-    Returns:
-        list[str] containing the selected Dag IDs; empty when serialization is not needed.
-    """
-
-    if not _corpus_serialization_needed(config):
-        return []
-    dag_ids = list(dag_ids)
-    sample_size = _effective_sample_size(config)
-    seed = _serialization_sample_seed(config)
-    selected = _sampled_dag_ids(dag_ids, sample_size=sample_size, seed=seed)
-    if len(selected) < len(dag_ids):
-        LOGGER.info(
-            f"Serializing a deterministic sample of {len(selected)} of {len(dag_ids)} "
-            f"Dags (seed '{seed}')"
-        )
-    return selected
-
-
-def _corpus_task(task: Any) -> CorpusTask:
-    """Capture one live operator's portable corpus metadata.
-
-    Parameters:
-        task: Any containing a live Airflow operator.
-
-    Returns:
-        CorpusTask containing the captured task metadata.
-    """
-
-    is_mapped, over_runtime_data, cap = mapped_expansion(task)
-    return CorpusTask(
-        task_id=task.task_id,
-        owner=task.owner,
-        pool=task.pool,
-        is_mapped=is_mapped,
-        mapped_over_runtime_data=over_runtime_data,
-        max_active_tis_per_dag=cap,
-    )
+        yield
+    finally:
+        if previous is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = previous
 
 
 def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
@@ -414,7 +207,6 @@ def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorp
     """
 
     timeout = _parse_timeout(config)
-    os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] = str(timeout)
     runtime_lookups: tuple[SecretsLookup, ...] | None = None
     if LIVE_DAG_BAG_KEY in session.stash:
         dag_bag = session.stash[LIVE_DAG_BAG_KEY]
@@ -433,23 +225,7 @@ def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorp
             # and serialization alone. `--airflow-parse-secrets=off` keeps the build
             # database-free.
             ensure_database(get_bootstrap_state(config).root)
-        # `fanout_enabled` is checked first and is filesystem-free, so the default
-        # (disabled) case never pays for a Dag file walk it will not use. A seed-keyed
-        # serialization sample needs the whole corpus's `dag_id` set, which no single
-        # fan-out shard can see, so an actually-nonzero effective sample size blocks
-        # fan-out entirely (a shard cannot decide on its own whether one of its Dags
-        # falls inside the sample) -- `_effective_sample_size` collapses to `0` whenever
-        # a `dag_corpus` consumer exists, since that case always serializes every Dag
-        # (see `_corpus_serialization_needed`), so it no longer blocks fan-out just
-        # because the smoke catalog's own `airflow_serialization_sample_size` happens to
-        # be configured nonzero. This is unrelated to whether serialization is needed at
-        # all, which `serialize=_corpus_serialization_needed(config)` below decides
-        # independently: even at sample size `0` ("serialize everything"), a smoke-only
-        # run with `airflow_smoke_disable` covering every serialization-consuming item
-        # means nothing needs a serialized Dag, and fan-out still parallelizes the
-        # (usually dominant) import cost without ever resolving or calling the Dag
-        # serializer.
-        if fanout_enabled(config) and _effective_sample_size(config) == 0:
+        if fanout_enabled(config):
             file_paths = list_dag_file_paths(dag_folder)
             if should_fan_out(len(file_paths), config):
                 try:
@@ -459,7 +235,6 @@ def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorp
                         dag_folder=dag_folder,
                         file_paths=file_paths,
                         comms_needed=comms is not None,
-                        serialize=_corpus_serialization_needed(config),
                     )
                 except DagBagFanoutError as error:
                     LOGGER.warning(
@@ -474,67 +249,24 @@ def _build_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorp
                             "producer_worker": os.environ.get("PYTEST_XDIST_WORKER", "master"),
                         }
                     )
-        with record_secrets_lookups(dag_folder) as recorded:
+        with _parse_timeout_override(timeout), record_secrets_lookups(dag_folder) as recorded:
             dag_bag = build_dag_bag(dag_folder, comms=comms)
         runtime_lookups = tuple(dict.fromkeys(recorded))
-    serializer: Any | None = None
-    selected = _select_serialization_sample(config, dag_bag.dags)
-    selected_ids = set(selected)
-    dags: dict[str, CorpusDag] = {}
-    total = len(selected)
-    progress = 0
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        serialized = None
-        serialization_error = None
-        serialization_seconds = 0.0
-        if dag_id in selected_ids:
-            if serializer is None:
-                serializer = _get_dag_serializer()
-            progress += 1
-            started = time.perf_counter()
-            try:
-                encoded = serializer.serialize_dag(dag)
-                serialized = json.loads(json.dumps(encoded))
-            except Exception as error:
-                serialization_seconds = time.perf_counter() - started
-                serialization_error = str(error)
-                LOGGER.warning(
-                    f"Dag `{dag_id}` failed to serialize after {serialization_seconds:.3f}s "
-                    f"({progress}/{total}): {error}"
-                )
-            else:
-                serialization_seconds = time.perf_counter() - started
-                LOGGER.info(
-                    f"Serialized Dag `{dag_id}` in {serialization_seconds:.3f}s "
-                    f"({progress}/{total})"
-                )
-        dags[dag_id] = CorpusDag(
-            dag_id=dag_id,
-            tags=frozenset(dag.tags),
-            tasks=tuple(_corpus_task(task) for task in dag.tasks),
-            can_be_scheduled=dag.timetable.can_be_scheduled,
-            catchup=bool(getattr(dag, "catchup", False)),
-            fileloc=str(getattr(dag, "fileloc", "")),
-            serialized=serialized,
-            serialization_error=serialization_error,
-            serialization_seconds=serialization_seconds,
-        )
-    stats = tuple(
-        CorpusDagFileStat(
-            file=stat.file,
-            duration=stat.duration,
-            dag_num=stat.dag_num,
-            task_num=stat.task_num,
-        )
-        for stat in dag_bag.dagbag_stats
+    payload = encode_shard(
+        dag_bag.dags,
+        dag_bag.import_errors,
+        dag_bag.dagbag_stats,
+        runtime_lookups or (),
     )
-    return DagCorpus(
-        dags=MappingProxyType(dags),
-        import_errors=MappingProxyType(dict(dag_bag.import_errors)),
-        dagbag_stats=stats,
-        runtime_lookups=runtime_lookups,
-        producer_pid=os.getpid(),
-        producer_worker=os.environ.get("PYTEST_XDIST_WORKER", "master"),
+    if runtime_lookups is None:
+        payload["runtime_lookups"] = None
+    return _dag_corpus_from_payload(
+        {
+            **payload,
+            "version": DAG_CORPUS_VERSION,
+            "producer_pid": os.getpid(),
+            "producer_worker": os.environ.get("PYTEST_XDIST_WORKER", "master"),
+        }
     )
 
 
@@ -769,5 +501,4 @@ __all__ = (
     "SecretsLookup",
     "dags_under",
     "get_dag_corpus",
-    "mark_dag_corpus_requested",
 )

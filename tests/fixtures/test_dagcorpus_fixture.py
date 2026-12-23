@@ -105,6 +105,64 @@ def test_dag_corpus_fixture_exposes_parsed_dags_tags_and_import_errors(
     result.assert_outcomes(passed=1)
 
 
+def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
+    pytester: pytest.Pytester,
+) -> None:
+    """Dynamic fixture lookup receives the same complete corpus as static lookup."""
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(
+        'from airflow.sdk import DAG\nsome_dag = DAG(dag_id="some_dag")\n', encoding="utf-8"
+    )
+    pytester.makeini(
+        "[pytest]\nairflow_smoke_disable =\n"
+        "    test_dag_serialization_roundtrip\n    test_schedule_sanity\n"
+    )
+    pytester.makeconftest(
+        """
+        import pytest
+
+        @pytest.hookimpl(trylast=True)
+        def pytest_collection_modifyitems(items):
+            items.sort(key=lambda item: "::smoke::" not in item.nodeid)
+        """
+    )
+    pytester.makepyfile(
+        """
+        def test_dynamic(request):
+            from pytest_airflow_in_a_box.dagcorpus import DAG_CORPUS_KEY
+            assert DAG_CORPUS_KEY in request.session.stash
+            corpus = request.getfixturevalue("dag_corpus")
+            assert corpus.dags["some_dag"].serialized is not None
+        """
+    )
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
+    )
+    result.assert_outcomes(passed=6)
+
+
+def test_corpus_restores_configured_parse_timeout(pytester: pytest.Pytester) -> None:
+    """A fixture-only parse does not leak the smoke parse timeout into later tests."""
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(
+        'from airflow.sdk import DAG\nsome_dag = DAG(dag_id="some_dag")\n', encoding="utf-8"
+    )
+    pytester.makeini("[pytest]\nairflow_config = core.dagbag_import_timeout = 123\n")
+    pytester.makepyfile(
+        """
+        import os
+
+        def test_timeout(dag_corpus):
+            assert dag_corpus.dags
+            assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"
+        """
+    )
+    result = pytester.runpytest_subprocess("-q", "--dag-folder", str(dag_folder))
+    result.assert_outcomes(passed=1)
+
+
 def test_dag_corpus_fixture_is_shared_within_one_worker_process(
     pytester: pytest.Pytester,
 ) -> None:

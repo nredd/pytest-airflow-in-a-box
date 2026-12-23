@@ -928,14 +928,8 @@ def test_dag_corpus_request_forces_serialization_without_loadgroup_dist(
 ) -> None:
     """Serialize every Dag for a `dag_corpus` consumer even without `--dist loadgroup`.
 
-    Regression test: `_colocate_dag_corpus_consumers`'s actual xdist *grouping* is
-    gated on `--dist loadgroup`, but `dagcorpus.mark_dag_corpus_requested` must not be
-    -- `--dist loadgroup` is opt-in and the overwhelming majority of runs never pass it.
-    Gating the mark on successful grouping would leave a bare `dag_corpus`-only run
-    against a project with `--airflow-smoke` enabled and every serialization-backed
-    smoke item disabled exposed to exactly the ini-knob-controls-a-public-fixture gap
-    issue #277 set out to close: the corpus would silently come back with every
-    `.serialized` field `None`.
+    Xdist co-location is optional; complete serialization does not depend on it,
+    even when serialization-backed smoke checks are disabled.
 
     Parameters:
         pytester: pytest.Pytester running the generated suite in a subprocess.

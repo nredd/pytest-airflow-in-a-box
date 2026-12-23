@@ -261,11 +261,7 @@ def test_fanout_and_serial_dag_corpus_metadata_match(pytester: pytest.Pytester) 
     `catchup`, plus whether serialization happened and which task ids it covered) must
     not depend on whether the parse was sharded across subprocesses or done in one
     process -- the "equivalent serial and fan-out runs expose the same metadata"
-    acceptance criterion from issue #277, made concrete. Both runs here request
-    `dag_corpus` and nothing else, so `_corpus_serialization_needed` treats that as
-    "serialize every Dag" in both -- unlike an earlier version of this test, whose
-    docstring wrongly assumed neither run serializes anything, making a
-    serialization comparison here vacuous. It is not: every Dag is serialized both
+    acceptance criterion from issue #277, made concrete. Every Dag is serialized both
     ways, so `serialized_present`/`serialized_task_ids` are exercised for real.
     """
 

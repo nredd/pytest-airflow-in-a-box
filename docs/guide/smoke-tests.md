@@ -110,7 +110,7 @@ Use it for repository-specific rules over tags, task shape, schedules, or serial
 use `dag_bag` when the test needs live Airflow objects. To filter one subtree without reparsing,
 import `dags_under` from `pytest_airflow_in_a_box.dagcorpus`.
 
-Requesting `dag_corpus` serializes every Dag because the builder cannot predict which fields the
-test will inspect. Under xdist, prefer `-n auto --dist loadgroup` so corpus consumers share one
-worker. Large repositories can sample catalog serialization or fan out parsing; see
+The shared corpus serializes every Dag because the builder cannot predict which fields a test
+will inspect. Under xdist, prefer `-n auto --dist loadgroup` so corpus consumers share one
+worker. Large repositories can fan out parsing; see
 [performance and parallelism](../reference/smoke.md#performance-and-parallelism).

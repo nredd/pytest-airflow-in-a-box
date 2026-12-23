@@ -13,7 +13,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import dagcorpus, smoke
+from pytest_airflow_in_a_box import dagcorpus
 from pytest_airflow_in_a_box._compat.introspection import SecretsLookup
 from pytest_airflow_in_a_box.fixtures import dagbag
 
@@ -22,8 +22,6 @@ def _config(
     *,
     parse_timeout: object = "30",
     snapshot_dir: object = "",
-    sample_size: object = "0",
-    sample_seed: object = "0",
     disable: object = (),
     airflow_smoke: object = None,
     ini_smoke: object = False,
@@ -36,16 +34,11 @@ def _config(
 ) -> Any:
     """Create a minimal configuration double for corpus-builder tests.
 
-    Defaults `airflow_smoke`/`ini_smoke` to disabled, matching a `dag_corpus`-only run
-    with the bundled smoke catalog off: `_corpus_serialization_needed` then falls through
-    to its own "serialize everything" default, exactly like every corpus-build test here
-    exercised before the smoke catalog gained a say in the matter.
+    Defaults `airflow_smoke`/`ini_smoke` to disabled for a fixture-only run.
 
     Parameters:
         parse_timeout: object containing the ``airflow_dag_parse_timeout`` ini value.
         snapshot_dir: object containing the ``airflow_dag_snapshot_dir`` ini value.
-        sample_size: object containing the ``airflow_serialization_sample_size`` ini value.
-        sample_seed: object containing the ``airflow_serialization_sample_seed`` ini value.
         disable: object containing the ``airflow_smoke_disable`` ini value.
         airflow_smoke: object containing the parsed ``--airflow-smoke`` option value.
         ini_smoke: object containing the ``airflow_smoke`` ini value.
@@ -63,8 +56,6 @@ def _config(
     ini_values = {
         "airflow_dag_parse_timeout": parse_timeout,
         "airflow_dag_snapshot_dir": snapshot_dir,
-        "airflow_serialization_sample_size": sample_size,
-        "airflow_serialization_sample_seed": sample_seed,
         "airflow_smoke_disable": list(disable) if isinstance(disable, (list, tuple)) else disable,
         "airflow_smoke": ini_smoke,
         # Parse-time secrets resolution has its own end-to-end coverage in
@@ -257,171 +248,32 @@ def test_parse_timeout_rejects_malformed_values(value: object, match: str) -> No
         dagcorpus._parse_timeout(_config(parse_timeout=value))
 
 
-def test_serialization_sample_size_reads_default() -> None:
-    """Parse the default sample size string into the exhaustive sentinel."""
+@pytest.mark.parametrize("value", ["nan", "inf", "-inf", "1e999"])
+def test_parse_timeout_rejects_nonfinite_values(value: str) -> None:
+    """Reject non-finite parse timeouts with an option-specific error."""
 
-    assert dagcorpus._serialization_sample_size(_config()) == 0
-
-
-def test_serialization_sample_size_reads_configured_value() -> None:
-    """Parse a configured sample size string into an int."""
-
-    assert dagcorpus._serialization_sample_size(_config(sample_size="25")) == 25
+    with pytest.raises(pytest.UsageError, match=r"airflow_dag_parse_timeout.*finite"):
+        dagcorpus._parse_timeout(_config(parse_timeout=value))
 
 
-@pytest.mark.parametrize(
-    "value",
-    [7, "oops", "1.5", "-1"],
-)
-def test_serialization_sample_size_rejects_malformed_values(value: object) -> None:
-    """Reject non-string, non-integer, and negative sample sizes."""
-
-    with pytest.raises(pytest.UsageError, match="must be a non-negative integer"):
-        dagcorpus._serialization_sample_size(_config(sample_size=value))
-
-
-def test_effective_sample_size_passes_through_when_dag_corpus_not_requested() -> None:
-    """Return the raw configured sample size absent a `dag_corpus` request.
-
-    Matches `_serialization_sample_size` exactly in this case -- the smoke-only sampling
-    optimization is unaffected by `_effective_sample_size`'s existence.
-    """
-
-    assert dagcorpus._effective_sample_size(_config()) == 0
-    assert dagcorpus._effective_sample_size(_config(sample_size="5")) == 5
-
-
-def test_effective_sample_size_collapses_to_zero_when_dag_corpus_requested() -> None:
-    """Ignore a nonzero configured sample size once `dag_corpus` is requested.
-
-    `_corpus_serialization_needed` already treats a `dag_corpus` request as "serialize
-    every Dag"; `_effective_sample_size` must agree, or `_select_serialization_sample`
-    would silently honor a smoke-catalog sample size instead.
-    """
-
-    config = _config(sample_size="2")
-    dagcorpus.mark_dag_corpus_requested(config)
-
-    assert dagcorpus._effective_sample_size(config) == 0
-
-
-def test_serialization_sample_seed_reads_configured_value() -> None:
-    """Return the configured seed string, defaulting to '0'."""
-
-    assert dagcorpus._serialization_sample_seed(_config()) == "0"
-    assert dagcorpus._serialization_sample_seed(_config(sample_seed="release-42")) == "release-42"
-
-
-def test_serialization_sample_seed_rejects_non_string() -> None:
-    """Reject a non-string seed value."""
-
-    with pytest.raises(pytest.UsageError, match="`airflow_serialization_sample_seed` must be"):
-        dagcorpus._serialization_sample_seed(_config(sample_seed=7))
-
-
-def test_sampled_dag_ids_returns_all_sorted_when_exhaustive() -> None:
-    """Return every id in lexical order when sampling is off or covers the corpus."""
-
-    ids = ["bravo", "alpha", "charlie"]
-
-    assert dagcorpus._sampled_dag_ids(ids, sample_size=0, seed="0") == [
-        "alpha",
-        "bravo",
-        "charlie",
-    ]
-    assert dagcorpus._sampled_dag_ids(ids, sample_size=9, seed="0") == [
-        "alpha",
-        "bravo",
-        "charlie",
-    ]
-
-
-def test_sampled_dag_ids_selects_a_deterministic_subset() -> None:
-    """Select the same lexically sorted subset on every call for a fixed seed."""
-
-    ids = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
-
-    first = dagcorpus._sampled_dag_ids(ids, sample_size=3, seed="0")
-    second = dagcorpus._sampled_dag_ids(reversed(ids), sample_size=3, seed="0")
-
-    assert first == ["alpha", "bravo", "echo"]
-    assert second == first
-
-
-def test_sampled_dag_ids_varies_with_seed() -> None:
-    """Select a different subset when the seed changes."""
-
-    ids = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"]
-
-    assert dagcorpus._sampled_dag_ids(ids, sample_size=3, seed="other") == [
-        "charlie",
-        "delta",
-        "echo",
-    ]
-
-
-def test_sampled_dag_ids_rejects_negative_sample_size() -> None:
-    """Reject a negative sample size."""
-
-    with pytest.raises(ValueError, match="`sample_size` must be non-negative"):
-        dagcorpus._sampled_dag_ids(["alpha"], sample_size=-1, seed="0")
-
-
-def test_mark_dag_corpus_requested_stashes_the_marker() -> None:
-    """Record the request marker on the config stash."""
-
-    config = _config()
-
-    assert dagcorpus.DAG_CORPUS_REQUESTED_KEY not in config.stash
-
-    dagcorpus.mark_dag_corpus_requested(config)
-
-    assert config.stash[dagcorpus.DAG_CORPUS_REQUESTED_KEY] is True
-
-
-def test_corpus_serialization_needed_true_when_request_marker_set() -> None:
-    """Serialize everything once any collected item requires `dag_corpus`."""
-
-    config = _config()
-    dagcorpus.mark_dag_corpus_requested(config)
-
-    assert dagcorpus._corpus_serialization_needed(config) is True
-
-
-def test_corpus_serialization_needed_delegates_when_smoke_enabled_and_in_scope(
-    monkeypatch: pytest.MonkeyPatch,
+@pytest.mark.parametrize("previous", [None, "123"])
+def test_parse_timeout_override_restores_environment_on_failure(
+    monkeypatch: pytest.MonkeyPatch, previous: str | None
 ) -> None:
-    """Defer to the bundled smoke catalog's own serialization need when in scope."""
+    """Restore both unset and configured timeouts when parsing raises."""
+    name = "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"
+    monkeypatch.delenv(name, raising=False)
+    if previous is not None:
+        monkeypatch.setenv(name, previous)
 
-    config = _config()
-    monkeypatch.setattr(smoke, "_smoke_enabled", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_in_scope", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_serialization_needed", lambda _config: False)
+    def fail_during_parse() -> None:
+        with dagcorpus._parse_timeout_override(42):
+            assert os.environ[name] == "42"
+            raise RuntimeError("parse failed")
 
-    assert dagcorpus._corpus_serialization_needed(config) is False
-
-
-def test_corpus_serialization_needed_defaults_to_true_when_smoke_disabled(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Serialize everything when the bundled smoke catalog is disabled."""
-
-    config = _config()
-    monkeypatch.setattr(smoke, "_smoke_enabled", lambda _config: False)
-
-    assert dagcorpus._corpus_serialization_needed(config) is True
-
-
-def test_corpus_serialization_needed_defaults_to_true_when_smoke_out_of_scope(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Serialize everything when smoke is enabled but out of scope for this run."""
-
-    config = _config()
-    monkeypatch.setattr(smoke, "_smoke_enabled", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_in_scope", lambda _config: False)
-
-    assert dagcorpus._corpus_serialization_needed(config) is True
+    with pytest.raises(RuntimeError, match="parse failed"):
+        fail_during_parse()
+    assert os.environ.get(name) == previous
 
 
 def test_dag_corpus_dags_and_import_errors_are_read_only() -> None:
@@ -514,7 +366,8 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=serialize)
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        lambda: SimpleNamespace(serialize_dag=serialize),
     )
 
     session: Any = SimpleNamespace(stash=pytest.Stash())
@@ -524,21 +377,13 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     assert corpus.dags["broken"].serialization_error == "cannot serialize callback"
     assert corpus.dags["broken"].tasks[0].pool == "custom"
     assert corpus.producer_worker == "gw2"
-    assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "12.5"
+    assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "999"
 
 
-def test_dag_corpus_serializes_every_dag_despite_a_configured_sample_size_when_requested(
+def test_dag_corpus_serializes_every_dag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Serialize every Dag once `dag_corpus` is requested, regardless of the sample size.
-
-    Literal repro for the `_effective_sample_size` fix: 8 Dags, `airflow_serialization_
-    sample_size` configured to 2, smoke disabled. Before the fix, `_select_serialization_
-    sample` read the raw configured sample size unconditionally once past the all-or-
-    nothing `_corpus_serialization_needed` gate, so only 2 of the 8 Dags ended up
-    serialized -- silently contradicting the documented guarantee that requesting
-    `dag_corpus` at all serializes every Dag.
-    """
+    """Serialize every Dag for a fixture-only corpus."""
 
     dags = {
         f"dag_{i}": SimpleNamespace(
@@ -552,13 +397,11 @@ def test_dag_corpus_serializes_every_dag_despite_a_configured_sample_size_when_r
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus,
-        "_get_dag_serializer",
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
     )
 
-    config = _config(parse_timeout="1", sample_size="2")
-    dagcorpus.mark_dag_corpus_requested(config)
+    config = _config(parse_timeout="1")
     session: Any = SimpleNamespace(stash=pytest.Stash())
 
     corpus = dagcorpus._build_dag_corpus(session, config)
@@ -586,7 +429,8 @@ def test_dag_corpus_build_produces_read_only_mappings(monkeypatch: pytest.Monkey
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=lambda _dag: {})
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
     session: Any = SimpleNamespace(stash=pytest.Stash())
@@ -625,7 +469,8 @@ def test_dag_corpus_falls_back_to_serial_parse_when_fanout_fails(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=lambda _dag: {})
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
     session: Any = SimpleNamespace(stash=pytest.Stash())
@@ -658,7 +503,8 @@ def test_dag_corpus_skips_fanout_below_the_minimum_file_count(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=lambda _dag: {})
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
     session: Any = SimpleNamespace(stash=pytest.Stash())
@@ -669,19 +515,10 @@ def test_dag_corpus_skips_fanout_below_the_minimum_file_count(
     assert set(corpus.dags) == {"good"}
 
 
-def test_dag_corpus_fanout_not_blocked_by_sample_size_when_dag_corpus_requested(
+def test_dag_corpus_fanout_serializes_shared_corpus(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Do not let a nonzero configured sample size block fan-out once `dag_corpus` is requested.
-
-    Repro for the `_effective_sample_size` fix on the fan-out-gating side: before it, the
-    gate in `_build_dag_corpus` read the raw `airflow_serialization_sample_size`
-    unconditionally, so a `dag_corpus` consumer plus a nonzero configured sample size
-    blocked fan-out entirely -- even though the reasoning behind the gate (a single shard
-    cannot know whether one of its Dags falls inside a corpus-wide sample) does not apply
-    once `dag_corpus`'s "serialize everything" guarantee means nothing is actually being
-    sampled.
-    """
+    """Use fan-out for a fixture-only corpus when enabled."""
 
     called = False
 
@@ -704,63 +541,13 @@ def test_dag_corpus_fanout_not_blocked_by_sample_size_when_dag_corpus_requested(
     monkeypatch.setattr(dagcorpus, "fan_out_dag_bag", fake_fan_out)
     monkeypatch.setattr(dagcorpus, "build_dag_bag", _fail_if_called)
 
-    config = _config(parse_timeout="1", fanout=True, fanout_min_files="0", sample_size="2")
-    dagcorpus.mark_dag_corpus_requested(config)
+    config = _config(parse_timeout="1", fanout=True, fanout_min_files="0")
     session: Any = SimpleNamespace(stash=pytest.Stash())
 
     corpus = dagcorpus._build_dag_corpus(session, config)
 
     assert called is True
     assert corpus.dags == {}
-
-
-def test_dag_corpus_fanout_still_blocked_by_sample_size_absent_a_dag_corpus_request(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Preserve the original smoke-only sampling/fan-out-blocking behavior.
-
-    Pins that the `_effective_sample_size` fix only changes behavior once a `dag_corpus`
-    consumer exists: absent a request marker, `_effective_sample_size` passes the
-    configured `airflow_serialization_sample_size` straight through, so a nonzero value
-    still blocks fan-out entirely and the smoke catalog's own sampling optimization keeps
-    applying, exactly as before fix #2.
-    """
-
-    def _fail_if_called(**_kwargs: object) -> Any:
-        raise AssertionError("fan-out must stay blocked by a nonzero sample size")
-
-    dags = {
-        f"dag_{i}": SimpleNamespace(
-            tags=set(), tasks=[], timetable=SimpleNamespace(can_be_scheduled=True)
-        )
-        for i in range(4)
-    }
-    dag_bag = SimpleNamespace(dags=dags, import_errors={}, dagbag_stats=[])
-
-    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
-    monkeypatch.setattr(
-        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
-    )
-    monkeypatch.setattr(dagcorpus, "list_dag_file_paths", lambda _folder: ["dags/good.py"])
-    monkeypatch.setattr(dagcorpus, "fan_out_dag_bag", _fail_if_called)
-    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
-    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
-    monkeypatch.setattr(
-        dagcorpus,
-        "_get_dag_serializer",
-        lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
-    )
-    monkeypatch.setattr(smoke, "_smoke_enabled", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_in_scope", lambda _config: True)
-    monkeypatch.setattr(smoke, "_smoke_serialization_needed", lambda _config: True)
-
-    config = _config(parse_timeout="1", fanout=True, fanout_min_files="0", sample_size="2")
-    session: Any = SimpleNamespace(stash=pytest.Stash())
-
-    corpus = dagcorpus._build_dag_corpus(session, config)
-
-    serialized = [dag_id for dag_id, dag in corpus.dags.items() if dag.serialized is not None]
-    assert len(serialized) == 2
 
 
 def test_dag_corpus_build_records_runtime_secrets_lookups(
@@ -776,7 +563,8 @@ def test_dag_corpus_build_records_runtime_secrets_lookups(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([lookup, lookup]))
     monkeypatch.setattr(
-        dagcorpus, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=lambda _dag: {})
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
+        lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
     session: Any = SimpleNamespace(stash=pytest.Stash())
@@ -806,8 +594,7 @@ def test_dag_corpus_reuses_dag_bag_parsed_by_dag_bag(
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(dagcorpus, "build_dag_bag", _fail_if_called)
     monkeypatch.setattr(
-        dagcorpus,
-        "_get_dag_serializer",
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -835,8 +622,7 @@ def test_dag_corpus_reuse_adopts_lookups_recorded_by_dag_bag(
     monkeypatch.setenv("AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT", "999")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(
-        dagcorpus,
-        "_get_dag_serializer",
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -866,8 +652,7 @@ def test_dag_corpus_does_not_pin_dag_bag_when_dag_bag_never_ran(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        dagcorpus,
-        "_get_dag_serializer",
+        "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
