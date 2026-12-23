@@ -330,6 +330,8 @@ def resolve_config(
 
     Raises:
         UvNotFoundError: No `uv` executable was resolved.
+        ProvisioningError: If `--work-dir` cannot be created or both artifact paths
+            resolve to the same file.
     """
 
     resolved_python = current_python or (sys.version_info.major, sys.version_info.minor)
@@ -361,7 +363,8 @@ def resolve_config(
     plugin_spec_is_default = args.plugin_spec is None
     baseline_artifact = args.baseline_artifact or (work_dir / "baseline.json")
     live_artifact = args.live_artifact or (work_dir / "live.json")
-    if baseline_artifact.resolve() == live_artifact.resolve():
+    baseline_artifact, live_artifact = baseline_artifact.resolve(), live_artifact.resolve()
+    if baseline_artifact == live_artifact:
         raise ProvisioningError("--baseline-artifact and --live-artifact must be different paths")
     airflow2_version = args.airflow2_version or _max_release(AirflowFamily.V2)
 
@@ -377,8 +380,8 @@ def resolve_config(
         plugin_spec=args.plugin_spec or _default_plugin_spec(),
         plugin_spec_is_default=plugin_spec_is_default,
         uv_path=uv_path,
-        baseline_artifact=baseline_artifact.resolve(),
-        live_artifact=live_artifact.resolve(),
+        baseline_artifact=baseline_artifact,
+        live_artifact=live_artifact,
         allow_incomplete_baseline=args.allow_incomplete_baseline,
         allow_incomplete_live=args.allow_incomplete_live,
         pytest_args=tuple(pytest_args),
