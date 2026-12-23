@@ -7,7 +7,18 @@ updates:
       interval: weekly
     groups:
       python-development:
-        dependency-type: development
+        # `uv` does not support `dependency-type` here, so name the dev and docs tools.
+        patterns:
+          - "build"
+          - "mkdocs*"
+          - "prek"
+          - "pytest-cov"
+          - "pytest-xdist"
+          - "ruff"
+          - "towncrier"
+          - "ty"
+          - "uv"
+          - "uv-build"
     ignore:
       - dependency-name: "apache-airflow*"
   - package-ecosystem: github-actions
