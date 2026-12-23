@@ -47,6 +47,9 @@ class CertificationTier(StrEnum):
     probe-and-degrade contract.
     """
 
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
+
     CERTIFIED = "certified"
     PROBED = "probed"
 

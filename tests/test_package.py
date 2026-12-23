@@ -42,12 +42,18 @@ from pytest_airflow_in_a_box import (
     [
         (db.TableGroup.ASSETS, "TableGroup.ASSETS"),
         (components.ComponentKind.TIMETABLE, "ComponentKind.TIMETABLE"),
+        (components.CertificationTier.CERTIFIED, "CertificationTier.CERTIFIED"),
         (artifact.Outcome.PASSED, "Outcome.PASSED"),
         (parse_secrets.ParseSecretsPolicy.OFF, "ParseSecretsPolicy.OFF"),
     ],
 )
 def test_public_string_enums_preserve_string_representation(member: object, expected: str) -> None:
-    """Preserve the original Enum string representation for public string enums."""
+    """Preserve the original Enum string representation for public string enums.
+
+    Parameters:
+        member: object containing the enum member to format.
+        expected: str containing its original string representation.
+    """
 
     assert str(member) == expected
     assert f"{member:>32}" == f"{expected:>32}"
