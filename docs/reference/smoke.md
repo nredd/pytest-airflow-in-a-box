@@ -26,7 +26,6 @@ project root as a source file. No generated file is added to your project:
 | `test_dag_id_pattern` | `airflow_dag_id_pattern` is set | Every `dag_id` matches the configured regular expression. |
 | `test_required_dag_tags` | `airflow_required_dag_tags` is nonempty | Every Dag carries every required tag. |
 | `test_forbid_default_owner` | `airflow_forbid_default_owner = true` | No task uses Airflow's stock `airflow` owner. |
-| `test_dag_serialization_snapshot` | `airflow_dag_snapshot_dir` is set | Every selected Dag's normalized serialization matches its committed JSON snapshot. |
 
 `test_dag_bag_integrity` and `test_pool_references_exist` also carry `db_test`. More broadly,
 the corpus parse can initialize the metadata database when parse-time secret resolution uses
@@ -59,9 +58,7 @@ or `testpaths` run includes the catalog. An explicit test file or node ID exclud
 
 `airflow_smoke_disable` removes exact item names before construction. Unknown names are usage
 errors, even when file selection would otherwise exclude the catalog. When the catalog remains
-in scope, each disabled check's own configuration is still validated. Disabling every
-serialization consumer -- the round-trip and schedule checks, plus snapshots when
-configured -- skips serialization entirely.
+in scope, each disabled check's own configuration is still validated.
 
 The catalog and `dag_corpus` resolve their folder in this order:
 
@@ -75,13 +72,8 @@ Per-file collection uses the separate `--collect-dag-folder` /
 ## Serialization cost
 
 The shared corpus serializes every Dag, including when smoke checks do not need serialization
-or a test requests `dag_corpus` dynamically. The round-trip, schedule, and snapshot checks
-share this complete serialization cache.
-
-Set `airflow_dag_snapshot_dir` to compare one `<dag_id>.json` file per Dag. Relative
-paths resolve from pytest's root. `--airflow-smoke-update` rewrites those snapshots after
-removing run-dependent file-location fields; it does not enable the catalog or snapshot check
-by itself. Missing snapshots, serialization failures, and unified diffs fail the snapshot item.
+or a test requests `dag_corpus` dynamically. The round-trip and schedule checks share this
+complete serialization cache.
 
 Use `--log-cli-level=INFO` to stream parse and serialization progress. Captured output cannot
 survive an outer process kill.

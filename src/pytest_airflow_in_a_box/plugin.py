@@ -412,6 +412,7 @@ def pytest_configure(config: pytest.Config) -> None:
     _airflow_home.resolve_retention_count(config)
     register_markers(config)
     validate_configure(config)
+    smoke.reject_removed_options(config)
     validate_smoke_conflict(config)
     configure_report_dir(config)
     configure_reporting(config)

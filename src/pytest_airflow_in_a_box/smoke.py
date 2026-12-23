@@ -15,9 +15,8 @@ References:
 
 from __future__ import annotations
 
+import argparse
 import copy
-import difflib
-import json
 import logging
 import re
 import time
@@ -56,10 +55,14 @@ LOGGER = logging.getLogger(__name__)
 SMOKE_ENABLED_KEY = pytest.StashKey[bool]()
 SERIALIZED_DAG_CACHE_KEY = pytest.StashKey[dict[str, "SerializedDagEntry"]]()
 DEFAULT_OWNER = "airflow"
-RUN_DEPENDENT_SERIALIZED_DAG_KEYS = frozenset(
-    {"_processor_dags_folder", "fileloc", "relative_fileloc"}
-)
 SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
+
+# TODO(redd): Delete these and `reject_removed_options` after one release,
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+_REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = ("airflow_dag_snapshot_dir",)
+_UNSET: Final[object] = object()
+_REMOVED_FLAGS: Final[tuple[str, ...]] = ("--airflow-smoke-update",)
+_REMOVED_SMOKE_ITEMS: Final[tuple[str, ...]] = ("test_dag_serialization_snapshot",)
 
 
 @dataclass(frozen=True)
@@ -73,19 +76,6 @@ class PoolSeed:
 
     name: str
     slots: int
-
-
-@dataclass(frozen=True)
-class _SnapshotPayload:
-    """Resolved `test_dag_serialization_snapshot` configuration.
-
-    Parameters:
-        snapshot_dir: pathlib.Path containing the committed snapshot directory.
-        update: bool indicating whether to regenerate rather than diff snapshots.
-    """
-
-    snapshot_dir: Path
-    update: bool
 
 
 class SlowDagParseWarning(RuntimeWarning):
@@ -225,18 +215,6 @@ def register_options(parser: pytest.Parser) -> None:
         type="bool",
         default=False,
     )
-    group.addoption(
-        "--airflow-smoke-update",
-        action="store_true",
-        default=None,
-        dest="airflow_smoke_update",
-        help="Regenerate committed Dag serialization snapshots instead of diffing them.",
-    )
-    parser.addini(
-        "airflow_dag_snapshot_dir",
-        "Directory of committed Dag serialization snapshots, checked by the smoke catalog.",
-        default="",
-    )
     parser.addini(
         "airflow_forbid_top_level_variable_access",
         "Fail Dag files that fetch Variables or Connections at import time.",
@@ -302,6 +280,68 @@ def register_options(parser: pytest.Parser) -> None:
         "Seconds the whole Dag bag fan-out may take before falling back to a serial parse.",
         default="600",
     )
+    # Registered so pytest reads them from ini files and `-o` alike; see
+    # `reject_removed_options`.
+    for name in _REMOVED_INI_OPTIONS:
+        parser.addini(name, "Removed; setting it is an error.", default=_UNSET)
+    for flag in _REMOVED_FLAGS:
+        group.addoption(flag, action="store_true", help=argparse.SUPPRESS)
+
+
+def _ini_is_set(config: pytest.Config, name: str) -> bool:
+    """Report whether a removed ini option is configured anywhere.
+
+    Parameters:
+        config: pytest.Config containing the parsed command line and ini files.
+        name: str naming an ini option registered with the `_UNSET` default.
+
+    Returns:
+        bool indicating whether an ini file or `-o` sets the option.
+    """
+
+    try:
+        return config.getini(name) is not _UNSET
+    except pytest.UsageError:
+        # A native TOML value of another type fails conversion, so it is set.
+        return True
+
+
+def reject_removed_options(config: pytest.Config) -> None:
+    """Fail loudly on leftover configuration of a removed smoke feature.
+
+    Runs whether or not the catalog is enabled, so a stale setting never silently stops
+    enforcing what it used to.
+
+    Parameters:
+        config: pytest.Config containing the parsed command line and ini files.
+
+    Raises:
+        pytest.UsageError: A removed ini key, flag, or `airflow_smoke_disable` name is set.
+
+    References:
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+    """
+
+    leftovers = [
+        f"ini option `{name}`" for name in _REMOVED_INI_OPTIONS if _ini_is_set(config, name)
+    ]
+    leftovers += [
+        f"flag `{flag}`"
+        for flag in _REMOVED_FLAGS
+        if config.getoption(flag.lstrip("-").replace("-", "_"))
+    ]
+    disabled = config.getini("airflow_smoke_disable")
+    leftovers += [
+        f"`airflow_smoke_disable` name `{name}`"
+        for name in _REMOVED_SMOKE_ITEMS
+        if name in disabled
+    ]
+    if leftovers:
+        raise pytest.UsageError(
+            f"Delete removed configuration: {', '.join(leftovers)}; replacements are in "
+            "the changelog entry for "
+            "https://github.com/nredd/pytest-airflow-in-a-box/issues/416"
+        )
 
 
 def _smoke_enabled(config: pytest.Config) -> bool:
@@ -712,58 +752,6 @@ def _forbid_unbounded_expand(config: pytest.Config) -> bool:
     """
 
     return _bool_ini(config, "airflow_forbid_unbounded_expand")
-
-
-def _snapshot_dir(config: pytest.Config) -> Path | None:
-    """Resolve the committed Dag serialization snapshot directory.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_snapshot_dir`` ini value.
-
-    Returns:
-        pathlib.Path | None containing the resolved directory, or ``None`` when unset.
-
-    Raises:
-        pytest.UsageError: The ini value is not a string.
-    """
-
-    value: object = config.getini("airflow_dag_snapshot_dir")
-    if not isinstance(value, str):
-        raise pytest.UsageError("Ini option `airflow_dag_snapshot_dir` must be a path string")
-    if not value:
-        return None
-    path = Path(value)
-    return path if path.is_absolute() else config.rootpath / path
-
-
-def _smoke_update(config: pytest.Config) -> bool:
-    """Read whether the snapshot policy should regenerate rather than diff.
-
-    Parameters:
-        config: pytest.Config containing the ``--airflow-smoke-update`` option value.
-
-    Returns:
-        bool indicating whether committed snapshots should be overwritten.
-    """
-
-    return bool(config.getoption("airflow_smoke_update"))
-
-
-def _normalize_serialized_dag(encoded: dict[str, Any]) -> dict[str, Any]:
-    """Strip run-dependent, checkout-path-sensitive keys from a serialized Dag.
-
-    Parameters:
-        encoded: dict[str, Any] returned by ``serialize_dag``.
-
-    Returns:
-        dict[str, Any] with every run-dependent key removed.
-    """
-
-    return {
-        key: value
-        for key, value in encoded.items()
-        if key not in RUN_DEPENDENT_SERIALIZED_DAG_KEYS
-    }
 
 
 def _corpus_timeout(config: pytest.Config) -> float:
@@ -1264,80 +1252,6 @@ def _run_forbid_default_owner(context: SmokeContext, _enabled: bool) -> None:
                     f"Dag `{dag_id}` task `{task.task_id}` is owned by the stock "
                     f"`{DEFAULT_OWNER}` owner"
                 )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_dag_serialization_snapshot(config: pytest.Config) -> _SnapshotPayload | None:
-    """Resolve the snapshot check's payload, or report it disabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_snapshot_dir`` and
-            ``--airflow-smoke-update`` values.
-
-    Returns:
-        _SnapshotPayload | None containing the resolved snapshot directory and update flag,
-        or ``None`` when no snapshot directory is configured.
-    """
-
-    snapshot_dir = _snapshot_dir(config)
-    if snapshot_dir is None:
-        return None
-    return _SnapshotPayload(snapshot_dir=snapshot_dir, update=_smoke_update(config))
-
-
-def _run_dag_serialization_snapshot(context: SmokeContext, payload: _SnapshotPayload) -> None:
-    """Diff, or regenerate, every cached serialized Dag's normalized snapshot.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        payload: _SnapshotPayload containing the committed snapshot directory and update flag.
-
-    Raises:
-        SmokeCheckFailure: A Dag failed to serialize, has no committed snapshot, or its
-            serialized structure drifted from the committed snapshot.
-    """
-
-    entries = context.serialized_cache
-    failures: list[str] = []
-    for dag_id, entry in sorted(entries.items()):
-        if entry.error is not None:
-            failures.append(f"Dag `{dag_id}` failed to serialize: {entry.error}")
-            continue
-        current = (
-            json.dumps(
-                _normalize_serialized_dag(entry.payload()),
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
-
-        snapshot_path = payload.snapshot_dir / f"{dag_id}.json"
-        if payload.update:
-            payload.snapshot_dir.mkdir(parents=True, exist_ok=True)
-            snapshot_path.write_text(current, encoding="utf-8")
-            continue
-
-        if not snapshot_path.is_file():
-            failures.append(
-                f"Dag `{dag_id}` has no committed snapshot at '{snapshot_path}'; "
-                "regenerate with `--airflow-smoke-update`"
-            )
-            continue
-
-        committed = snapshot_path.read_text(encoding="utf-8")
-        if committed != current:
-            diff = "".join(
-                difflib.unified_diff(
-                    committed.splitlines(keepends=True),
-                    current.splitlines(keepends=True),
-                    fromfile=f"{dag_id}.json (committed)",
-                    tofile=f"{dag_id}.json (current)",
-                )
-            )
-            failures.append(f"Dag `{dag_id}` drifted from its committed snapshot:\n{diff}")
-
     if failures:
         raise SmokeCheckFailure("\n\n".join(failures))
 
@@ -1852,12 +1766,6 @@ SMOKE_CATALOG: tuple[SmokeCheck[Any], ...] = (
         run=_run_forbid_default_owner,
     ),
     SmokeCheck(
-        name="test_dag_serialization_snapshot",
-        enable=_enable_dag_serialization_snapshot,
-        marks=frozenset(),
-        run=_run_dag_serialization_snapshot,
-    ),
-    SmokeCheck(
         name="test_no_runtime_varying_dag_args",
         enable=_enable_runtime_varying_dag_args,
         marks=frozenset(),
@@ -1940,4 +1848,5 @@ __all__ = (
     "SmokeContext",
     "collect_smoke_items",
     "register_options",
+    "reject_removed_options",
 )

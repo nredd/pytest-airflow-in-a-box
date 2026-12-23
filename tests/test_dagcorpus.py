@@ -21,7 +21,6 @@ from pytest_airflow_in_a_box.fixtures import dagbag
 def _config(
     *,
     parse_timeout: object = "30",
-    snapshot_dir: object = "",
     disable: object = (),
     airflow_smoke: object = None,
     ini_smoke: object = False,
@@ -38,7 +37,6 @@ def _config(
 
     Parameters:
         parse_timeout: object containing the ``airflow_dag_parse_timeout`` ini value.
-        snapshot_dir: object containing the ``airflow_dag_snapshot_dir`` ini value.
         disable: object containing the ``airflow_smoke_disable`` ini value.
         airflow_smoke: object containing the parsed ``--airflow-smoke`` option value.
         ini_smoke: object containing the ``airflow_smoke`` ini value.
@@ -47,7 +45,7 @@ def _config(
         fanout_workers: object containing the ``airflow_dag_bag_fanout_workers`` ini value.
         fanout_min_files: object containing the ``airflow_dag_bag_fanout_min_files`` ini value.
         fanout_timeout: object containing the ``airflow_dag_bag_fanout_timeout`` ini value.
-        rootpath: pathlib.Path used to resolve a relative snapshot directory.
+        rootpath: pathlib.Path containing the configuration double's root.
 
     Returns:
         types.SimpleNamespace shaped like the configuration surface under test.
@@ -55,7 +53,6 @@ def _config(
 
     ini_values = {
         "airflow_dag_parse_timeout": parse_timeout,
-        "airflow_dag_snapshot_dir": snapshot_dir,
         "airflow_smoke_disable": list(disable) if isinstance(disable, (list, tuple)) else disable,
         "airflow_smoke": ini_smoke,
         # Parse-time secrets resolution has its own end-to-end coverage in

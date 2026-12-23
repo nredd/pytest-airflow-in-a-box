@@ -26,8 +26,6 @@ def _config(
     dag_id_pattern: object = "",
     required_dag_tags: object = (),
     forbid_default_owner: object = False,
-    airflow_smoke_update: object = None,
-    snapshot_dir: object = "",
     pools: object = (),
     forbid_variable_access: object = True,
     forbid_io: object = True,
@@ -53,8 +51,6 @@ def _config(
         dag_id_pattern: object containing the ``airflow_dag_id_pattern`` ini value.
         required_dag_tags: object containing the ``airflow_required_dag_tags`` ini value.
         forbid_default_owner: object containing the ``airflow_forbid_default_owner`` ini value.
-        airflow_smoke_update: object containing the parsed ``--airflow-smoke-update`` value.
-        snapshot_dir: object containing the ``airflow_dag_snapshot_dir`` ini value.
         pools: object containing the ``airflow_pools`` ini value.
         forbid_variable_access: object containing the
             ``airflow_forbid_top_level_variable_access`` ini value.
@@ -71,7 +67,7 @@ def _config(
         fanout_workers: object containing the ``airflow_dag_bag_fanout_workers`` ini value.
         fanout_min_files: object containing the ``airflow_dag_bag_fanout_min_files`` ini value.
         fanout_timeout: object containing the ``airflow_dag_bag_fanout_timeout`` ini value.
-        rootpath: pathlib.Path used to resolve a relative snapshot directory.
+        rootpath: pathlib.Path containing the configuration double's root.
 
     Returns:
         types.SimpleNamespace shaped like the configuration surface under test.
@@ -86,7 +82,6 @@ def _config(
         if isinstance(required_dag_tags, (list, tuple))
         else required_dag_tags,
         "airflow_forbid_default_owner": forbid_default_owner,
-        "airflow_dag_snapshot_dir": snapshot_dir,
         "airflow_pools": list(pools) if isinstance(pools, (list, tuple)) else pools,
         "airflow_forbid_top_level_variable_access": forbid_variable_access,
         "airflow_forbid_top_level_io": forbid_io,
@@ -108,7 +103,6 @@ def _config(
     }
     option_values = {
         "airflow_smoke": airflow_smoke,
-        "airflow_smoke_update": airflow_smoke_update,
         "airflow_parse_secrets": None,
         "airflow_dag_bag_fanout": fanout,
     }
@@ -534,61 +528,6 @@ def test_top_level_io_modules_reject_non_list_and_empty_names() -> None:
         smoke._top_level_io_modules(_config(io_modules="requests"))
     with pytest.raises(pytest.UsageError, match="must not contain empty module names"):
         smoke._top_level_io_modules(_config(io_modules=["requests", "  "]))
-
-
-def test_snapshot_dir_returns_none_when_unset() -> None:
-    """Return no snapshot directory when the ini value is empty."""
-
-    assert smoke._snapshot_dir(_config()) is None
-
-
-def test_snapshot_dir_resolves_relative_paths_against_rootpath() -> None:
-    """Resolve a relative snapshot directory against the configured rootpath."""
-
-    config = _config(snapshot_dir="snapshots", rootpath=Path("/repo"))
-
-    assert smoke._snapshot_dir(config) == Path("/repo/snapshots")
-
-
-def test_snapshot_dir_passes_through_absolute_paths() -> None:
-    """Leave an absolute snapshot directory unchanged."""
-
-    config = _config(snapshot_dir="/abs/snapshots", rootpath=Path("/repo"))
-
-    assert smoke._snapshot_dir(config) == Path("/abs/snapshots")
-
-
-def test_snapshot_dir_rejects_non_string() -> None:
-    """Reject a non-string ini value."""
-
-    with pytest.raises(pytest.UsageError, match="must be a path string"):
-        smoke._snapshot_dir(_config(snapshot_dir=7))
-
-
-def test_smoke_update_defaults_to_false() -> None:
-    """Return disabled when the CLI option is unset."""
-
-    assert smoke._smoke_update(_config()) is False
-
-
-def test_smoke_update_reads_configured_value() -> None:
-    """Return the configured CLI option value."""
-
-    assert smoke._smoke_update(_config(airflow_smoke_update=True)) is True
-
-
-def test_normalize_serialized_dag_strips_run_dependent_keys() -> None:
-    """Drop every run-dependent key while leaving other keys untouched."""
-
-    encoded = {
-        "dag_id": "sample",
-        "_processor_dags_folder": "/home/user/dags",
-        "fileloc": "/home/user/dags/sample.py",
-        "relative_fileloc": "sample.py",
-        "tags": ["team-a"],
-    }
-
-    assert smoke._normalize_serialized_dag(encoded) == {"dag_id": "sample", "tags": ["team-a"]}
 
 
 def _stat(file: str, seconds: float, *, dags: int = 1, tasks: int = 1) -> Any:
@@ -1722,153 +1661,6 @@ def test_variable_access_item_dedupes_by_call_span_across_frame_line_drift(
     assert "fetched variable" not in str(caught.value)
 
 
-def _snapshot_context(
-    *,
-    dags: dict[str, Any],
-    snapshot_dir: Path,
-    update: bool,
-    serialize_dag: Any = lambda _dag: {"dag_id": "irrelevant"},
-) -> tuple[smoke.SmokeContext, Any]:
-    """Build a context and payload wired to a fake serialized cache for snapshot tests.
-
-    `_run_dag_serialization_snapshot` reads `context.serialized_cache` directly and never
-    calls the Airflow Dag serializer itself, so `serialize_dag` runs here, in the test, to
-    build that cache -- no monkeypatching of `smoke` internals needed.
-
-    Parameters:
-        dags: dict[str, Any] mapping dag_id to a Dag double passed to `serialize_dag`.
-        snapshot_dir: pathlib.Path used as the committed snapshot directory.
-        update: bool indicating whether the check runs in update mode.
-        serialize_dag: Any callable serializing a Dag double into a plain dict.
-
-    Returns:
-        tuple[SmokeContext, Any] ready to pass to `_run_dag_serialization_snapshot`.
-    """
-
-    entries: dict[str, smoke.SerializedDagEntry] = {}
-    for dag_id, dag in dags.items():
-        try:
-            encoded = serialize_dag(dag)
-        except Exception as error:
-            entries[dag_id] = smoke.SerializedDagEntry(encoded=None, error=str(error), seconds=0.1)
-        else:
-            entries[dag_id] = smoke.SerializedDagEntry(encoded=encoded, error=None, seconds=0.1)
-    context = _context(serialized_cache=entries)
-    payload = smoke._SnapshotPayload(snapshot_dir=snapshot_dir, update=update)
-    return context, payload
-
-
-def test_snapshot_item_update_mode_writes_new_file(tmp_path: Path) -> None:
-    """Write a new snapshot file when none exists yet."""
-
-    snapshot_dir = tmp_path / "snapshots"
-    context, payload = _snapshot_context(
-        dags={"sample": _dag("sample")},
-        snapshot_dir=snapshot_dir,
-        update=True,
-        serialize_dag=lambda _dag: {"dag_id": "sample"},
-    )
-
-    smoke._run_dag_serialization_snapshot(context, payload)
-
-    written = (snapshot_dir / "sample.json").read_text(encoding="utf-8")
-    assert written == '{\n  "dag_id": "sample"\n}\n'
-
-
-def test_snapshot_item_update_mode_overwrites_existing_file(tmp_path: Path) -> None:
-    """Overwrite a differing committed snapshot in update mode."""
-
-    snapshot_dir = tmp_path / "snapshots"
-    snapshot_dir.mkdir()
-    (snapshot_dir / "sample.json").write_text("stale", encoding="utf-8")
-    context, payload = _snapshot_context(
-        dags={"sample": _dag("sample")},
-        snapshot_dir=snapshot_dir,
-        update=True,
-        serialize_dag=lambda _dag: {"dag_id": "sample"},
-    )
-
-    smoke._run_dag_serialization_snapshot(context, payload)
-
-    written = (snapshot_dir / "sample.json").read_text(encoding="utf-8")
-    assert written == '{\n  "dag_id": "sample"\n}\n'
-
-
-def test_snapshot_item_diff_mode_fails_when_snapshot_missing(tmp_path: Path) -> None:
-    """Fail naming the missing path and the update flag when no snapshot exists."""
-
-    snapshot_dir = tmp_path / "snapshots"
-    context, payload = _snapshot_context(
-        dags={"sample": _dag("sample")}, snapshot_dir=snapshot_dir, update=False
-    )
-
-    with pytest.raises(smoke.SmokeCheckFailure, match="has no committed snapshot") as caught:
-        smoke._run_dag_serialization_snapshot(context, payload)
-
-    assert "--airflow-smoke-update" in str(caught.value)
-
-
-def test_snapshot_item_diff_mode_passes_when_snapshot_matches(tmp_path: Path) -> None:
-    """Raise nothing when the committed snapshot matches the current serialization."""
-
-    snapshot_dir = tmp_path / "snapshots"
-    snapshot_dir.mkdir()
-    (snapshot_dir / "sample.json").write_text('{\n  "dag_id": "sample"\n}\n', encoding="utf-8")
-    context, payload = _snapshot_context(
-        dags={"sample": _dag("sample")},
-        snapshot_dir=snapshot_dir,
-        update=False,
-        serialize_dag=lambda _dag: {"dag_id": "sample"},
-    )
-
-    smoke._run_dag_serialization_snapshot(context, payload)
-
-
-def test_snapshot_item_diff_mode_fails_with_diff_on_drift(tmp_path: Path) -> None:
-    """Fail with a unified diff body naming the dag_id when content drifted."""
-
-    snapshot_dir = tmp_path / "snapshots"
-    snapshot_dir.mkdir()
-    (snapshot_dir / "sample.json").write_text('{\n  "dag_id": "sample"\n}\n', encoding="utf-8")
-    context, payload = _snapshot_context(
-        dags={"sample": _dag("sample")},
-        snapshot_dir=snapshot_dir,
-        update=False,
-        serialize_dag=lambda _dag: {"dag_id": "sample", "tags": ["new-tag"]},
-    )
-
-    with pytest.raises(smoke.SmokeCheckFailure, match=r"Dag `sample` drifted") as caught:
-        smoke._run_dag_serialization_snapshot(context, payload)
-
-    assert "-{" in str(caught.value) or "+  " in str(caught.value)
-
-
-def test_snapshot_item_aggregates_serialize_failures_without_blocking_other_dags(
-    tmp_path: Path,
-) -> None:
-    """Report a per-Dag serialize failure while still processing every other Dag."""
-
-    snapshot_dir = tmp_path / "snapshots"
-
-    def serialize_dag(dag: Any) -> dict[str, Any]:
-        if dag == "explode":
-            raise ValueError("cannot serialize a lambda")
-        return {"dag_id": "fine"}
-
-    context, payload = _snapshot_context(
-        dags={"broken": "explode", "fine": "fine"},
-        snapshot_dir=snapshot_dir,
-        update=True,
-        serialize_dag=serialize_dag,
-    )
-
-    with pytest.raises(smoke.SmokeCheckFailure, match="cannot serialize a lambda") as caught:
-        smoke._run_dag_serialization_snapshot(context, payload)
-
-    assert "Dag `broken`" in str(caught.value)
-    assert (snapshot_dir / "fine.json").is_file()
-
-
 def _write_dags(pytester: pytest.Pytester, **files: str) -> Any:
     """Create a ``dags`` directory containing the provided Dag modules.
 
@@ -2235,7 +2027,6 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
         "airflow_dag_id_pattern = ^valid_\n"
         "airflow_required_dag_tags =\n    team-a\n"
         "airflow_forbid_default_owner = true\n"
-        "airflow_dag_snapshot_dir = snapshots\n"
         "airflow_smoke_disable =\n"
         "    test_dag_bag_integrity\n"
         "    test_dag_serialization_roundtrip\n"
@@ -2248,7 +2039,6 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
         "    test_dag_id_pattern\n"
         "    test_required_dag_tags\n"
         "    test_forbid_default_owner\n"
-        "    test_dag_serialization_snapshot\n"
         "    test_no_runtime_varying_dag_args\n"
     )
 
@@ -2432,69 +2222,6 @@ def test_forbid_default_owner_policy_appears_only_when_configured(
     enabled.stdout.fnmatch_lines(["*owned by the stock*`airflow`*owner*"])
 
 
-def test_dag_snapshot_policy_appears_only_when_configured(pytester: pytest.Pytester) -> None:
-    """Collect the snapshot policy item only when its ini is set."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-
-    disabled = pytester.runpytest_subprocess("-q", "--airflow-smoke", "--dag-folder=dags")
-    disabled.assert_outcomes(passed=7)
-    assert "test_dag_serialization_snapshot" not in disabled.stdout.str()
-
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_snapshot_dir = snapshots\n")
-    enabled = pytester.runpytest_subprocess("-v", "--dag-folder=dags", "--airflow-smoke-update")
-    enabled.assert_outcomes(passed=8)
-    enabled.stdout.fnmatch_lines(["*::smoke::test_dag_serialization_snapshot PASSED*"])
-
-
-def test_dag_snapshot_update_flag_writes_snapshot_file(pytester: pytest.Pytester) -> None:
-    """Write one JSON snapshot file per Dag when `--airflow-smoke-update` is passed."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_snapshot_dir = snapshots\n")
-
-    result = pytester.runpytest_subprocess(
-        "-q", "--dag-folder=dags", "--airflow-smoke-update", "-m", "smoke"
-    )
-
-    result.assert_outcomes(passed=8)
-    snapshot_path = pytester.path / "snapshots" / "valid_dag.json"
-    assert snapshot_path.is_file()
-    assert '"dag_id": "valid_dag"' in snapshot_path.read_text(encoding="utf-8")
-
-
-def test_dag_snapshot_second_run_passes_without_update(pytester: pytest.Pytester) -> None:
-    """Pass in diff mode once a snapshot has been committed for an unchanged Dag."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_snapshot_dir = snapshots\n")
-    pytester.runpytest_subprocess(
-        "-q", "--dag-folder=dags", "--airflow-smoke-update", "-m", "smoke"
-    ).assert_outcomes(passed=8)
-
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
-
-    result.assert_outcomes(passed=8)
-
-
-def test_dag_snapshot_fails_on_drift(pytester: pytest.Pytester) -> None:
-    """Fail in diff mode once the Dag's serialized structure drifts from its snapshot."""
-
-    _write_dags(pytester, valid=VALID_DAG)
-    pytester.makeini("[pytest]\nairflow_smoke = true\nairflow_dag_snapshot_dir = snapshots\n")
-    pytester.runpytest_subprocess(
-        "-q", "--dag-folder=dags", "--airflow-smoke-update", "-m", "smoke"
-    ).assert_outcomes(passed=8)
-
-    (pytester.path / "dags" / "valid.py").write_text(
-        VALID_DAG.replace('tags=["team-a"]', 'tags=["team-b"]'), encoding="utf-8"
-    )
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
-
-    result.assert_outcomes(passed=7, failed=1)
-    result.stdout.fnmatch_lines(["*drifted from its committed snapshot*"])
-
-
 def test_smoke_marker_selects_exactly_the_bundled_items(pytester: pytest.Pytester) -> None:
     """Select exactly the bundled smoke items with `-m smoke`."""
 
@@ -2635,7 +2362,7 @@ def test_markexpr_override_reaches_every_conditional_smoke_item(
     `_SMOKE_ITEM_MARK_SETS` is derived from `SMOKE_CATALOG`'s `marks` fields, not
     hand-maintained -- but this test still pins that the derived sets match the marks a real
     collected item carries at runtime. The other `-m`-override regression tests only enable
-    the seven default-enabled checks; enabling all six opt-in ini-gated policies too (every
+    the seven default-enabled checks; enabling every opt-in ini-gated policy too (every
     item, like every other, carries only `smoke` + `timeout`) would catch a future check
     adding a mark `SMOKE_CATALOG` doesn't declare. The Dag sets an explicit
     non-stock owner so `airflow_forbid_default_owner` passes rather than exercising its
@@ -2650,7 +2377,6 @@ def test_markexpr_override_reaches_every_conditional_smoke_item(
         "airflow_dag_id_pattern = ^valid_\n"
         "airflow_required_dag_tags =\n    team-a\n"
         "airflow_forbid_default_owner = true\n"
-        "airflow_dag_snapshot_dir = snapshots\n"
         "airflow_forbid_catchup = true\n"
         "airflow_forbid_unbounded_expand = true\n"
     )
@@ -2664,17 +2390,16 @@ def test_markexpr_override_reaches_every_conditional_smoke_item(
     every_item = pytester.runpytest_subprocess(
         "-q",
         "--dag-folder=dags",
-        "--airflow-smoke-update",
         "-m",
         "smoke and timeout",
         "test_regular.py",
     )
-    every_item.assert_outcomes(passed=13, deselected=1)
+    every_item.assert_outcomes(passed=12, deselected=1)
 
     only_db_test = pytester.runpytest_subprocess(
         "-q", "--dag-folder=dags", "-m", "smoke and db_test", "test_regular.py"
     )
-    only_db_test.assert_outcomes(passed=2, deselected=12)
+    only_db_test.assert_outcomes(passed=2, deselected=11)
 
 
 def test_directory_positional_keeps_smoke_catalog(pytester: pytest.Pytester) -> None:
@@ -2969,3 +2694,37 @@ def test_top_level_io_modules_ini_replaces_the_builtin_list(
     result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
 
     result.assert_outcomes(passed=7)
+
+
+@pytest.mark.parametrize(
+    ("ini", "args", "named"),
+    [
+        ("airflow_dag_snapshot_dir = snapshots\n", (), "`airflow_dag_snapshot_dir`"),
+        ("", ("-o", "airflow_dag_snapshot_dir=snapshots"), "`airflow_dag_snapshot_dir`"),
+        ("", ("--airflow-smoke-update",), "`--airflow-smoke-update`"),
+        (
+            "airflow_smoke_disable = test_dag_serialization_snapshot\n",
+            (),
+            "`test_dag_serialization_snapshot`",
+        ),
+    ],
+)
+def test_removed_smoke_settings_are_usage_errors(
+    pytester: pytest.Pytester, ini: str, args: tuple[str, ...], named: str
+) -> None:
+    """Fail loudly on leftover configuration of a removed check, even with smoke off.
+
+    Parameters:
+        pytester: pytest.Pytester running the session with leftover configuration.
+        ini: str containing the extra ini lines.
+        args: tuple[str, ...] containing the extra command-line arguments.
+        named: str containing the leftover setting the error must name.
+    """
+
+    pytester.makeini(f"[pytest]\n{ini}")
+    pytester.makepyfile("def test_regular():\n    assert True\n")
+
+    result = pytester.runpytest_subprocess("-q", *args)
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines([f"*removed*{named}*"])

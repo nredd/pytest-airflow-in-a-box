@@ -29,7 +29,6 @@ The plugin requires no configuration.
 | Flag | Alias | Value and default | INI twin | Effect and detail |
 | --- | --- | --- | --- | --- |
 | `--airflow-smoke` | none | switch; off | `airflow_smoke` | Enables the generated smoke catalog. Its default checks initialize the database lazily. [Smoke Tests](../guide/smoke-tests.md) |
-| `--airflow-smoke-update` | none | switch; off | none | Writes configured Dag serialization snapshots instead of comparing them. It does not itself enable the catalog. [Snapshot contract](smoke.md#catalog) |
 | `--airflow-dag-bag-fanout` | none | switch; off | `airflow_dag_bag_fanout` | Parses a large portable corpus in subprocess shards. It never changes the live `dag_bag` fixture. [Fan-out](smoke.md#performance-and-parallelism) |
 
 ### Diagnostics and reports
@@ -92,7 +91,7 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 
 These values are consumed by the smoke catalog or its shared corpus builder. The
 [smoke reference](smoke.md) defines every generated item and the interactions among
-snapshots, selection, and fan-out.
+selection and fan-out.
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
@@ -109,7 +108,6 @@ snapshots, selection, and fan-out.
 | `airflow_forbid_runtime_varying_dag_args` | bool | `True` | Enables the runtime-varying Dag/task constructor argument check. |
 | `airflow_forbid_catchup` | bool | `False` | Enables the no-catchup policy. |
 | `airflow_forbid_unbounded_expand` | bool | `False` | Requires runtime-mapped tasks to set `max_active_tis_per_dag`. |
-| `airflow_dag_snapshot_dir` | string | `""` | Directory containing committed serialization snapshots. |
 | `airflow_dag_bag_fanout` | bool | `False` | Enables subprocess parsing for the portable corpus. |
 | `airflow_dag_bag_fanout_workers` | string | `0` | Non-negative worker count; `0` selects a CPU-based default. |
 | `airflow_dag_bag_fanout_min_files` | string | `200` | Non-negative file threshold below which fan-out is skipped. |
