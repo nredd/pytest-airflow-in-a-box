@@ -173,7 +173,14 @@ def _parse_timeout(config: pytest.Config) -> float:
 
 @contextlib.contextmanager
 def _parse_timeout_override(timeout: float) -> Generator[None]:
-    """Install the Airflow import timeout only for the parse."""
+    """Install the Airflow import timeout only for the parse.
+
+    Parameters:
+        timeout: float containing the per-file import timeout in seconds.
+
+    Yields:
+        None while the timeout is installed.
+    """
     name = "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"
     previous = os.environ.get(name)
     os.environ[name] = str(timeout)

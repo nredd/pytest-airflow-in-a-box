@@ -108,7 +108,11 @@ def test_dag_corpus_fixture_exposes_parsed_dags_tags_and_import_errors(
 def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
     pytester: pytest.Pytester,
 ) -> None:
-    """Dynamic fixture lookup receives the same complete corpus as static lookup."""
+    """Dynamic fixture lookup receives the same complete corpus as static lookup.
+
+    Parameters:
+        pytester: pytest.Pytester running the smoke-first fixture request.
+    """
     dag_folder = pytester.path / "dags"
     dag_folder.mkdir()
     (dag_folder / "sample.py").write_text(
@@ -143,7 +147,11 @@ def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
 
 
 def test_corpus_restores_configured_parse_timeout(pytester: pytest.Pytester) -> None:
-    """A fixture-only parse does not leak the smoke parse timeout into later tests."""
+    """A fixture-only parse does not leak the smoke parse timeout into later tests.
+
+    Parameters:
+        pytester: pytest.Pytester running the fixture-only parse.
+    """
     dag_folder = pytester.path / "dags"
     dag_folder.mkdir()
     (dag_folder / "sample.py").write_text(

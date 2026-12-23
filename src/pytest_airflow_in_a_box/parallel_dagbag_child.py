@@ -23,6 +23,7 @@ from pytest_airflow_in_a_box._compat.dagbag import build_partial_dag_bag
 from pytest_airflow_in_a_box._compat.introspection import record_secrets_lookups
 from pytest_airflow_in_a_box._compat.parse_time import ParseTimeComms
 from pytest_airflow_in_a_box.bootstrap import _state_from_environment
+from pytest_airflow_in_a_box.dagcorpus import _parse_timeout_override
 from pytest_airflow_in_a_box.parallel_dagbag import (
     SHARD_OUTPUT_PATH_ENVIRONMENT_VARIABLE,
     SHARD_SPEC_PATH_ENVIRONMENT_VARIABLE,
@@ -80,10 +81,12 @@ def main() -> int:
         # interpreter doesn't already carry, preserving relative order.
         sys.path[:0] = [entry for entry in spec.sys_path if entry not in sys.path]
         state = _state_from_environment(role="Dag bag fan-out shard")
-        os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] = str(spec.dagbag_import_timeout)
         comms = ParseTimeComms(run_root=state.root) if spec.needs_comms else None
         dag_folder = Path(spec.dag_folder)
-        with record_secrets_lookups(dag_folder) as recorded:
+        with (
+            _parse_timeout_override(spec.dagbag_import_timeout),
+            record_secrets_lookups(dag_folder) as recorded,
+        ):
             dag_bag, stats = build_partial_dag_bag(dag_folder, spec.file_paths, comms=comms)
         payload = encode_shard(
             dag_bag.dags,

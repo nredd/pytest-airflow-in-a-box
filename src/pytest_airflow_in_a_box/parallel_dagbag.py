@@ -340,8 +340,7 @@ def dagbag_import_timeout(config: pytest.Config) -> float:
 def _encode_task(task: Any) -> dict[str, Any]:
     """Encode one live operator's portable smoke-check metadata.
 
-    Mirrors `dagcorpus.py`'s own task shape exactly, since a fan-out shard's payload must
-    decode through the identical `dagcorpus._dag_corpus_from_payload`.
+    The serial and fan-out producers use this same task projection.
 
     Parameters:
         task: Any containing a live Airflow operator.
@@ -399,34 +398,32 @@ def encode_shard(
     stats: Sequence[Any],
     runtime_lookups: Sequence[Any],
 ) -> dict[str, Any]:
-    """Encode one shard's parse results as the JSON-compatible payload a child writes.
+    """Project serial or sharded parse results into a JSON-compatible payload.
 
     Parameters:
-        dags: dict[str, Any] mapping `dag_id` to live parsed Dag, from
-            `_compat.build_partial_dag_bag`.
+        dags: dict[str, Any] mapping `dag_id` to a live parsed Dag.
         import_errors: dict[str, str] mapping file path to import failure message.
-        stats: Sequence[Any] containing one `_compat.DagBagShardStat`-shaped entry per
-            shard file.
-        runtime_lookups: Sequence[Any] containing this shard's deduplicated
+        stats: Sequence[Any] containing one `_compat.DagBagShardStat`-shaped entry per file.
+        runtime_lookups: Sequence[Any] containing the parse's recorded
             `_compat.introspection.SecretsLookup`-shaped secrets lookups.
 
     Returns:
-        dict[str, Any] containing the shard's portable payload.
+        dict[str, Any] containing the portable corpus payload.
     """
 
     serializer = _get_dag_serializer() if dags else None
     serialized_dags = {}
-    for dag_id, dag in sorted(dags.items()):
+    total = len(dags)
+    for index, (dag_id, dag) in enumerate(sorted(dags.items()), start=1):
         encoded = _encode_dag(dag, serializer=serializer)
         serialized_dags[dag_id] = encoded
+        seconds = encoded["serialization_seconds"]
         if encoded["serialization_error"] is None:
-            LOGGER.info("Serialized Dag `%s` in %.3fs", dag_id, encoded["serialization_seconds"])
+            LOGGER.info(f"Serialized Dag `{dag_id}` in {seconds:.3f}s ({index}/{total})")
         else:
             LOGGER.warning(
-                "Dag `%s` failed to serialize after %.3fs: %s",
-                dag_id,
-                encoded["serialization_seconds"],
-                encoded["serialization_error"],
+                f"Dag `{dag_id}` failed to serialize after {seconds:.3f}s "
+                f"({index}/{total}): {encoded['serialization_error']}"
             )
     return {
         "import_errors": dict(import_errors),

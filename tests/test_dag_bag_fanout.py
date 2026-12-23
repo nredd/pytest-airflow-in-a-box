@@ -76,12 +76,20 @@ def test_fanout_matches_serial_and_respects_ancestor_ignore(pytester: pytest.Pyt
 
 @pytest.mark.timeout(NESTED_RUN_TIMEOUT_SECONDS)
 def test_fanout_disabled_produces_the_same_outcome(pytester: pytest.Pytester) -> None:
-    """Serially parse the same corpus, as a control for the fan-out run above."""
+    """Serially parse the same corpus and report serialization progress.
 
-    result = pytester.runpytest_subprocess("-q", "--airflow-smoke", f"--dag-folder={CORPUS}")
+    Parameters:
+        pytester: pytest.Pytester running the real smoke catalog.
+    """
+
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", f"--dag-folder={CORPUS}", "--log-cli-level=INFO"
+    )
 
     result.assert_outcomes(passed=7)
     assert "should_be_ignored" not in result.stdout.str()
+    result.stdout.fnmatch_lines(["*Serialized Dag `fanout_alpha`* (1/2)*"])
+    result.stdout.fnmatch_lines(["*Serialized Dag `fanout_beta`* (2/2)*"])
 
 
 _DUPLICATE_DAG = """

@@ -825,19 +825,19 @@ def _serialized_dag_cache(
         config: pytest.Config containing plugin options and ini values.
 
     Returns:
-        dict[str, SerializedDagEntry] mapping each selected ``dag_id`` to its outcome.
+        dict[str, SerializedDagEntry] mapping each ``dag_id`` to its outcome.
     """
 
     if SERIALIZED_DAG_CACHE_KEY in session.stash:
         return session.stash[SERIALIZED_DAG_CACHE_KEY]
 
     dag_bag = get_dag_corpus(session, config)
-    selected = sorted(dag_bag.dags)
+    dag_ids = sorted(dag_bag.dags)
 
     serialized_dag_class: Any | None = None
     entries: dict[str, SerializedDagEntry] = {}
-    total = len(selected)
-    for index, dag_id in enumerate(selected, start=1):
+    total = len(dag_ids)
+    for index, dag_id in enumerate(dag_ids, start=1):
         dag = dag_bag.dags[dag_id]
         if isinstance(dag, CorpusDag):
             entries[dag_id] = SerializedDagEntry(
@@ -865,24 +865,6 @@ def _serialized_dag_cache(
 
     session.stash[SERIALIZED_DAG_CACHE_KEY] = entries
     return entries
-
-
-def _validate_smoke_options(config: pytest.Config) -> None:
-    """Reject smoke option combinations that would silently narrow coverage.
-
-    Runs unconditionally, before `_smoke_in_scope` decides whether the catalog is even
-    collected this invocation, so a malformed `airflow_smoke_disable` is always reported --
-    a file/node-ID-scoped run that never reaches `SmokeCollector.collect()` would otherwise
-    let a typo'd item name pass through silently.
-
-    Parameters:
-        config: pytest.Config containing plugin options and ini values.
-
-    Raises:
-        pytest.UsageError: `airflow_smoke_disable` is malformed or names an unknown item.
-    """
-
-    _disabled_smoke_items(config)
 
 
 def _render_table(headers: Sequence[str], rows: Sequence[Mapping[str, str]]) -> str:
@@ -1699,7 +1681,7 @@ class SmokeContext:
         """Return the serialization outcome for every Dag.
 
         Returns:
-            dict[str, SerializedDagEntry] mapping each selected ``dag_id`` to its outcome.
+            dict[str, SerializedDagEntry] mapping each ``dag_id`` to its outcome.
         """
 
         return _serialized_dag_cache(self.session, self.config)
@@ -1933,7 +1915,7 @@ def collect_smoke_items(
 
     if not _smoke_enabled(config):
         return
-    _validate_smoke_options(config)
+    _disabled_smoke_items(config)
     if not _smoke_in_scope(config):
         LOGGER.info(f"Skipping smoke catalog: positional selection {config.args} excludes it")
         return

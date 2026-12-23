@@ -250,7 +250,11 @@ def test_parse_timeout_rejects_malformed_values(value: object, match: str) -> No
 
 @pytest.mark.parametrize("value", ["nan", "inf", "-inf", "1e999"])
 def test_parse_timeout_rejects_nonfinite_values(value: str) -> None:
-    """Reject non-finite parse timeouts with an option-specific error."""
+    """Reject non-finite parse timeouts with an option-specific error.
+
+    Parameters:
+        value: str containing a non-finite timeout.
+    """
 
     with pytest.raises(pytest.UsageError, match=r"airflow_dag_parse_timeout.*finite"):
         dagcorpus._parse_timeout(_config(parse_timeout=value))
@@ -260,13 +264,23 @@ def test_parse_timeout_rejects_nonfinite_values(value: str) -> None:
 def test_parse_timeout_override_restores_environment_on_failure(
     monkeypatch: pytest.MonkeyPatch, previous: str | None
 ) -> None:
-    """Restore both unset and configured timeouts when parsing raises."""
+    """Restore both unset and configured timeouts when parsing raises.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch isolating the environment.
+        previous: str | None containing the original timeout, if set.
+    """
     name = "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"
     monkeypatch.delenv(name, raising=False)
     if previous is not None:
         monkeypatch.setenv(name, previous)
 
     def fail_during_parse() -> None:
+        """Raise while the parse override is installed.
+
+        Raises:
+            RuntimeError: Always, to exercise restoration on failure.
+        """
         with dagcorpus._parse_timeout_override(42):
             assert os.environ[name] == "42"
             raise RuntimeError("parse failed")
@@ -337,7 +351,11 @@ def test_dag_corpus_rejects_an_unknown_artifact_version() -> None:
 
 
 def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Extract task metadata and retain one Dag's serialization failure."""
+    """Extract task metadata and retain one Dag's serialization failure.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+    """
 
     good = SimpleNamespace(
         tags={"team-a"},
@@ -356,6 +374,18 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     )
 
     def serialize(dag: object) -> dict[str, Any]:
+        """Check the restored timeout and serialize a test Dag.
+
+        Parameters:
+            dag: object identifying the Dag to serialize.
+
+        Returns:
+            dict[str, Any] containing the serialized test Dag.
+
+        Raises:
+            ValueError: The test Dag is intentionally broken.
+        """
+        assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "999"
         if dag is broken:
             raise ValueError("cannot serialize callback")
         return {"dag_id": "good"}
@@ -363,7 +393,21 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setenv("AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT", "999")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw2")
     monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
-    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
+
+    def parse(_folder: Path, **_kwargs: object) -> object:
+        """Check the scoped timeout while building the live Dag bag.
+
+        Parameters:
+            _folder: pathlib.Path containing Dag files.
+            _kwargs: dict[str, object] containing parser options.
+
+        Returns:
+            object containing the test Dag bag.
+        """
+        assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "12.5"
+        return dag_bag
+
+    monkeypatch.setattr(dagcorpus, "build_dag_bag", parse)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
         "pytest_airflow_in_a_box.parallel_dagbag._get_dag_serializer",
@@ -383,7 +427,11 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
 def test_dag_corpus_serializes_every_dag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Serialize every Dag for a fixture-only corpus."""
+    """Serialize every Dag for a fixture-only corpus.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+    """
 
     dags = {
         f"dag_{i}": SimpleNamespace(
@@ -518,7 +566,12 @@ def test_dag_corpus_skips_fanout_below_the_minimum_file_count(
 def test_dag_corpus_fanout_serializes_shared_corpus(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Use fan-out for a fixture-only corpus when enabled."""
+    """Use fan-out for a fixture-only corpus when enabled.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the test bootstrap root.
+        monkeypatch: pytest.MonkeyPatch replacing the parse boundaries.
+    """
 
     called = False
 

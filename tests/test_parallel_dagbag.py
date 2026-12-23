@@ -366,7 +366,12 @@ def test_encode_shard_includes_every_dag_task_and_stat(monkeypatch: pytest.Monke
 def test_encode_dag_records_serialization_failure(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
-    """Record a serialization failure message instead of raising."""
+    """Record a serialization failure message instead of raising.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the Dag serializer.
+        caplog: pytest.LogCaptureFixture recording the failure diagnostic.
+    """
 
     monkeypatch.setattr(
         parallel_dagbag,
@@ -381,6 +386,7 @@ def test_encode_dag_records_serialization_failure(
     assert encoded_dag["serialized"] is None
     assert encoded_dag["serialization_error"] == "cannot serialize 'alpha'"
     assert "failed to serialize" in caplog.text
+    assert "(1/1)" in caplog.text
     assert "Serialized Dag `alpha`" not in caplog.text
 
 

@@ -2106,7 +2106,11 @@ def test_smoke_disable_drops_one_item_but_keeps_serializing(pytester: pytest.Pyt
 def test_smoke_disable_every_serialization_item_still_serializes(
     pytester: pytest.Pytester,
 ) -> None:
-    """Always serialize the shared corpus even when no smoke item needs it."""
+    """Always serialize the shared corpus even when no smoke item needs it.
+
+    Parameters:
+        pytester: pytest.Pytester running the smoke catalog.
+    """
 
     _write_dags(pytester, valid=VALID_DAG)
     pytester.makeini(
@@ -2162,9 +2166,8 @@ def test_smoke_disable_rejects_unknown_item_name_even_when_out_of_scope(
 ) -> None:
     """Refuse a malformed `airflow_smoke_disable` even on a run that excludes the catalog.
 
-    `_validate_smoke_options` must run before `_smoke_in_scope` decides whether
-    `SmokeCollector.collect()` (the only other caller of `_disabled_smoke_items`) even runs --
-    otherwise a file-scoped positional would let a typo'd item name pass through silently.
+    `_disabled_smoke_items` must run before `_smoke_in_scope` decides whether the catalog
+    is collected; otherwise a file-scoped positional could hide a typo'd item name.
     """
 
     _write_dags(pytester, valid=VALID_DAG)
