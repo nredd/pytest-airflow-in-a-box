@@ -772,7 +772,7 @@ def test_rejects_release_outside_the_probe_and_degrade_window(
 def test_uncertified_v3_release_resolves_by_probing(monkeypatch: pytest.MonkeyPatch) -> None:
     """Resolve a forward uncertified 3.x release on the `PROBED` tier, skipping verification.
 
-    The fake world deliberately carries the 3.1-era shape under a fake `3.3.2` version:
+    The fake world deliberately carries the 3.1-era shape under a fake `3.3.9` version:
     on the certified tier `_verify_contract` would reject the observed
     `dag_bag_location`/`sdk_listener_manager_available` against any 3.3 row, so a
     successful resolution here proves verification is skipped and the observations win.
@@ -781,12 +781,12 @@ def test_uncertified_v3_release_resolves_by_probing(monkeypatch: pytest.MonkeyPa
         monkeypatch: pytest.MonkeyPatch installing the fake environment.
     """
 
-    _install_fake_environment(monkeypatch, "3.3.2", _fake_modules((3, 1, 0)))
+    _install_fake_environment(monkeypatch, "3.3.9", _fake_modules((3, 1, 0)))
 
     capabilities = capability_module.resolve_capabilities()
 
     assert capabilities.certification is capability_module.CertificationTier.PROBED
-    assert capabilities.release == (3, 3, 2)
+    assert capabilities.release == (3, 3, 9)
     assert capabilities.dag_bag_location is DagBagLocation.MODELS
     assert capabilities.sdk_listener_manager_available is False
     # Release-derived fields still derive from the release, not the observed world.
@@ -829,7 +829,7 @@ def test_uncertified_release_missing_symbol_still_fails(
     ("version", "expected"),
     [
         ("3.3.1", capability_module.CertificationTier.CERTIFIED),
-        ("3.4.0", capability_module.CertificationTier.PROBED),
+        ("3.4.9", capability_module.CertificationTier.PROBED),
         ("3.1.4", capability_module.CertificationTier.PROBED),
         ("3.0.2", None),
         ("4.0.0", None),
@@ -1963,6 +1963,9 @@ def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
                 (3, 2, 2),
                 (3, 3, 0),
                 (3, 3, 1),
+                (3, 3, 2),
+                (3, 4, 0),
+                (3, 4, 1),
             }
             assert resolve_capabilities() is capabilities
         """

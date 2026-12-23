@@ -83,6 +83,7 @@ class _TaskInstance:
         self.state: Any = None
         self.try_number = 0
         self.next_method: str | None = None
+        self.start_date: Any = "previously started"
 
     def refresh_from_task(self, task: Any, **kwargs: Any) -> None:
         """Attach a task while accepting release-specific keywords."""
@@ -448,6 +449,30 @@ def test_continuing_attempt_preserves_its_counter(
     run_task_instance(ti, task, session=session)
 
     assert ti.try_number == 4
+
+
+def test_never_started_successor_keeps_its_attempt_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the number an Airflow 3.4 retry or clear already assigned to its new row.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing Airflow runner doubles.
+    """
+
+    from airflow.models.taskinstance import TaskInstance
+
+    monkeypatch.setattr(TaskInstance, "working_set", True, raising=False)
+    ti: Any = _TaskInstance()
+    ti.try_number = 2
+    ti.start_date = None
+    session: Any = _Session()
+    _prepare_sdk_runner(monkeypatch, SimpleNamespace(error=None))
+
+    task: Any = object()
+    run_task_instance(ti, task, session=session)
+
+    assert ti.try_number == 2
 
 
 @pytest.mark.parametrize("raises", [False, True])

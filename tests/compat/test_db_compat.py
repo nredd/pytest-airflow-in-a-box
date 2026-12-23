@@ -92,6 +92,13 @@ def test_optional_specs_match_certified_release_shape() -> None:
         assert set(expected_presence) == set(compat_db._OPTIONAL_SPECS_V2)
     else:
         expected_presence = {
+            ("airflow.models.xcom", "XComModelV1"): minor >= (3, 4),
+            ("airflow.models.xcom", "XComModelV2"): minor >= (3, 4),
+            ("airflow.models.renderedtifields", "LegacyRenderedTaskInstanceFields"): minor >= (3, 4),
+            ("airflow.models.taskmap", "TaskMap"): minor < (3, 4),
+            ("airflow.models.taskinstancehistory", "TaskInstanceHistory"): minor < (3, 4),
+            ("airflow.models.taskinstance", "LegacyTaskDataOwner"): minor >= (3, 4),
+            ("airflow.models.dynamic_region", "DynamicRegion"): minor >= (3, 4),
             ("airflow.models.asset", "AssetPartitionDagRun"): minor >= (3, 2),
             ("airflow.models.asset", "PartitionedAssetKeyLog"): minor >= (3, 2),
             ("airflow.models.asset", "asset_trigger_association_table"): minor < (3, 2),

@@ -1416,9 +1416,26 @@ def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> No
         session.commit()
         return
 
-    from airflow.models.taskmap import TaskMap
+    from airflow.models.taskinstance import TaskInstance
 
-    TaskMap.expand_mapped_task(task, run_id, session=session)
+    if hasattr(TaskInstance, "expand_mapped_task"):
+        # 3.4 moved expansion from `TaskMap` onto the task instance; the first
+        # live instance is the placeholder, or a sibling of the missing indexes.
+        from sqlalchemy import select
+
+        first = session.scalars(
+            select(TaskInstance)
+            .filter_by(dag_id=task.dag_id, task_id=task.task_id, run_id=run_id)
+            .order_by(TaskInstance.map_index)
+            .limit(1)
+        ).first()
+        if first is not None:
+            first.task = task
+            first.expand_mapped_task(session=session)
+    else:
+        from airflow.models.taskmap import TaskMap
+
+        TaskMap.expand_mapped_task(task, run_id, session=session)
     session.commit()
 
 
@@ -1468,7 +1485,32 @@ def _delete_dag_run_rows(session: Session, run_ids: set[int], dag_id: str) -> No
         dag_run = session.get(DagRun, run_id)
         if dag_run is not None and str(dag_run.dag_id) == dag_id:
             session.delete(dag_run)
+            _delete_archived_attempts(session, dag_id, str(dag_run.run_id))
     session.flush()
+
+
+def _delete_archived_attempts(session: Session, dag_id: str, run_id: str) -> None:
+    """Delete one run's archived 3.4 attempts, which the run's cascade does not reach.
+
+    Left behind, they would seed the `try_number` of a later run reusing the ids.
+
+    Parameters:
+        session: sqlalchemy.orm.Session used for the delete; not committed here.
+        dag_id: str identifying the Dag.
+        run_id: str identifying the deleted run.
+    """
+
+    from airflow.models.taskinstance import TaskInstance
+
+    if not hasattr(TaskInstance, "working_set"):
+        return
+    from sqlalchemy import delete
+
+    session.execute(
+        delete(TaskInstance)
+        .filter_by(dag_id=dag_id, run_id=run_id)
+        .execution_options(include_all_attempts=True)
+    )
 
 
 def _delete_dag_runs(session: Session, dag_id: str, owned_run_ids: set[int]) -> None:

@@ -11,6 +11,7 @@ References:
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import re
@@ -84,6 +85,9 @@ SUPPORTED_RELEASES_BY_FAMILY: dict[AirflowFamily, tuple[Release, ...]] = {
         (3, 2, 2),
         (3, 3, 0),
         (3, 3, 1),
+        (3, 3, 2),
+        (3, 4, 0),
+        (3, 4, 1),
     ),
     AirflowFamily.V2: tuple(V2_MAX_PYTHON_BY_RELEASE),
 }
@@ -639,6 +643,45 @@ _CERTIFIED_CAPABILITIES = (
             sdk_listener_manager_available=True,
             task_instance_mutation_hook_supports_dag_run=True,
         ),
+        (3, 3, 2): _certify_v3(
+            (3, 3, 2),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
+        (3, 4, 0): _certify_v3(
+            (3, 4, 0),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
+        (3, 4, 1): _certify_v3(
+            (3, 4, 1),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
     }
 )
 _CERTIFIED_SERIALIZED_DAG_LOCATIONS = {
@@ -660,6 +703,9 @@ _CERTIFIED_SERIALIZED_DAG_LOCATIONS = {
     (3, 2, 2): _SerializedDagLocation.DEFINITIONS,
     (3, 3, 0): _SerializedDagLocation.DEFINITIONS,
     (3, 3, 1): _SerializedDagLocation.DEFINITIONS,
+    (3, 3, 2): _SerializedDagLocation.DEFINITIONS,
+    (3, 4, 0): _SerializedDagLocation.DEFINITIONS,
+    (3, 4, 1): _SerializedDagLocation.DEFINITIONS,
 }
 
 
@@ -759,6 +805,10 @@ CERTIFIED_CORE_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches
             {
                 "get_deadline_references_plugins",  # added in 3.2.2
                 "get_windows_plugins",  # added in 3.3.0
+                "_applies_to_root_models",  # added in 3.4.0
+                "_get_extra_link_class_teams",  # added in 3.4.0
+                "get_scheduling_class_teams",  # added in 3.4.0
+                "get_ui_translations",  # added in 3.4.0
             }
         ),
     ),
@@ -771,7 +821,8 @@ CERTIFIED_SDK_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches]
     PluginsManagerShape.CACHED_FUNCTIONS: CertifiedCaches(
         required=frozenset(
             {"_get_plugins", "integrate_macros_plugins", "get_hook_lineage_readers_plugins"}
-        )
+        ),
+        optional=frozenset({"get_macro_plugin_teams"}),  # added in task-sdk 1.4.0
     ),
 }
 # `_get_grouped_entry_points` itself is byte-for-byte identical on every certified
@@ -1574,7 +1625,8 @@ def _probe_executor_contract(version: str) -> ExecutorContract:
             "airflow.executors.base_executor.BaseExecutor.sentry_integration",
             error,
         )
-    if hasattr(base_executor, "supports_connection_test"):
+    # Static lookup: 3.4 turned the flag into a descriptor that warns on access.
+    if inspect.getattr_static(base_executor, "supports_connection_test", None) is not None:
         return ExecutorContract.V3_3
     return ExecutorContract.V3_2
 

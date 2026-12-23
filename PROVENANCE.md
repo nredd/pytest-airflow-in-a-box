@@ -424,6 +424,24 @@ per-release branch was needed there.
 No proprietary source code, credentials, hostnames, internal paths, or private repository history
 may be included in this project.
 
+## Airflow 3.4 adaptations
+
+- `_compat/dagbag.py::_list_definition_files` is adapted from
+  `airflow.dag_processing.dagbag.DagBag._find_definitions` (3.4.1): listing through the
+  importer registry and mapping each definition or import error to its enclosing file.
+- `_compat/dag.py::expand_mapped_task_instances` follows
+  `DagRun.schedule_tis`' expansion through `TaskInstance.expand_mapped_task` (3.4.1).
+- `_compat/db.py` follows 3.4.1's storage split: `XComModel` is a read-only union of
+  `XComModelV1`/`XComModelV2`, and archived `TaskInstance` attempts are only visible with
+  the `include_all_attempts` execution option.
+- `_compat/taskrun.py::run_task_instance` keeps the `try_number` that 3.4.1's
+  `TaskInstance.prepare_db_for_next_try` already assigned to a successor attempt.
+
+Sources: [dagbag.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/dag_processing/dagbag.py),
+[dagrun.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/dagrun.py),
+[taskinstance.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/taskinstance.py),
+[xcom.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/xcom.py).
+
 ## References
 
 - Apache Airflow: https://github.com/apache/airflow

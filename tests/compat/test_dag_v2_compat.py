@@ -888,7 +888,7 @@ class _FakeV2CleanupSession:
     def get(self, model: Any, key: Any) -> Any:
         name = getattr(model, "__name__", str(model))
         if name == "DagRun":
-            return SimpleNamespace(kind=f"{name}:{key}", dag_id=self.run_dag_id)
+            return SimpleNamespace(kind=f"{name}:{key}", dag_id=self.run_dag_id, run_id="run")
         return SimpleNamespace(kind=f"{name}:{key}")
 
     def delete(self, row: Any) -> None:

@@ -8,6 +8,7 @@ References:
 
 from __future__ import annotations
 
+import os
 import time
 from datetime import timedelta
 from pathlib import Path
@@ -164,6 +165,8 @@ def list_dag_file_paths(path: str | Path, *, safe_mode: bool = False) -> list[st
     still runs unmodified on 3.2+ (confirmed against the installed 3.3.0, mirrored at
     ``airflow.utils.file.find_dag_file_paths``), but calling it unconditionally on every
     release would silently miss a file only a custom-registered importer surfaces there.
+    3.4 moved the registry to ``airflow.sdk.importers``, which lists definitions rather
+    than files; see `_list_definition_files`.
 
     Parameters:
         path: str | pathlib.Path naming an existing Dag directory or Dag file.
@@ -187,9 +190,46 @@ def list_dag_file_paths(path: str | Path, *, safe_mode: bool = False) -> list[st
         from airflow.utils.file import list_py_file_paths
 
         return list_py_file_paths(resolved_path, safe_mode=safe_mode)
-    from airflow.dag_processing.importers import get_importer_registry
+    try:
+        from airflow.dag_processing.importers import get_importer_registry
+    except ImportError:
+        return _list_definition_files(resolved_path, safe_mode=safe_mode)
 
     return get_importer_registry().list_dag_files(resolved_path, safe_mode=safe_mode)
+
+
+def _list_definition_files(path: Path, *, safe_mode: bool) -> list[str]:
+    """List the files behind Airflow 3.4's Dag definitions, without importing them.
+
+    Adapted from `DagBag._find_definitions`; see PROVENANCE.md. A zip member or a
+    discovery error resolves to its enclosing file, so a shard parsing that file
+    records the same error a serial parse would.
+
+    Parameters:
+        path: pathlib.Path naming a resolved Dag directory or file.
+        safe_mode: bool passed to the importers' content heuristic.
+
+    Returns:
+        list[str] containing each file once, in discovery order.
+    """
+
+    from airflow.dag_processing.bundles.local import LocalDagBundle
+    from airflow.sdk.importers import DagImportError, get_importer_registry
+    from airflow.utils.file import find_enclosing_file
+
+    bundle = LocalDagBundle(name="dags-folder", path=os.fspath(path))
+    files: dict[str, None] = {}
+    for _importer, item in get_importer_registry().list_dag_definitions(
+        bundle, safe_mode=safe_mode
+    ):
+        if isinstance(item, DagImportError):
+            location = path / item.source_reference
+        else:
+            location = Path(repr(item))
+        enclosing = find_enclosing_file(location)
+        if enclosing is not None:
+            files[os.fspath(enclosing)] = None
+    return list(files)
 
 
 def build_partial_dag_bag(

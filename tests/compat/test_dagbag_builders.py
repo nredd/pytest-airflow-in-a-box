@@ -226,6 +226,65 @@ def test_list_dag_file_paths_dispatches_on_dag_processing_location(
     assert stub_file_discovery_modules.list_py_file_paths == []
 
 
+def test_list_dag_file_paths_lists_definition_files_without_a_file_registry(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Resolve Airflow 3.4 definitions, members, and errors to their files once each."""
+
+    archive = tmp_path / "packaged.zip"
+    plain = tmp_path / "plain.py"
+    archive.write_bytes(b"")
+    plain.write_text("")
+
+    class _ImportError:
+        def __init__(self, source_reference: str) -> None:
+            self.source_reference = source_reference
+
+    class _Definition:
+        def __init__(self, location: Path) -> None:
+            self.location = location
+
+        def __repr__(self) -> str:
+            return str(self.location)
+
+    items = [
+        _Definition(plain),
+        _Definition(archive / "a.py"),
+        _Definition(archive / "b.py"),
+        _ImportError("plain.py"),
+        _Definition(tmp_path / "gone" / "missing.py"),
+    ]
+
+    class _Registry:
+        def list_dag_definitions(self, bundle: Any, *, safe_mode: bool) -> Any:
+            assert (bundle.path, safe_mode) == (str(tmp_path.resolve()), False)
+            return [(None, item) for item in items]
+
+    bundles = ModuleType("airflow.dag_processing.bundles.local")
+    bundles.__dict__["LocalDagBundle"] = lambda *, name, path: SimpleNamespace(path=path)
+    importers = ModuleType("airflow.sdk.importers")
+    importers.__dict__["DagImportError"] = _ImportError
+    importers.__dict__["get_importer_registry"] = _Registry
+    utils_file = ModuleType("airflow.utils.file")
+    utils_file.__dict__["find_enclosing_file"] = lambda path: next(
+        (candidate for candidate in (path, *path.parents) if candidate.is_file()), None
+    )
+    monkeypatch.setitem(sys.modules, "airflow.dag_processing.importers", None)
+    monkeypatch.setitem(sys.modules, "airflow.dag_processing.bundles.local", bundles)
+    monkeypatch.setitem(sys.modules, "airflow.sdk.importers", importers)
+    monkeypatch.setitem(sys.modules, "airflow.utils.file", utils_file)
+    monkeypatch.setattr(
+        dagbag_module,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(dag_bag_location=DagBagLocation.DAG_PROCESSING),
+    )
+
+    result = list_dag_file_paths(tmp_path)
+
+    assert result == [str(plain.resolve()), str(archive.resolve())]
+
+
 def test_list_dag_file_paths_rejects_special_files(tmp_path: Path) -> None:
     """Reject a location that is neither a directory nor a regular file."""
 

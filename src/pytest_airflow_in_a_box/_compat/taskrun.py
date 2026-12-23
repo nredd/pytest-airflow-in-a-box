@@ -285,6 +285,11 @@ def _run_sdk_task_instance(
     # The in-process runner serves the Execution API through separate DB sessions.
     active_session.commit()
     previous_state = ti.state
+    # 3.4 stores attempts as rows: a retry or clear yields a successor that
+    # already carries its `try_number` and has never started.
+    fresh_successor = (
+        hasattr(TaskInstance, "working_set") and ti.try_number > 0 and ti.start_date is None
+    )
     should_run = ti.check_and_change_state_before_execution(
         ignore_depends_on_past=ignore_depends_on_past,
         ignore_task_deps=ignore_task_deps,
@@ -307,7 +312,7 @@ def _run_sdk_task_instance(
     # The scheduler normally advances this when scheduling a new attempt. This
     # runner bypasses scheduling, but resumed/deferred/already-scheduled work must
     # keep its existing attempt number.
-    if not ti.next_method and previous_state not in {
+    if not (ti.next_method or fresh_successor) and previous_state not in {
         TaskInstanceState.SCHEDULED,
         TaskInstanceState.QUEUED,
         TaskInstanceState.RUNNING,
