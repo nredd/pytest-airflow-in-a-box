@@ -364,3 +364,26 @@ def test_action_report_flags_survive_disabled_builtin_plugins(
     assert sorted(path.name for path in reports.iterdir()) == sorted(
         file for owner, file in owners.items() if owner not in disabled
     )
+
+
+def test_registration_does_not_parse_other_plugins_required_flags(
+    pytester: pytest.Pytester,
+) -> None:
+    """Leave another plugin's required flag to the real command-line parse.
+
+    Parameters:
+        pytester: pytest.Pytester driving a real subprocess run.
+    """
+
+    pytester.syspathinsert()
+    pytester.makepyfile(
+        required_flag_plugin="""
+        def pytest_addoption(parser):
+            parser.addoption("--needed", required=True)
+        """
+    )
+    pytester.makepyfile(test_one="def test_one():\n    pass\n")
+
+    result = pytester.runpytest_subprocess("-p", "required_flag_plugin", "--needed=yes")
+
+    result.assert_outcomes(passed=1)

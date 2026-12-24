@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import logging
 import re
 from datetime import timedelta
@@ -2370,3 +2371,14 @@ def test_ini_is_set_treats_a_conversion_failure_as_set(error: type[Exception]) -
     config: Any = SimpleNamespace(getini=getini)
 
     assert smoke._ini_is_set(config, "airflow_dag_bag_fanout") is True
+
+
+def test_smoke_check_keeps_its_positional_field_order() -> None:
+    """Keep the exported `SmokeCheck` constructible by position."""
+
+    assert [field.name for field in dataclasses.fields(smoke.SmokeCheck)] == [
+        "name",
+        "enable",
+        "marks",
+        "run",
+    ]

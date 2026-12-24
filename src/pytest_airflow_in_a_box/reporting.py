@@ -17,6 +17,8 @@ References:
 
 from __future__ import annotations
 
+import argparse
+import contextlib
 import logging
 import os
 from pathlib import Path
@@ -40,29 +42,27 @@ def register_disabled_builtin_options(parser: pytest.Parser) -> None:
 
     `-p no:junitxml` or `-p no:logging` on the command line leaves their flags
     unregistered, so the `--junit-xml`/`--log-file` flags the composite action puts in
-    `PYTEST_ADDOPTS` would be a usage error. A `-p no:` from ini or `PYTEST_ADDOPTS`
-    keeps the builtin's own registration, which is left alone. The stand-ins use their
-    own destinations, so ``log_file``/``xmlpath`` still mean "the builtin is loaded".
+    `PYTEST_ADDOPTS` would be a usage error. A flag that is already registered stays with
+    its owner: the registration conflict is the detection, so nothing parses the command
+    line before every plugin has declared its options. The stand-ins use their own
+    destinations, so ``log_file``/``xmlpath`` still mean "the builtin is loaded".
 
     Parameters:
         parser: pytest.Parser receiving the stand-in options.
     """
 
-    registered = vars(parser.parse_known_args([]))
     group = parser.getgroup("airflow-in-a-box")
-    if "xmlpath" not in registered:
-        group.addoption(
-            "--junit-xml", dest="airflow_ignored_xmlpath", help="Ignored: `junitxml` is disabled."
-        )
-    if "log_file" not in registered:
-        group.addoption(
-            "--log-file", dest="airflow_ignored_log_file", help="Ignored: `logging` is disabled."
-        )
-        group.addoption(
-            "--log-file-level",
-            dest="airflow_ignored_log_file_level",
-            help="Ignored: `logging` is disabled.",
-        )
+    for flag, destination, owner in (
+        ("--junit-xml", "xmlpath", "junitxml"),
+        ("--log-file", "log_file", "logging"),
+        ("--log-file-level", "log_file_level", "logging"),
+    ):
+        with contextlib.suppress(argparse.ArgumentError):
+            group.addoption(
+                flag,
+                dest=f"airflow_ignored_{destination}",
+                help=f"Ignored: `{owner}` is disabled.",
+            )
 
 
 def worker_suffixed_path(path: Path, worker: str) -> Path:

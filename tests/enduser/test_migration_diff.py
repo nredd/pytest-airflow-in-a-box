@@ -351,3 +351,28 @@ def test_recording_lists_each_dag_file_once(pytester: pytest.Pytester, location:
     assert [line for line in result.stdout.lines if "dag-import" in line] == [
         "dags/a.py::smoke::dag-import"
     ]
+
+
+def test_recording_skips_a_self_referential_symlink(pytester: pytest.Pytester) -> None:
+    """Collect the real Dag files beside a symlink that points at itself.
+
+    Parameters:
+        pytester: pytest.Pytester running the collect-only session.
+    """
+
+    dags = pytester.mkdir("dags")
+    (dags / "a.py").write_text("x = 1\n")
+    (dags / "loop.py").symlink_to("loop.py")
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        "--dag-folder=dags",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    assert [line for line in result.stdout.lines if "dag-import" in line] == [
+        "dags/a.py::smoke::dag-import"
+    ]

@@ -1319,24 +1319,7 @@ class SmokeContext:
 
 
 @dataclass(frozen=True)
-class _ItemCheck(Generic[T]):
-    """Describe how to mark and run one synthetic smoke item.
-
-    Parameters:
-        name: str containing the item's collected node name (e.g. `test_forbid_catchup`).
-        marks: frozenset[str] naming extra marks beyond the `smoke`/`timeout` pair every item
-            carries (e.g. ``{"db_test"}``).
-        run: Callable[[SmokeContext, T], None] executing the check; raises `SmokeCheckFailure`
-            on failure.
-    """
-
-    name: str
-    marks: frozenset[str]
-    run: Callable[[SmokeContext, T], None]
-
-
-@dataclass(frozen=True)
-class SmokeCheck(_ItemCheck[T]):
+class SmokeCheck(Generic[T]):
     """One catalog entry: how to gate, mark, and run a single bundled smoke check.
 
     `enable` folds the check's own ini/CLI reading together with whatever gating condition
@@ -1348,32 +1331,46 @@ class SmokeCheck(_ItemCheck[T]):
         name: str containing the item's collected node name (e.g. `test_forbid_catchup`).
         enable: Callable[[pytest.Config], T | None] resolving the check's payload, or ``None``
             when disabled.
+        marks: frozenset[str] naming extra marks beyond the `smoke`/`timeout` pair every item
+            carries (e.g. ``{"db_test"}``).
+        run: Callable[[SmokeContext, T], None] executing the check; raises `SmokeCheckFailure`
+            on failure.
     """
 
+    name: str
     enable: Callable[[pytest.Config], T | None]
+    marks: frozenset[str]
+    run: Callable[[SmokeContext, T], None]
 
 
 class _CatalogItem(pytest.Item):
-    """Generic pytest Item running one `SmokeCheck` or per-file import check."""
+    """Generic pytest Item running one smoke check or per-file import check."""
 
     def __init__(
-        self, *, name: str, parent: SmokeCollector, check: _ItemCheck[Any], payload: Any
+        self,
+        *,
+        name: str,
+        parent: SmokeCollector,
+        marks: frozenset[str],
+        run: Callable[[SmokeContext, Any], None],
+        payload: Any,
     ) -> None:
-        """Create the item, apply its marks, and store its check and resolved payload.
+        """Create the item, apply its marks, and store its callable and resolved payload.
 
         Parameters:
             name: str containing the pytest item name.
             parent: SmokeCollector that collected this item.
-            check: _ItemCheck[Any] naming the check this item runs.
-            payload: Any containing the value handed to `check.run`.
+            marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
+            run: Callable[[SmokeContext, Any], None] executing the check.
+            payload: Any containing the value handed to `run`.
         """
 
         super().__init__(name=name, parent=parent)
-        self.check = check
+        self.check_run = run
         self.payload = payload
         self.add_marker(pytest.mark.smoke)
         self.add_marker(pytest.mark.timeout(_smoke_item_timeout(self.config)))
-        for mark in check.marks:
+        for mark in marks:
             self.add_marker(getattr(pytest.mark, mark))
 
     def runtest(self) -> None:
@@ -1383,7 +1380,7 @@ class _CatalogItem(pytest.Item):
             SmokeCheckFailure: The check failed.
         """
 
-        self.check.run(SmokeContext(session=self.session, config=self.config), self.payload)
+        self.check_run(SmokeContext(session=self.session, config=self.config), self.payload)
 
     def repr_failure(
         self,
@@ -1491,14 +1488,9 @@ class SmokeCollector(pytest.Collector):
             payload = check.enable(self.config)
             if check.name in disabled or payload is None:
                 continue
-            yield _CatalogItem.from_parent(self, name=check.name, check=check, payload=payload)
-
-
-_DAG_FILE_CHECK: Final[_ItemCheck[Path]] = _ItemCheck(
-    name="dag-import",
-    marks=frozenset({"db_test"}),
-    run=_run_dag_file_import,
-)
+            yield _CatalogItem.from_parent(
+                self, name=check.name, marks=check.marks, run=check.run, payload=payload
+            )
 
 
 def _candidate_dag_files(location: Path) -> list[Path]:
@@ -1525,10 +1517,11 @@ def _candidate_dag_files(location: Path) -> list[Path]:
             directories.clear()
             continue
         visited.add(real_root)
+        # `is_file` drops symlink loops, which `resolve` raises on before Python 3.13.
         found.update(
-            Path(root, name).resolve()
+            path.resolve()
             for name in files
-            if Path(name).suffix.lower() in {".py", ".zip"}
+            if (path := Path(root, name)).suffix.lower() in {".py", ".zip"} and path.is_file()
         )
     return sorted(found)
 
@@ -1555,7 +1548,11 @@ def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[
             session, name="smoke", nodeid=f"{relative.as_posix()}::smoke"
         )
         yield _CatalogItem.from_parent(
-            collector, name=_DAG_FILE_CHECK.name, check=_DAG_FILE_CHECK, payload=path
+            collector,
+            name="dag-import",
+            marks=frozenset({"db_test"}),
+            run=_run_dag_file_import,
+            payload=path,
         )
 
 
