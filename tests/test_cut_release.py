@@ -147,21 +147,19 @@ def _make_sandbox(
     )
 
 
-def _run_cut_release(
-    sandbox: ReleaseSandbox, version: str = TARGET_VERSION
-) -> subprocess.CompletedProcess[str]:
+def _run_cut_release(sandbox: ReleaseSandbox, *args: str) -> subprocess.CompletedProcess[str]:
     """Run the real `cut_release.py` inside the sandbox with the stubs ahead of real tools.
 
     Parameters:
         sandbox: ReleaseSandbox describing the staged project and stub directory.
-        version: str passed as the script's sole argument.
+        args: str arguments for the script, defaulting to the target version alone.
 
     Returns:
         subprocess.CompletedProcess[str] carrying the script's status and output.
     """
     env = os.environ | {"PATH": f"{sandbox.bin_dir}{os.pathsep}{os.environ['PATH']}"}
     return subprocess.run(
-        [sys.executable, str(SCRIPT_PATH), version],
+        [sys.executable, str(SCRIPT_PATH), *(args or (TARGET_VERSION,))],
         cwd=sandbox.project,
         env=env,
         check=False,
@@ -173,11 +171,43 @@ def _run_cut_release(
 pytestmark = pytest.mark.skipif(shutil.which("sh") is None, reason="requires a POSIX shell")
 
 
+@pytest.mark.parametrize(
+    ("args", "init_version", "expected_status"),
+    [
+        pytest.param([], CURRENT_VERSION, 0, id="files-agree"),
+        pytest.param([f"v{CURRENT_VERSION}"], CURRENT_VERSION, 0, id="tag-agrees"),
+        pytest.param([], TARGET_VERSION, 1, id="files-disagree"),
+        pytest.param([f"v{TARGET_VERSION}"], CURRENT_VERSION, 1, id="tag-disagrees"),
+        pytest.param([""], CURRENT_VERSION, 1, id="empty-tag"),
+    ],
+)
+def test_check_compares_versions_without_mutating(
+    tmp_path: Path, args: list[str], init_version: str, expected_status: int
+) -> None:
+    """Report agreement through the exit status alone, touching nothing.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the sandbox root.
+        args: list[str] following `--check`.
+        init_version: str written into the sandbox's `__init__.py`.
+        expected_status: int exit status the script must return.
+    """
+    sandbox = _make_sandbox(tmp_path, init_version=init_version)
+
+    result = _run_cut_release(sandbox, "--check", *args)
+
+    assert result.returncode == expected_status
+    assert ("version mismatch" in result.stderr) == bool(expected_status)
+    assert result.stdout == ""
+    assert sandbox.commit_log_path.read_text(encoding="utf-8") == ""
+    assert sandbox.push_log_path.read_text(encoding="utf-8") == ""
+
+
 def test_rejects_a_malformed_version_before_touching_anything(tmp_path: Path) -> None:
     """Reject a non-semver argument without invoking git or uv at all."""
     sandbox = _make_sandbox(tmp_path)
 
-    result = _run_cut_release(sandbox, version="not-a-version")
+    result = _run_cut_release(sandbox, "not-a-version")
 
     assert result.returncode != 0
     assert "usage:" in result.stderr
@@ -188,7 +218,7 @@ def test_rejects_a_trailing_newline_in_the_version(tmp_path: Path) -> None:
     """Reject a version argument with a trailing newline instead of matching it loosely."""
     sandbox = _make_sandbox(tmp_path)
 
-    result = _run_cut_release(sandbox, version=f"{TARGET_VERSION}\n")
+    result = _run_cut_release(sandbox, f"{TARGET_VERSION}\n")
 
     assert result.returncode != 0
     assert "usage:" in result.stderr
@@ -232,7 +262,7 @@ def test_non_newer_version_aborts(tmp_path: Path) -> None:
     """Refuse to cut a version that is not newer than the current one."""
     sandbox = _make_sandbox(tmp_path, current_version="2.0.0", init_version="2.0.0")
 
-    result = _run_cut_release(sandbox, version="1.5.0")
+    result = _run_cut_release(sandbox, "1.5.0")
 
     assert result.returncode != 0
     assert "is not newer than" in result.stderr

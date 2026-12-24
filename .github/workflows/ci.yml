@@ -33,14 +33,6 @@ jobs:
         run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
       - name: Sync dependencies
         run: uv sync --locked
-      - name: Check lockfile
-        run: uv lock --check
-      - name: Check formatting
-        run: uv run ruff format --check .
-      - name: Lint
-        run: uv run ruff check .
-      - name: Type check
-        run: uv run ty check
       - name: Check repository hooks
         env:
           CHANGELOG_BASE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
@@ -257,15 +249,20 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - name: Install uv
         run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      # Shared by the three coverage legs: `musl` and `postgres` alias this script and
+      # differ only in `env`. POSIX `sh`, because the Alpine container has no bash.
       - name: Create constrained environment
         env:
           AIRFLOW_VERSION: ${{ matrix.airflow-version }}
-        run: |
-          uv venv --python "$PYTHON_VERSION" .venv-ci
+          AIRFLOW_FAMILY: ${{ matrix.airflow-family }}
+          PYTEST_SPEC: ${{ matrix.pytest-spec }}
+          EXTRAS: xdist
+        run: &constrained-env |
+          uv venv --python "${BASE_PYTHON:-$PYTHON_VERSION}" .venv-ci
           curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
             "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
             --output airflow-constraints.txt
-          if [ "${{ matrix.airflow-family }}" = "airflow2" ]; then
+          if [ "${AIRFLOW_FAMILY:-}" = "airflow2" ]; then
             # Two-pass install (#41): Airflow under its constraints first, then the
             # plugin without them -- 2.x constraints pin pytest as low as 7.4.4,
             # below the plugin's `pytest>=8` floor. pytest gets an explicit ceiling
@@ -274,16 +271,16 @@ jobs:
             uv pip install --python .venv-ci/bin/python \
               --constraint airflow-constraints.txt \
               "apache-airflow==${AIRFLOW_VERSION}"
-            uv pip install --python .venv-ci/bin/python --editable ".[xdist]" "pytest>=8,<9"
+            uv pip install --python .venv-ci/bin/python --editable ".[${EXTRAS}]" "pytest>=8,<9"
           else
             uv pip install --python .venv-ci/bin/python \
               --constraint airflow-constraints.txt \
-              --editable ".[xdist]" \
+              --editable ".[${EXTRAS}]" \
               "apache-airflow-core==${AIRFLOW_VERSION}" \
               "apache-airflow-providers-sqlite>=4.1,<5"
           fi
-          if [ -n "${{ matrix.pytest-spec }}" ]; then
-            uv pip install --python .venv-ci/bin/python "${{ matrix.pytest-spec }}"
+          if [ -n "${PYTEST_SPEC:-}" ]; then
+            uv pip install --python .venv-ci/bin/python "$PYTEST_SPEC"
           fi
           # The nested changelog tests exercise pytest-cov and towncrier.
           uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
@@ -334,20 +331,10 @@ jobs:
         env:
           AIRFLOW_VERSION: "3.3.0"
           PYTHON_VERSION: "3.12"
-        run: |
-          uv venv --python "$(command -v python)" .venv-ci
-          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-            "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
-            --output airflow-constraints.txt
-          uv pip install --python .venv-ci/bin/python \
-            --constraint airflow-constraints.txt \
-            --editable ".[xdist]" \
-            "apache-airflow-core==${AIRFLOW_VERSION}" \
-            "apache-airflow-providers-sqlite>=4.1,<5"
-          # Keep the musl suite's test tools identical to the regular legs.
-          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
-          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
-          .venv-ci/bin/python scripts/install_coverage_pth.py
+          # The container's own interpreter.
+          BASE_PYTHON: /usr/local/bin/python
+          EXTRAS: xdist
+        run: *constrained-env
       - name: Run tests
         env:
           COVERAGE_PROCESS_START: ${{ github.workspace }}/pyproject.toml
@@ -441,19 +428,8 @@ jobs:
         env:
           AIRFLOW_VERSION: "3.3.0"
           PYTHON_VERSION: "3.12"
-        run: |
-          uv venv --python "$PYTHON_VERSION" .venv-ci
-          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-            "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
-            --output airflow-constraints.txt
-          uv pip install --python .venv-ci/bin/python \
-            --constraint airflow-constraints.txt \
-            --editable ".[postgres,xdist]" \
-            "apache-airflow-core==${AIRFLOW_VERSION}" \
-            "apache-airflow-providers-sqlite>=4.1,<5"
-          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
-          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
-          .venv-ci/bin/python scripts/install_coverage_pth.py
+          EXTRAS: postgres,xdist
+        run: *constrained-env
       - name: Run tests
         # This leg buys real-integration confidence (FK-enforced `clear_db`
         # order, `dag_maker`/`run_ti`/`api_test` parity on a real server), not

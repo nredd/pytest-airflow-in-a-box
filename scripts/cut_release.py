@@ -5,6 +5,9 @@ job, running from a clean checkout of `main` authenticated with a PAT (not `GITH
 so the resulting push/tag trigger `ci.yml`/`cd.yml` normally. `make release` remains
 the separate local/manual fallback for tagging an already-bumped `main`.
 
+`--check [TAG]` only verifies that the two version files, and the release tag when given,
+agree; `make release` and `cd.yml`'s publish build both call it.
+
 `bump_version` is idempotent -- if `pyproject.toml` and `__init__.py` already read the
 target version (a retry after a prior run pushed the version bump but died before the tag
 push), it skips straight to `build_changelog`/tagging instead of failing on an empty commit.
@@ -99,6 +102,29 @@ def init_version() -> str:
     if match is None:
         raise RuntimeError(f"could not find __version__ assignment in '{INIT_FILE}'")
     return match.group("version")
+
+
+def check_versions(tag: str | None = None) -> int:
+    """Verify that the version files, and optionally a release tag, agree.
+
+    Parameters:
+        tag: str | None containing the release tag, e.g. "v0.10.0", or None to compare
+            only the two version files.
+
+    Returns:
+        int process exit status, zero when every version matches.
+
+    Raises:
+        RuntimeError: `INIT_FILE` has no `__version__` assignment.
+        subprocess.CalledProcessError: `uv version --short` failed.
+    """
+    project, init = pyproject_version(), init_version()
+    expected = project if tag is None else tag.removeprefix("v")
+    if project == expected and init == expected:
+        return 0
+    tagged = "" if tag is None else f"tag='{tag}' "
+    LOGGER.error(f"version mismatch: {tagged}pyproject.toml='{project}' __init__.py='{init}'")
+    return 1
 
 
 def working_tree_is_clean() -> bool:
@@ -199,14 +225,17 @@ def main(argv: list[str]) -> int:
     """Bump the version, build the changelog, and push a release commit + tag to `main`.
 
     Parameters:
-        argv: list[str] containing the target version as its sole element, e.g. "0.10.0".
+        argv: list[str] containing the target version as its sole element, e.g. "0.10.0",
+            or `--check` optionally followed by a release tag to verify versions only.
 
     Returns:
         int process exit status, zero on success.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s")
+    if argv[:1] == ["--check"] and len(argv) <= 2:
+        return check_versions(argv[1] if len(argv) == 2 else None)
     if len(argv) != 1 or not VERSION_PATTERN.match(argv[0]):
-        LOGGER.error("usage: cut_release.py X.Y.Z")
+        LOGGER.error("usage: cut_release.py X.Y.Z | --check [TAG]")
         return 1
     version = argv[0]
     tag = f"v{version}"

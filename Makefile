@@ -52,12 +52,8 @@ docs-serve:  ## Serve the documentation site locally with live reload
 
 release:  ## Build the changelog from fragments, tag the current version, and print the gh release command (does not publish)
 	@set -eu; \
+	uv run python scripts/cut_release.py --check; \
 	pyproject_version="$$(uv version --short --color never)"; \
-	init_version="$$(sed -n 's/^__version__ = "\(.*\)"$$/\1/p' src/pytest_airflow_in_a_box/__init__.py)"; \
-	if [ "$$pyproject_version" != "$$init_version" ]; then \
-		echo "version mismatch: pyproject.toml=$$pyproject_version __init__.py=$$init_version" >&2; \
-		exit 1; \
-	fi; \
 	if [ -n "$$(git status --porcelain -- . ':!changelog.d' ':!CHANGELOG.md')" ]; then \
 		echo "working tree is not clean" >&2; \
 		exit 1; \

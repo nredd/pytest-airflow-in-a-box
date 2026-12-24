@@ -82,15 +82,7 @@ jobs:
       - name: Verify the release tag matches the package version
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: |
-          set -euo pipefail
-          tag_version="${TAG#v}"
-          pyproject_version="$(uv version --short --color never)"
-          init_version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/pytest_airflow_in_a_box/__init__.py)"
-          if [ "$tag_version" != "$pyproject_version" ] || [ "$tag_version" != "$init_version" ]; then
-            echo "version mismatch: tag=$tag_version pyproject.toml=$pyproject_version __init__.py=$init_version" >&2
-            exit 1
-          fi
+        run: uv run python scripts/cut_release.py --check "$TAG"
       - name: Verify CI is green for this commit
         timeout-minutes: 105
         # Release publication is gated on the exact commit's main push, including
@@ -127,9 +119,11 @@ jobs:
         run: |
           set -euo pipefail
           wheel="$(ls dist/*.whl)"
-          python -m zipfile -l "$wheel" | grep -q 'pytest_airflow_in_a_box/py.typed'
-          python -m zipfile -l "$wheel" | grep -q 'painbox/py.typed'
-          python -m zipfile -l "$wheel" | grep -q 'entry_points.txt'
+          # Listed once: under `pipefail`, piping into `grep -q` races its early exit.
+          listing="$(python -m zipfile -l "$wheel")"
+          grep -q 'pytest_airflow_in_a_box/py.typed' <<<"$listing"
+          grep -q 'painbox/py.typed' <<<"$listing"
+          grep -q 'entry_points.txt' <<<"$listing"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
