@@ -36,15 +36,17 @@ def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str])
     """Recognize the version and changelog changes made by the release cutter.
 
     Parameters:
-        base: str containing the base commit.
+        base: str containing the base commit or ref whose merge-base with `HEAD` is compared.
         changes: list[tuple[str, str]] of Git statuses and paths.
         types: set[str] of configured towncrier fragment types.
 
     Returns:
-        bool True when only release-cut files changed and the source diff is version-only.
+        bool True when only release-cut files changed and the source diff against the
+            merge-base is version-only.
 
     Raises:
-        subprocess.CalledProcessError: A version file cannot be read from Git.
+        subprocess.CalledProcessError: The merge-base cannot be resolved or a version file
+            cannot be read from Git.
     """
     required = {("M", INIT_FILE), ("M", "pyproject.toml"), ("M", "uv.lock")}
     changes_set = set(changes)
@@ -54,8 +56,14 @@ def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str])
     fragments = {item for item in rest if item[0] == "D" and is_fragment(item[1], types)}
     if rest != fragments | ({("M", "CHANGELOG.md")} if fragments else set()):
         return False
+    merge_base = subprocess.run(
+        ["git", "merge-base", base, "HEAD"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout.strip()
     versions = []
-    for revision in (base, "HEAD"):
+    for revision in (merge_base, "HEAD"):
         text = subprocess.run(
             ["git", "show", f"{revision}:{INIT_FILE}"],
             capture_output=True,
