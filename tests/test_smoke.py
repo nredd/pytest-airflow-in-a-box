@@ -2315,6 +2315,14 @@ def test_top_level_io_modules_ini_replaces_the_builtin_list(
             ("-o", "airflow_secrets_backend_kwargs={}"),
             "`airflow_secrets_backend_kwargs`*`secrets.backend_kwargs`",
         ),
+        ("airflow_serialization_sample_size = 5\n", (), "`airflow_serialization_sample_size`"),
+        ("airflow_serialization_sample_seed = 1\n", (), "`airflow_serialization_sample_seed`"),
+        ("airflow_environments =\n    lab = x\n", (), "`airflow_environments`*skipif"),
+        (
+            "airflow_collect_dags_folder = dags\n",
+            (),
+            "`airflow_collect_dags_folder`*`--airflow-smoke --dag-folder=PATH`",
+        ),
     ],
 )
 def test_removed_smoke_settings_are_usage_errors(
@@ -2398,16 +2406,21 @@ def test_smoke_check_keeps_its_positional_field_order() -> None:
     ]
 
 
-def test_doctor_rejects_a_removed_ini_option(pytester: pytest.Pytester) -> None:
+@pytest.mark.parametrize(
+    "name",
+    ["airflow_executor", "airflow_environments", "airflow_collect_dags_folder"],
+)
+def test_doctor_rejects_a_removed_ini_option(pytester: pytest.Pytester, name: str) -> None:
     """Fail the diagnostic run on leftover configuration instead of reporting around it.
 
     Parameters:
         pytester: pytest.Pytester running the diagnostic with a leftover option.
+        name: str naming the leftover ini option.
     """
 
-    pytester.makeini("[pytest]\nairflow_executor = LocalExecutor\n")
+    pytester.makeini(f"[pytest]\n{name} = x\n")
 
     result = pytester.runpytest_subprocess("--airflow-doctor")
 
     assert result.ret == pytest.ExitCode.USAGE_ERROR
-    result.stderr.fnmatch_lines(["*removed*`airflow_executor`*"])
+    result.stderr.fnmatch_lines([f"*removed*`{name}`*"])

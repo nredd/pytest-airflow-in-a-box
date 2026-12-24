@@ -143,21 +143,6 @@ def test_removed_environment_marker_errors_instead_of_running(
     result.stdout.fnmatch_lines(["*Marker `environment` was removed*"])
 
 
-def test_removed_environment_ini_option_is_a_usage_error(pytester: pytest.Pytester) -> None:
-    """Reject a leftover `airflow_environments` ini line.
-
-    Parameters:
-        pytester: pytest.Pytester running the nested session.
-    """
-
-    pytester.makeini("[pytest]\nairflow_environments =\n    lab = sentinel\n")
-
-    result = pytester.runpytest_subprocess("-q")
-
-    assert result.ret == pytest.ExitCode.USAGE_ERROR
-    result.stderr.fnmatch_lines(["*`airflow_environments` was removed*"])
-
-
 def _family_marked_item(marks: dict[str, pytest.Mark]) -> Any:
     """Create a minimal item double carrying zero or more family markers.
 

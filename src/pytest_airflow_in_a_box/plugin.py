@@ -86,7 +86,6 @@ from pytest_airflow_in_a_box.markers import (
     DATABASE_MARKER_NAMES,
     apply_family_gate,
     register_markers,
-    reject_removed_environment_ini,
     reject_removed_environment_marker,
 )
 from pytest_airflow_in_a_box.migration_strict import (
@@ -220,12 +219,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default="metastore",
     )
     parser.addini(
-        "airflow_environments",
-        "Removed; setting it is an error.",
-        type="linelist",
-        default=[],
-    )
-    parser.addini(
         "airflow_pools",
         "Pools seeded before `test_pool_references_exist` runs, as `name = slots` lines.",
         type="linelist",
@@ -353,7 +346,6 @@ def pytest_configure(config: pytest.Config) -> None:
     _airflow_home.resolve_retention_policy(config)
     _airflow_home.resolve_retention_count(config)
     register_markers(config)
-    reject_removed_environment_ini(config)
     validate_configure(config)
     smoke.reject_removed_options(config)
     validate_smoke_conflict(config)

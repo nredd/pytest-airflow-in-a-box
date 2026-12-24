@@ -116,23 +116,6 @@ def reject_removed_environment_marker(item: MarkedNode) -> None:
         )
 
 
-def reject_removed_environment_ini(config: pytest.Config) -> None:
-    """Reject the removed `airflow_environments` ini option.
-
-    Parameters:
-        config: pytest.Config containing the parsed ini configuration.
-
-    Raises:
-        pytest.UsageError: The option is still set.
-    """
-
-    if config.getini("airflow_environments"):
-        raise pytest.UsageError(
-            "Ini option `airflow_environments` was removed with the `environment` marker; "
-            "delete it and use `pytest.mark.skipif`"
-        )
-
-
 def apply_family_gate(item: pytest.Item) -> None:
     """Skip one test whose required Airflow family is not installed.
 
@@ -189,7 +172,6 @@ __all__ = (
     "apply_family_gate",
     "read_bool_marker",
     "register_markers",
-    "reject_removed_environment_ini",
     "reject_removed_environment_marker",
     "would_family_gate",
 )

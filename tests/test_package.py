@@ -141,7 +141,6 @@ def test_public_surface_is_explicit() -> None:
         "apply_family_gate",
         "read_bool_marker",
         "register_markers",
-        "reject_removed_environment_ini",
         "reject_removed_environment_marker",
         "would_family_gate",
     )

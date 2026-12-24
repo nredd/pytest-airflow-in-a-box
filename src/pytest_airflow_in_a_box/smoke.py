@@ -58,13 +58,17 @@ SERIALIZED_DAG_CACHE_KEY = pytest.StashKey[dict[str, "SerializedDagEntry"]]()
 SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
 
 # TODO(redd): Delete these and `reject_removed_options` after one release,
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/406
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/415
 # https://github.com/nredd/pytest-airflow-in-a-box/issues/416
 # https://github.com/nredd/pytest-airflow-in-a-box/issues/421
 _REPLACED_INI_OPTIONS: Final[dict[str, str]] = {
-    "airflow_executor": "core.executor",
-    "airflow_xcom_backend": "core.xcom_backend",
-    "airflow_secrets_backend": "secrets.backend",
-    "airflow_secrets_backend_kwargs": "secrets.backend_kwargs",
+    "airflow_executor": "declare `core.executor` in `airflow_config`",
+    "airflow_xcom_backend": "declare `core.xcom_backend` in `airflow_config`",
+    "airflow_secrets_backend": "declare `secrets.backend` in `airflow_config`",
+    "airflow_secrets_backend_kwargs": "declare `secrets.backend_kwargs` in `airflow_config`",
+    "airflow_environments": "use `pytest.mark.skipif`",
+    "airflow_collect_dags_folder": "run `--airflow-smoke --dag-folder=PATH`",
 }
 _REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
     "airflow_dag_snapshot_dir",
@@ -77,6 +81,8 @@ _REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
     "airflow_dag_bag_fanout_workers",
     "airflow_dag_bag_fanout_min_files",
     "airflow_dag_bag_fanout_timeout",
+    "airflow_serialization_sample_size",
+    "airflow_serialization_sample_seed",
 )
 _UNSET: Final[object] = object()
 _REMOVED_FLAGS: Final[tuple[str, ...]] = (
@@ -290,6 +296,8 @@ def reject_removed_options(config: pytest.Config) -> None:
         pytest.UsageError: A removed ini key, flag, or `airflow_smoke_disable` name is set.
 
     References:
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/406
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/415
         https://github.com/nredd/pytest-airflow-in-a-box/issues/416
         https://github.com/nredd/pytest-airflow-in-a-box/issues/421
     """
@@ -303,8 +311,8 @@ def reject_removed_options(config: pytest.Config) -> None:
         if config.getoption(flag.lstrip("-").replace("-", "_"))
     ]
     leftovers += [
-        f"ini option `{name}` (declare `{option}` in `airflow_config`)"
-        for name, option in _REPLACED_INI_OPTIONS.items()
+        f"ini option `{name}` ({replacement})"
+        for name, replacement in _REPLACED_INI_OPTIONS.items()
         if _ini_is_set(config, name)
     ]
     disabled = config.getini("airflow_smoke_disable")
@@ -315,10 +323,8 @@ def reject_removed_options(config: pytest.Config) -> None:
     ]
     if leftovers:
         raise pytest.UsageError(
-            f"Delete removed configuration: {', '.join(leftovers)}; replacements are in "
-            "the changelog entries for "
-            "https://github.com/nredd/pytest-airflow-in-a-box/issues/416 and "
-            "https://github.com/nredd/pytest-airflow-in-a-box/issues/421"
+            f"Delete removed configuration: {', '.join(leftovers)}; see the changelog for "
+            "replacements"
         )
 
 
