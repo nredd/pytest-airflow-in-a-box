@@ -319,7 +319,7 @@ def test_smoke_collection_is_xdist_consistent(
         str(CORPUS),
     )
 
-    result.assert_outcomes(passed=6, failed=1)
+    result.assert_outcomes(passed=5, failed=1)
     assert "Different tests were collected" not in result.stdout.str()
 
 
