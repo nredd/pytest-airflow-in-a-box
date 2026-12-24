@@ -80,8 +80,7 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 ### Smoke catalog
 
 These values are consumed by the smoke catalog or its shared corpus builder. The
-[smoke reference](smoke.md) defines every generated item and the interactions among
-selection.
+[smoke reference](smoke.md) defines every generated item.
 
 | Option | Type | Default | Effect |
 | --- | --- | --- | --- |
@@ -106,7 +105,7 @@ values are usage errors rather than failures during database bootstrap.
 ## Relevant pytest and companion-plugin flags
 
 These flags are not owned by `pytest-airflow-in-a-box`. They appear here because the plugin
-changes their defaults, reads them, or coordinates behavior around them. See pytest's
+reads them, or coordinates behavior around them. See pytest's
 [complete command-line reference](https://docs.pytest.org/en/stable/reference/reference.html#command-line-flags)
 for everything else.
 

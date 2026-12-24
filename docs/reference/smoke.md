@@ -1,6 +1,6 @@
 # Smoke catalog and corpus mechanics
 
-The [Smoke Tests guide](../guide/smoke-tests.md) helps you choose between the catalog,
+The [Smoke Tests guide](../guide/smoke-tests.md) helps you choose between the catalog
 and coverage. This page defines every generated item and the shared
 `DagCorpus` that makes corpus-wide checks portable.
 
@@ -15,8 +15,8 @@ project root as a source file. No generated file is added to your project:
 | Item | Enabled when | Contract |
 | --- | --- | --- |
 | `test_dag_bag_integrity` | Always | Import succeeds, `dag_id`s are unique, and every file stays within the parse timeout. Files above the slowpoke threshold emit `SlowDagParseWarning`; all timings are logged slowest-first. |
-| `test_dag_serialization_roundtrip` | Always | Every selected Dag serializes and deserializes through the installed scheduler representation. |
-| `test_schedule_sanity` | Always | Every selected, scheduled Dag can compute its first automated run after deserialization. |
+| `test_dag_serialization_roundtrip` | Always | Every Dag serializes and deserializes through the installed scheduler representation. |
+| `test_schedule_sanity` | Always | Every scheduled Dag can compute its first automated run after deserialization. |
 | `test_pool_references_exist` | Always | Every task names an existing pool. `airflow_pools` can seed additional `name = slots` rows. |
 | `test_no_top_level_variable_access` | `airflow_forbid_top_level_variable_access = true` (default) | AST and runtime interception find no Variable or Connection lookup during import. |
 | `test_no_top_level_io` | `airflow_forbid_top_level_io = true` (default) | Statically resolvable calls into configured I/O modules do not run during import. |

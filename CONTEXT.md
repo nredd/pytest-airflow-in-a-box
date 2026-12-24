@@ -8,7 +8,7 @@ instances, and a live REST API. Architectural decisions live in `docs/adr/`.
 
 **Smoke check**:
 One bundled, opt-in policy assertion over a parsed Dag corpus (e.g. "no Dag enables
-`catchup`", "every `dag_id` matches a configured pattern"). Declared as a `SmokeCheck` entry
+`catchup`", "every task names an existing pool"). Declared as a `SmokeCheck` entry
 in `SMOKE_CATALOG` (`smoke.py`); collected as a "smoke item" -- the term still used in
 `airflow_smoke_disable`'s help text and error messages, since that option names collected
 items, not catalog entries.

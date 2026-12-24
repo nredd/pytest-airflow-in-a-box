@@ -9,7 +9,7 @@ or a broken serialization. Choose the corpus-wide tool by the result you need:
 | `pytest-cov` | Which Dag lines did the suite execute? | `--cov=dags` |
 
 The catalog shares one portable `DagCorpus` across its checks. See the
-[catalog reference](../reference/smoke.md) for every check, option, and scaling control.
+[catalog reference](../reference/smoke.md) for every check and option.
 
 ## Turn on the catalog
 
@@ -18,7 +18,7 @@ pytest --airflow-smoke --dag-folder=dags/
 ```
 
 For a repository default, set `airflow_smoke = true` and `airflow_dags_folder = dags/`.
-The catalog checks imports and duplicate IDs, serialization, scheduling, pools, top-level
+The catalog checks imports and duplicate IDs, serialization, scheduling, pools, and top-level
 secrets or I/O. An opt-in policy covers catchup. Disable policies your repository does not share.
 
 Each enabled check is a separate `<installed-smoke.py>::smoke::<check-name>` test and JUnit

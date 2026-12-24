@@ -114,7 +114,7 @@ positionally and deliberately tolerates a name or arity mismatch that pluggy's o
 registration would hard-error on for the plugin entry-point path -- confirmed by reading
 `airflow-core/src/airflow/policies.py` directly at commit
 `1438ea3587031417cc85d74323235cf087a058fb` (tag `3.3.0`). `docs/guide/custom-components.md`'s
-Policy checks section cites this as the reason `policy-unknown-hookspec`/
+"Observability components" section cites this as the reason `policy-unknown-hookspec`/
 `policy-argument-name-mismatch` -- which model the plugin entry-point path pluggy actually
 validates -- do not cover a plain `airflow_local_settings.py` function.
 
@@ -285,7 +285,7 @@ same live object (state included), never as a freshly-constructed one, and an in
 plugins-folder LISTENER survives teardown because the cached, never-cleared listener managers are
 resolved (built, if nothing had yet) at sandbox construction before the listener snapshot is taken,
 so a listener the plugins-folder scan integrated is part of the restored snapshot -- documented in
-`docs/guide/custom-components.md`'s "Hazards at the sandbox seam".
+`docs/guide/custom-components-wiring.md`'s "Sandbox edges".
 
 `airflow.listeners.listener.get_listener_manager` and `airflow.sdk.listener.get_listener_manager` are
 BOTH `functools.cache`-decorated on the installed 3.3.0 (confirmed by `hasattr(get_listener_manager,
@@ -328,9 +328,6 @@ may be included in this project.
 
 ## Airflow 3.4 adaptations
 
-- `_compat/dagbag.py::_list_definition_files` is adapted from
-  `airflow.dag_processing.dagbag.DagBag._find_definitions` (3.4.1): listing through the
-  importer registry and mapping each definition or import error to its enclosing file.
 - `_compat/dag.py::expand_mapped_task_instances` follows
   `DagRun.schedule_tis`' expansion through `TaskInstance.expand_mapped_task` (3.4.1).
 - `_compat/db.py` follows 3.4.1's storage split: `XComModel` is a read-only union of
@@ -339,8 +336,7 @@ may be included in this project.
 - `_compat/taskrun.py::run_task_instance` keeps the `try_number` that 3.4.1's
   `TaskInstance.prepare_db_for_next_try` already assigned to a successor attempt.
 
-Sources: [dagbag.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/dag_processing/dagbag.py),
-[dagrun.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/dagrun.py),
+Sources: [dagrun.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/dagrun.py),
 [taskinstance.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/taskinstance.py),
 [xcom.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/xcom.py).
 
@@ -385,6 +381,3 @@ Sources: [dagbag.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/s
 - pytest plugin documentation: https://docs.pytest.org/en/stable/how-to/writing_plugins.html
 - `apache-airflow-core` 3.1.0 wheel (module-globals plugins-manager shape; downloaded and introspected directly, not browsed on GitHub): https://pypi.org/project/apache-airflow-core/3.1.0/#files
 - `apache-airflow-task-sdk` 1.1.0 wheel (no `plugins_manager.py`/`listener.py` at all, paired with `apache-airflow-core` 3.1.0 per its own `Requires-Dist`; downloaded and introspected directly): https://pypi.org/project/apache-airflow-task-sdk/1.1.0/#files
-- Dag processing, `DagBag.collect_dags`/`process_file` and the importer registry (3.3.0, installed): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/airflow-core/src/airflow/dag_processing/dagbag.py and https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/airflow-core/src/airflow/dag_processing/importers/base.py
-- Dag processing, `DagBag.collect_dags`' relative-fileloc computation (3.2.0, downloaded and introspected directly): https://pypi.org/project/apache-airflow-core/3.2.0/#files
-- Models `DagBag.collect_dags`/`process_file` and `airflow.utils.file.list_py_file_paths`/`find_dag_file_paths` (3.1.0, downloaded and introspected directly): https://pypi.org/project/apache-airflow-core/3.1.0/#files

@@ -1,5 +1,8 @@
 # Collapse the smoke catalog's 14 Item classes into one data-driven SmokeCheck catalog
 
+**Amendment (2026-12-23):** Later removals leave 7 entries in `SMOKE_CATALOG`; the counts below
+are historical.
+
 Before this change, one conceptual smoke check was spread across five hand-synced places: a
 `pytest.Item` subclass per check (14 total, each repeating the same `__init__`/`reportinfo`
 boilerplate), a branch in `SmokeCollector.collect()`'s ~70-line if-chain, a

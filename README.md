@@ -131,7 +131,7 @@ listed in [Markers](https://nredd.github.io/pytest-airflow-in-a-box/reference/ma
 
 Also in the box: corpus smoke checks (`--airflow-smoke`), a disposable metadata database, an
 isolated `AIRFLOW_HOME`, report artifacts that survive `-n auto`, a
-[GitHub Action](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/github-action/), and an
+[GitHub Action](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/github-action/), and
 Airflow 2-to-3 migration recording and comparison tools.
 
 ## Documentation
