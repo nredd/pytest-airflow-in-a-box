@@ -1,15 +1,14 @@
 """Static conformance checks for custom Airflow components.
 
 Covers timetables, listeners, executors, XCom backends, weight strategies, notifiers,
-secrets backends, policies, plugins, and providers. Most of these carry no base class
+secrets backends, policies, and plugins. Most of these carry no base class
 enforcement at all -- `BaseExecutor` is not an ABC, `Timetable` is a `typing.Protocol`, a
 listener or a policy hookimpl carries no base class whatsoever -- so a shape bug in any
 of them ships silently and only fails once a scheduler, worker, or the Dag processor
 actually exercises it. `check_component` runs a battery of pure, additive checks against
-a class, an already-built instance, or (for providers) a `get_provider_info`-shaped
-callable, and reports every problem found; a wrong or overly strict check can report a
-false problem, but it can never raise on the component itself or break an
-otherwise-passing suite.
+a class or an already-built instance, and reports every problem found; a wrong or overly
+strict check can report a false problem, but it can never raise on the component itself
+or break an otherwise-passing suite.
 
 No Airflow bootstrap, metadata database, or cache is touched, and this module -- like its
 private registry in `pytest_airflow_in_a_box._compat.components` -- never imports Airflow
@@ -25,7 +24,6 @@ References:
     https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/secrets-backend/index.html
     https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/cluster-policies.html
     https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/plugins.html
-    https://airflow.apache.org/docs/apache-airflow-providers/index.html
 """
 
 from __future__ import annotations
@@ -107,8 +105,7 @@ class ComponentReport:
 def check_component(component: object, *, kind: ComponentKind | None = None) -> ComponentReport:
     """Run every applicable static conformance check against one component.
 
-    Accepts a bare class, an already-built instance, or (for a provider) a plain
-    `get_provider_info`-shaped callable interchangeably, and never constructs or calls
+    Accepts a bare class or an already-built instance, and never constructs or calls
     a class itself, so it is safe to call on a `Timetable`, listener, `BaseExecutor`, or
     similar subclass whose constructor is not side-effect-free or takes required
     arguments. Checks are additive: each reports the problems it finds and never raises
@@ -117,14 +114,12 @@ def check_component(component: object, *, kind: ComponentKind | None = None) -> 
     turns a report into a test failure.
 
     Parameters:
-        component: object containing the class, instance, or (for a provider) callable
-            to check.
+        component: object containing the class or instance to check.
         kind: ComponentKind | None selecting which checks to run. None classifies
             `component` itself: by nominal base-class inheritance for most kinds, by
             carrying at least one `@hookimpl`-decorated method for a listener or policy,
-            by the same duck typing Airflow's own `is_valid_plugin` uses for a plugin, or
-            by being a callable named `get_provider_info` for a provider. Pass an
-            explicit kind to force a check set regardless of how `component` classifies
+            or by the same duck typing Airflow's own `is_valid_plugin` uses for a plugin.
+            Pass an explicit kind to force a check set regardless of how `component` classifies
             -- for example, a purely duck-typed listener that does not match any
             classifier on its own.
 
@@ -148,12 +143,6 @@ def check_component(component: object, *, kind: ComponentKind | None = None) -> 
         if kind_value in applicable_kinds
         for problem in checker(component)
     )
-    # `component`'s own `__name__` names a provider callable ("get_provider_info") far
-    # more usefully than `_as_type(component).__name__` ever could -- for a callable
-    # that is neither a class nor a built instance, `_as_type` can only fall back to the
-    # unhelpful generic `type(component).__name__` ("function"). A class or instance is
-    # unaffected: a class's own `__name__` already equals `_as_type(component).__name__`
-    # exactly, and a plain instance has no `__name__` of its own to prefer.
     component_name = getattr(component, "__name__", None) or component_type.__name__
     return ComponentReport(
         component_name=component_name,

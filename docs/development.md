@@ -54,9 +54,7 @@ logging, `xdist`, and REST API CRUD.
 Provider discovery: `tests/enduser/test_isolated_discovery.py` (marked
 `airflow_isolated`) registers a provider's `apache_airflow_provider` entry point through a
 synthetic distribution in a one-shot child process and resolves it through a live
-`ProvidersManager`, and `check_component`'s `ComponentKind.PROVIDER` checks catch the same
-discovery failure modes statically -- see
-[provider checks](guide/custom-components.md#distribution-components).
+`ProvidersManager`. See the [isolated discovery recipe](guide/custom-components-wiring.md#isolated-entry-point-discovery).
 
 ## Concurrent local runs
 

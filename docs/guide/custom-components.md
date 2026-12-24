@@ -13,14 +13,14 @@ def test_my_timetable_conforms():
 ```
 
 Use this check for timetables, listeners, executors, XCom backends, priority-weight strategies,
-notifiers, secrets backends, policies, plugins, and providers. Test operators, hooks, sensors,
+notifiers, secrets backends, policies, and plugins. Test operators, hooks, sensors,
 and `@task` decorators through the [fidelity ladder](ladder.md) instead.
 
 ## Choose the component kind
 
-`check_component` normally detects the kind from inheritance, Airflow's pluggy markers, plugin
-shape, or a callable named `get_provider_info`. Pass a class or an existing instance; the
-checker never constructs a class, so required and side-effectful constructors are safe.
+`check_component` normally detects the kind from inheritance, Airflow's pluggy markers, or
+plugin shape. Pass a class or an existing instance; the checker never constructs a class, so
+required and side-effectful constructors are safe.
 
 Force the kind when the component is intentionally duck-typed or still incomplete:
 
@@ -32,8 +32,7 @@ report = check_component(MyListener, kind=ComponentKind.LISTENER)
 
 This matters because an unrecognized component returns a clean report: no applicable checks is
 not the same as a validated contract. `ComponentKind` contains `TIMETABLE`, `LISTENER`,
-`EXECUTOR`, `XCOM`, `WEIGHT_STRATEGY`, `NOTIFIER`, `SECRETS_BACKEND`, `POLICY`, `PLUGIN`, and
-`PROVIDER`.
+`EXECUTOR`, `XCOM`, `WEIGHT_STRATEGY`, `NOTIFIER`, `SECRETS_BACKEND`, `POLICY`, and `PLUGIN`.
 
 ## The report
 
@@ -71,7 +70,6 @@ Every `ComponentProblem.code` value is part of the diagnostic contract:
 | Secrets backend | `secrets-backend-raises-on-miss` |
 | Policy | `policy-unknown-hookspec`, `policy-argument-name-mismatch` |
 | Plugin | `plugin-name-missing` |
-| Provider | `provider-info-schema`, `provider-package-name-mismatch`, `provider-no-entry-point` |
 
 ### Timetables
 
@@ -107,13 +105,8 @@ are not policy components.
 - **Secrets backends:** declared lookup return types that exclude `None`. The checker never
   calls a backend or fabricates credentials, so an unannotated lookup produces no finding.
 - **Plugins:** a missing plugin name.
-- **Providers:** the installed provider-info schema, package-name agreement, and the
-  `apache_airflow_provider` entry point.
 
-Pass the provider's `get_provider_info` callable, not its result. The schema check invokes it
-because `ProvidersManager` does too. Package and entry-point checks are skipped when the
-callable cannot be attributed to an installed distribution. Use an isolated process to prove
-the entry point itself resolves; see
+For provider packages, test discovery with `airflow_isolated` and `ProvidersManager`; see
 [Registration and packaging](custom-components-wiring.md#isolated-entry-point-discovery).
 
 ## Shape is not registration

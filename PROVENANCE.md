@@ -80,16 +80,15 @@ and the installed `3.2.0` wheel confirms the old path is fully removed there, re
 one that exists.
 
 `src/pytest_airflow_in_a_box/_compat/components.py`'s XCom backend, weight strategy, notifier,
-secrets backend, policy, plugin, and provider conformance checks, plus
+secrets backend, policy, and plugin conformance checks, plus
 `_compat/capabilities.py::_probe_task_instance_mutation_hook_supports_dag_run`, are independently
 authored -- no Apache Airflow function body is copied or adapted. Their embedded facts were
 transcribed by reading Apache Airflow source directly (and, for the two cross-release behavioral
 facts below, by running the real installed code), not derived from documentation. Verified against
 `airflow-core/src/airflow/policies.py`, `airflow-core/src/airflow/plugins_manager.py`,
 `airflow-core/src/airflow/task/priority_strategy.py`, `task-sdk/src/airflow/sdk/bases/xcom.py`,
-`task-sdk/src/airflow/sdk/bases/notifier.py`, `airflow-core/src/airflow/secrets/base_secrets.py`,
-`airflow-core/src/airflow/providers_manager.py`, and
-`airflow-core/src/airflow/provider_info.schema.json`, all at commit
+`task-sdk/src/airflow/sdk/bases/notifier.py`, and `airflow-core/src/airflow/secrets/base_secrets.py`,
+all at commit
 `1438ea3587031417cc85d74323235cf087a058fb` (tag `3.3.0`), cross-checked against the same paths at
 commit `54bd5d8cd9f6f477cc83445737614dec81c4323c` (tag `3.1.0`) and commit
 `3bc3ccfacc3dec9f359a3b153bfd4fc706c661ba` (tag `3.2.0`) by installing the real `3.1.0` and `3.2.0`
@@ -133,31 +132,11 @@ exists on 3.1.x, and never calls `AirflowPlugin.validate()` itself (unlike the r
 `is_valid_plugin`), since that can raise `AirflowPluginException` and a `check_component` classifier
 or checker must never raise on the checked component.
 
-`airflow._shared.providers_discovery.providers_discovery.discover_all_providers_from_packages`
-(inline as `ProvidersManager._discover_all_providers_from_packages` on the installed 3.1.0, before
-the `_shared` split) raises `ValueError` when a discovered distribution's canonicalized name
-disagrees with the `get_provider_info()` dict's own `package-name` field, and
-`ProvidersManager._create_provider_info_schema_validator` resolves the validator via
-`jsonschema.validators.validator_for(schema)`, both confirmed identical on all three installed
-wheels; `_check_provider_info_schema` mirrors that exact validator construction and reads the
-schema from the installed `airflow` package directly via `importlib.resources.files("airflow")`
-rather than embedding a copy, so it always validates against whichever schema the resolved release
-actually ships (the schema's own optional fields grew between `3.1.0` and `3.2.0`, confirmed by
-diffing the two installed copies).
-
 `BaseSecretsBackend.get_conn_value`'s own docstring ("If the client your secrets backend uses
 already returns a python dict, you should override ``get_connection`` instead") and the installed
 `airflow.secrets.environment_variables.EnvironmentVariablesBackend` overriding `get_conn_value`
 rather than `get_connection` are both confirmed on the installed 3.3.0; `_SECRETS_BACKEND_GETTERS`
 includes `get_conn_value` on that basis, not `get_connection` alone.
-
-`_distribution_editable_roots` reads a `.pth` file's own line content -- confirmed against this
-project's own real `uv pip install -e .` install (`pytest_airflow_in_a_box.pth`, whose one line is
-the absolute path to `src/`, not the project root PEP 610's `direct_url.json` would otherwise
-suggest) -- rather than PEP 610's `direct_url.json` project root, since the latter over-attributes:
-a `src/`-layout package (this project included) is editable-exposed only under `src/`, and a
-sibling directory sharing the same project root (`tests/`, another package in a workspace) is not
-actually reachable through the installed `.pth` redirect at all.
 
 `src/pytest_airflow_in_a_box/_compat/components.py`'s runtime component sandbox (the seam
 functions, cache-enumeration certification, and every snapshot/restore function backing
@@ -391,9 +370,6 @@ Sources: [dagbag.py](https://github.com/apache/airflow/blob/3.4.1/airflow-core/s
 - BaseXCom (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/task-sdk/src/airflow/sdk/bases/xcom.py
 - BaseNotifier, covering apache/airflow#64649 (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/task-sdk/src/airflow/sdk/bases/notifier.py
 - BaseSecretsBackend (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/airflow-core/src/airflow/secrets/base_secrets.py
-- Provider discovery, package-name validation and schema (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/shared/providers_discovery/src/airflow_shared/providers_discovery/providers_discovery.py
-- Provider discovery, inline on `ProvidersManager` (3.1.0): https://github.com/apache/airflow/blob/54bd5d8cd9f6f477cc83445737614dec81c4323c/airflow-core/src/airflow/providers_manager.py
-- Provider info schema (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/airflow-core/src/airflow/provider_info.schema.json
 - Plugins manager, core cache functions (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/airflow-core/src/airflow/plugins_manager.py
 - Plugins manager, Task SDK cache functions (3.3.0): https://github.com/apache/airflow/blob/1438ea3587031417cc85d74323235cf087a058fb/task-sdk/src/airflow/sdk/plugins_manager.py
 - Plugins manager, nine core cache functions (3.2.0): https://github.com/apache/airflow/blob/3bc3ccfacc3dec9f359a3b153bfd4fc706c661ba/airflow-core/src/airflow/plugins_manager.py

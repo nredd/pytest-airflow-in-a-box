@@ -1,16 +1,12 @@
 """Static conformance checks for custom Airflow components.
 
 Covers timetables, listeners, executors, XCom backends, weight strategies, notifiers,
-secrets backends, policies, plugins, and providers. Most of these carry no enforcement
+secrets backends, policies, and plugins. Most of these carry no enforcement
 at class-creation time at all -- `Timetable` is a `typing.Protocol`, `BaseExecutor` is
 not an ABC, a listener or policy hookimpl carries no base class whatsoever -- so a bug
 ships and only fails once a scheduler, worker, or the Dag processor actually exercises
-it. Every checker here is a pure function over a class, an instance, or (for providers) a
-plain callable: no Airflow bootstrap or metadata database is touched, and Airflow itself
-is imported only inside a checker body, never at module scope. The provider checks are
-the one exception to "no cache": attributing a callable to its owning distribution scans
-every installed distribution's file manifest, so that index is built once per process and
-reused (see `_DISTRIBUTION_INDEX`) rather than rescanned on every `check_component()` call.
+it. Checkers do not bootstrap Airflow or touch the metadata database, and Airflow itself
+is imported only inside a checker body, never at module scope.
 
 The registry is a flat, appendable list of `(kind, check_name, checker)` rows.
 `pytest_airflow_in_a_box.components.check_component` iterates it generically -- filtering
@@ -25,7 +21,6 @@ References:
     https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/secrets-backend/index.html
     https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/cluster-policies.html
     https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/plugins.html
-    https://airflow.apache.org/docs/apache-airflow-providers/index.html
     https://pluggy.readthedocs.io/en/stable/
 """
 
@@ -37,11 +32,9 @@ import logging
 import sys
 from dataclasses import dataclass
 from enum import Enum, StrEnum
-from importlib import import_module, metadata
+from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
-
-from packaging.utils import canonicalize_name
 
 from pytest_airflow_in_a_box._compat.capabilities import (
     CERTIFIED_CORE_PLUGINS_MANAGER_CACHES,
@@ -112,7 +105,6 @@ class ComponentKind(StrEnum):
     SECRETS_BACKEND = "secrets-backend"
     POLICY = "policy"
     PLUGIN = "plugin"
-    PROVIDER = "provider"
 
 
 (
@@ -125,7 +117,6 @@ class ComponentKind(StrEnum):
     SECRETS_BACKEND,
     POLICY,
     PLUGIN,
-    PROVIDER,
 ) = (kind.value for kind in ComponentKind)
 
 
@@ -1590,348 +1581,6 @@ def _check_plugin_name_missing(component: object) -> Iterable[ComponentProblem]:
 
 
 # ---------------------------------------------------------------------------
-# Provider checks
-# ---------------------------------------------------------------------------
-
-PROVIDER_INFO_SCHEMA = "provider-info-schema"
-PROVIDER_PACKAGE_NAME_MISMATCH = "provider-package-name-mismatch"
-PROVIDER_NO_ENTRY_POINT = "provider-no-entry-point"
-
-_PROVIDER_ENTRY_POINT_GROUP = "apache_airflow_provider"
-
-
-def _call_provider_info(component: object) -> object:
-    """Call an already-verified-callable `get_provider_info`-shaped component.
-
-    Every caller has already checked `callable(component) and not
-    isinstance(component, type)` before reaching this; the checked type stays the
-    generic `object` every checker in this module accepts, so the runtime-justified cast
-    lives in this one place rather than at each of the three call sites.
-
-    Parameters:
-        component: object already known to be a non-class callable.
-
-    Returns:
-        object containing whatever the callable returns.
-    """
-
-    return cast("Callable[[], object]", component)()
-
-
-def _distribution_editable_roots(dist: metadata.Distribution) -> tuple[Path, ...]:
-    """Resolve the real, precise source roots a `.pth`-based editable install exposes.
-
-    A `pip install -e .` / `uv pip install -e .` install -- the standard way a provider
-    author develops their own package -- records no real file paths in its RECORD at
-    all: only its `.dist-info` metadata and a `.pth` file are actually installed into
-    `site-packages`. But that `.pth` file's own content is precisely the directory (or
-    directories, one per line) Python's site module adds to `sys.path` for this
-    distribution -- the real editable-exposed boundary. The project root PEP 610's
-    `direct_url.json` names instead is not that boundary: a package built with a
-    `src/` layout (this project included) is editable-exposed only under `src/`, not
-    the whole checkout, so attributing every file under the project root -- `tests/`,
-    `docs/`, a sibling package in a workspace -- to this one distribution over-attributes
-    and can misattribute in a workspace where sibling distributions share a root.
-
-    Parameters:
-        dist: importlib.metadata.Distribution to inspect.
-
-    Returns:
-        tuple[Path, ...] containing each resolved, existing directory this
-        distribution's own `.pth` file(s) add to `sys.path`. Empty when this
-        distribution ships no `.pth` file, or none of its lines resolve to a real
-        directory.
-    """
-
-    roots: list[Path] = []
-    for recorded_file in dist.files or ():
-        if not str(recorded_file).endswith(".pth"):
-            continue
-        try:
-            content = Path(str(dist.locate_file(recorded_file))).read_text()
-        except (OSError, ValueError):
-            # `UnicodeDecodeError` (a `ValueError`) is as real a possibility as `OSError`
-            # here: a `.pth` file is ordinary text this module does not control the
-            # encoding of. `site.addpackage` tolerates the same failure the same way.
-            continue
-        for line in content.splitlines():
-            stripped = line.strip()
-            # Mirrors Python's own `site` module: a `.pth` line starting with `import`
-            # is an executable hook, not a path, and `#` starts a comment. Neither
-            # names a directory this distribution exposes.
-            if not stripped or stripped.startswith(("#", "import")):
-                continue
-            try:
-                candidate = Path(stripped).resolve()
-            except (OSError, ValueError):
-                continue
-            if candidate.is_dir():
-                roots.append(candidate)
-    return tuple(roots)
-
-
-# Process-local cache: every installed distribution's file manifest and editable
-# `.pth` roots, built once. Mirrors `capabilities.py`'s `_CAPABILITIES` caching -- the
-# installed set of distributions is a fact about the environment, not about any one
-# checked component, so rebuilding it on every `check_component()` call over a
-# provider (there can be many, across a whole test session) would repeat an
-# `O(distributions x files)` filesystem walk for no benefit.
-_DISTRIBUTION_INDEX: tuple[dict[Path, str], tuple[tuple[Path, str], ...]] | None = None
-
-
-def _build_distribution_index() -> tuple[dict[Path, str], tuple[tuple[Path, str], ...]]:
-    """Build the file-manifest and editable-root index for every installed distribution.
-
-    Returns:
-        tuple[dict[Path, str], tuple[tuple[Path, str], ...]] containing a mapping from
-        each real recorded file's resolved path to its owning distribution's name, and
-        a tuple of `(editable root, owning distribution name)` pairs sorted by root
-        length descending, so the most specific (deepest) root is checked first when
-        more than one contains a given file.
-    """
-
-    file_index: dict[Path, str] = {}
-    editable_roots: list[tuple[Path, str]] = []
-    for dist in metadata.distributions():
-        for recorded_file in dist.files or ():
-            try:
-                located = Path(str(dist.locate_file(recorded_file))).resolve()
-            except Exception:
-                continue
-            file_index.setdefault(located, dist.name)
-        for root in _distribution_editable_roots(dist):
-            editable_roots.append((root, dist.name))
-    editable_roots.sort(key=lambda pair: len(pair[0].parts), reverse=True)
-    return file_index, tuple(editable_roots)
-
-
-def _reset_provider_distribution_index_for_testing() -> None:
-    """Clear the cached distribution index so a test can install a fresh fake one."""
-
-    global _DISTRIBUTION_INDEX
-    _DISTRIBUTION_INDEX = None
-
-
-def _provider_owning_distribution(component: object) -> str | None:
-    """Resolve the installed distribution that owns a callable's module.
-
-    Every real Airflow provider lives under the shared `airflow.providers.*` namespace
-    package, so `importlib.metadata.packages_distributions()` -- which maps by top-level
-    import name -- resolves the top-level name `airflow` to every provider distribution
-    installed at once, never to exactly one; it is unusable here. Matching the cached
-    file-manifest index against the callable's actual module file instead correctly
-    attributes a namespace-packaged module to its one real owner, for a normally
-    (non-editable) installed provider. A provider under active development is typically
-    installed editable instead, whose RECORD contains no real file paths at all --
-    `_distribution_editable_roots`' precise `.pth`-derived roots are the fallback for
-    that case.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to trace.
-
-    Returns:
-        str | None containing the owning distribution's name, or None when the
-        callable carries no resolvable module file, or no installed distribution can be
-        attributed to it either way.
-    """
-
-    global _DISTRIBUTION_INDEX
-
-    module_name = getattr(component, "__module__", None)
-    if not module_name:
-        return None
-    module = sys.modules.get(module_name)
-    module_file = getattr(module, "__file__", None)
-    if not module_file:
-        return None
-    module_path = Path(module_file).resolve()
-
-    if _DISTRIBUTION_INDEX is None:
-        _DISTRIBUTION_INDEX = _build_distribution_index()
-    file_index, editable_roots = _DISTRIBUTION_INDEX
-
-    exact = file_index.get(module_path)
-    if exact is not None:
-        return exact
-    for root, distribution_name in editable_roots:
-        if module_path.is_relative_to(root):
-            return distribution_name
-    return None
-
-
-def _check_provider_info_schema(component: object) -> Iterable[ComponentProblem]:
-    """Flag a `get_provider_info()` callable whose return value fails the shipped schema.
-
-    Calls `component()`, mirroring how `ProvidersManager` calls the real entry point
-    (`entry_point.load()()`) at discovery time; a call that raises is reported here
-    too, since a provider whose info cannot even be produced can never be schema
-    validated.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem per schema violation,
-        or one problem when the callable itself raises.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    from importlib.resources import files
-
-    try:
-        import jsonschema
-    except ImportError:
-        # `jsonschema` is not a direct dependency of this project -- it rides in only
-        # because the installed `apache-airflow-core` currently requires it, which
-        # `installed_family()` never verifies (it classifies from `apache-airflow-core`'s
-        # own dist-info metadata alone, not its dependencies' importability). A pruned
-        # or `--no-deps` environment can have Airflow's metadata present without
-        # `jsonschema` actually installed; a checker must never raise on the checked
-        # component for a reason that has nothing to do with it.
-        return
-
-    name = getattr(component, "__name__", type(component).__name__)
-    try:
-        schema = json.loads(files("airflow").joinpath("provider_info.schema.json").read_text())
-        validator = jsonschema.validators.validator_for(schema)(schema)
-    except (OSError, ValueError, jsonschema.exceptions.SchemaError):
-        return
-    try:
-        provider_info = _call_provider_info(component)
-    except Exception as error:
-        yield ComponentProblem(
-            code=PROVIDER_INFO_SCHEMA,
-            message=(
-                f"`{name}()` raised {type(error).__name__} instead of returning a "
-                f"provider-info dict: {error}."
-            ),
-            hint=(
-                "`ProvidersManager` calls the registered entry point directly as "
-                "`entry_point.load()()` -- `get_provider_info` must be a plain, "
-                "side-effect-free function returning a dict."
-            ),
-        )
-        return
-    for schema_error in validator.iter_errors(provider_info):
-        path = "/".join(str(part) for part in schema_error.absolute_path) or "<root>"
-        yield ComponentProblem(
-            code=PROVIDER_INFO_SCHEMA,
-            message=(
-                f"`{name}()` does not conform to `provider_info.schema.json` at "
-                f"`{path}`: {schema_error.message}."
-            ),
-            hint=(
-                "Validate against the shipped `airflow/provider_info.schema.json`; "
-                "`ProvidersManager` rejects a non-conforming dict at discovery time."
-            ),
-        )
-
-
-def _check_provider_package_name_mismatch(component: object) -> Iterable[ComponentProblem]:
-    """Flag a `package-name` that disagrees with the owning distribution's own name.
-
-    `_discover_all_providers_from_packages` (moved to
-    `airflow._shared.providers_discovery.providers_discovery
-    .discover_all_providers_from_packages` from 3.2 onward; inline on `ProvidersManager`
-    on 3.1.x) raises `ValueError` -- not a warning -- when these disagree.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    distribution_name = _provider_owning_distribution(component)
-    if distribution_name is None:
-        return
-    try:
-        provider_info = _call_provider_info(component)
-    except Exception:
-        return
-    if not isinstance(provider_info, dict):
-        return
-    package_name = provider_info.get("package-name")
-    if not isinstance(package_name, str):
-        return
-    canonical_distribution_name = canonicalize_name(distribution_name)
-    if canonical_distribution_name == package_name:
-        return
-    name = getattr(component, "__name__", type(component).__name__)
-    yield ComponentProblem(
-        code=PROVIDER_PACKAGE_NAME_MISMATCH,
-        message=(
-            f"`{name}()['package-name']` is {package_name!r}, but the installed "
-            f"distribution canonicalizes to {canonical_distribution_name!r}."
-        ),
-        hint=(
-            "`ProvidersManager` raises `ValueError` at discovery when these disagree "
-            "-- not a warning. Make `package-name` match the distribution's own "
-            "canonical (PEP 503) name."
-        ),
-    )
-
-
-def _check_provider_no_entry_point(component: object) -> Iterable[ComponentProblem]:
-    """Flag a provider whose owning distribution registers no discovery entry point.
-
-    Without an `apache_airflow_provider` entry point, `ProvidersManager` never calls
-    this function at all -- the provider is not discovered, silently.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    distribution_name = _provider_owning_distribution(component)
-    if distribution_name is None:
-        return
-    canonical_distribution_name = canonicalize_name(distribution_name)
-    registered = {
-        canonicalize_name(entry_point.dist.name)
-        for entry_point in metadata.entry_points(group=_PROVIDER_ENTRY_POINT_GROUP)
-        # `entry_point.dist is not None` only confirms the `Distribution` object exists,
-        # not that its own `.name` does: `Distribution.name` reads the `Name` metadata
-        # header and is `None` for a distribution with malformed `.dist-info` metadata
-        # (a real, if rare, possibility -- `email.message.Message` returns `None` for a
-        # missing header rather than raising). `canonicalize_name(None)` raises
-        # `AttributeError`, and this scan walks every distribution registering this
-        # entry-point group, not just the one being checked -- one unrelated distribution
-        # with broken metadata must not crash `check_component` on a provider that has
-        # nothing to do with it.
-        if entry_point.dist is not None and isinstance(entry_point.dist.name, str)
-    }
-    if canonical_distribution_name in registered:
-        return
-    name = getattr(component, "__name__", type(component).__name__)
-    yield ComponentProblem(
-        code=PROVIDER_NO_ENTRY_POINT,
-        message=(
-            f"The distribution providing `{name}` ({distribution_name!r}) registers no "
-            f"`{_PROVIDER_ENTRY_POINT_GROUP}` entry point."
-        ),
-        hint=(
-            f"Add an `[project.entry-points.{_PROVIDER_ENTRY_POINT_GROUP}]` table "
-            f"pointing at `{name}`; without it, `ProvidersManager` never calls this "
-            f"function and the provider is not discovered at all."
-        ),
-    )
-
-
-# ---------------------------------------------------------------------------
 # Kind classification and the flat, appendable check registry
 # ---------------------------------------------------------------------------
 
@@ -2125,31 +1774,6 @@ def _is_plugin(component: object) -> bool:
     )
 
 
-def _is_provider(component: object) -> bool:
-    """Report whether a component looks like a `get_provider_info`-shaped callable.
-
-    Every real Airflow provider names this function `get_provider_info` by convention
-    -- it is how `ProvidersManager` looks it up once loaded, and how a human reading the
-    package finds it. A bare class is excluded even though classes are callable, since
-    `AirflowPlugin`, `BaseExecutor`, and friends would otherwise all match.
-
-    Parameters:
-        component: object containing the class or instance under check.
-
-    Returns:
-        bool indicating whether the component is a non-class callable named
-        `get_provider_info`.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return False
-    return (
-        callable(component)
-        and not isinstance(component, type)
-        and getattr(component, "__name__", None) == "get_provider_info"
-    )
-
-
 KIND_CLASSIFIERS: dict[str, Callable[[object], bool]] = {
     TIMETABLE: _is_timetable,
     LISTENER: _is_listener,
@@ -2160,7 +1784,6 @@ KIND_CLASSIFIERS: dict[str, Callable[[object], bool]] = {
     SECRETS_BACKEND: _is_secrets_backend,
     POLICY: _is_policy,
     PLUGIN: _is_plugin,
-    PROVIDER: _is_provider,
 }
 
 # Flat and appendable by design: a follow-up phase adds more checks purely by appending
@@ -2191,9 +1814,6 @@ CHECK_REGISTRY: tuple[tuple[str, str, Callable[[object], Iterable[ComponentProbl
     (POLICY, POLICY_UNKNOWN_HOOKSPEC, _check_policy_unknown_hookspec),
     (POLICY, POLICY_ARGUMENT_NAME_MISMATCH, _check_policy_argument_name_mismatch),
     (PLUGIN, PLUGIN_NAME_MISSING, _check_plugin_name_missing),
-    (PROVIDER, PROVIDER_INFO_SCHEMA, _check_provider_info_schema),
-    (PROVIDER, PROVIDER_PACKAGE_NAME_MISMATCH, _check_provider_package_name_mismatch),
-    (PROVIDER, PROVIDER_NO_ENTRY_POINT, _check_provider_no_entry_point),
 )
 
 # =============================================================================
@@ -3713,7 +3333,6 @@ __all__ = (
     "PLUGIN",
     "PLUGIN_LIST_ATTRIBUTES",
     "POLICY",
-    "PROVIDER",
     "SECRETS_BACKEND",
     "TIMETABLE",
     "TIMETABLE_ROUND_TRIP_MISMATCH",
