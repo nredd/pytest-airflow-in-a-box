@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
@@ -21,11 +20,9 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     ApiSurface,
     AssetUniqueKeyLocation,
     DagBagLocation,
-    DagImporterRegistry,
     DagRunInterface,
     ExecutorContract,
     MappedExpansion,
-    ParamsLocation,
     PluginsManagerShape,
     SecretsResolution,
     SharedModuleLoading,
@@ -161,7 +158,6 @@ def _base_modules() -> dict[str, SimpleNamespace]:
     return {
         "airflow.sdk": SimpleNamespace(DAG=generic_class),
         "airflow.sdk.definitions.asset": SimpleNamespace(AssetUniqueKey=generic_class),
-        "airflow.sdk.definitions.param": SimpleNamespace(ParamsDict=generic_class),
         "airflow.sdk.timezone": SimpleNamespace(utcnow=_callable_symbol),
         "airflow.utils.db": SimpleNamespace(initdb=_callable_symbol),
         "airflow.utils.session": SimpleNamespace(create_session=_callable_symbol),
@@ -218,9 +214,7 @@ def _fake_v2_modules() -> dict[str, SimpleNamespace]:
         "airflow.models.dagbag": SimpleNamespace(DagBag=_OldDagBag, FileLoadStat=_FileLoadStat),
         "airflow.models.taskinstance": SimpleNamespace(TaskInstance=_LegacyTaskInstance),
         "airflow.serialization.serialized_objects": SimpleNamespace(SerializedDAG=generic_class),
-        "airflow.models.param": SimpleNamespace(ParamsDict=generic_class),
         "airflow.exceptions": SimpleNamespace(
-            ParamValidationError=generic_class,
             RemovedInAirflow3Warning=generic_class,
             AirflowProviderDeprecationWarning=generic_class,
         ),
@@ -280,10 +274,6 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
             DagBag=dag_bag, FileLoadStat=_FileLoadStat
         )
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=task_instance)
-        modules["airflow.dag_processing.importers"] = SimpleNamespace(
-            get_importer_registry=_callable_symbol,
-            DagImporterRegistry=SimpleNamespace(list_dag_files=_callable_symbol),
-        )
         modules["airflow.serialization.definitions.dag"] = SimpleNamespace(
             SerializedDAG=generic_class
         )
@@ -398,7 +388,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -407,7 +396,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -431,7 +419,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -440,7 +427,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -464,7 +450,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -473,7 +458,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -497,7 +481,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -506,7 +489,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -530,7 +512,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -539,7 +520,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -563,7 +543,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -572,7 +551,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -596,7 +574,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -605,7 +582,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -629,7 +605,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -638,7 +613,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_1,
                 sdk_listener_manager_available=False,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=None,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.MODULE_GLOBALS,
@@ -662,7 +636,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -671,7 +644,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=DagImporterRegistry.FILES,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
@@ -695,7 +667,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -704,7 +675,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=DagImporterRegistry.FILES,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
@@ -728,7 +698,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -737,7 +706,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_2,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=False,
-                dag_importer_registry=DagImporterRegistry.FILES,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
@@ -761,7 +729,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 has_dag_versioning=True,
                 dagrun_interface=DagRunInterface.LOGICAL_DATE,
                 api_surface=ApiSurface.API_SERVER,
-                params_location=ParamsLocation.SDK,
                 timezone_location=TimezoneLocation.SDK,
                 secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
                 max_python=None,
@@ -770,7 +737,6 @@ def test_compat_package_import_does_not_import_airflow() -> None:
                 executor_contract=ExecutorContract.V3_3,
                 sdk_listener_manager_available=True,
                 task_instance_mutation_hook_supports_dag_run=True,
-                dag_importer_registry=DagImporterRegistry.FILES,
                 task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
                 mapped_expansion=MappedExpansion.TASK_MAP,
                 plugins_manager=PluginsManagerShape.CACHED_FUNCTIONS,
@@ -1245,7 +1211,6 @@ def test_resolves_certified_v2_release_capabilities(
         has_dag_versioning=False,
         dagrun_interface=DagRunInterface.EXECUTION_DATE,
         api_surface=ApiSurface.WEBSERVER,
-        params_location=ParamsLocation.MODELS,
         timezone_location=TimezoneLocation.UTILS,
         secrets_resolution=SecretsResolution.METASTORE,
         max_python=max_python,
@@ -1254,7 +1219,6 @@ def test_resolves_certified_v2_release_capabilities(
         executor_contract=None,
         sdk_listener_manager_available=False,
         task_instance_mutation_hook_supports_dag_run=False,
-        dag_importer_registry=None,
         task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
         mapped_expansion=None,
         plugins_manager=None,
@@ -2026,18 +1990,13 @@ def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
 
 
 def test_probes_the_per_attempt_shapes(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Certify Airflow 3.4's relocated registry, attempt storage, and expansion.
+    """Certify Airflow 3.4's attempt storage and expansion.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch installing the fake environment.
     """
 
     modules = _fake_modules((3, 3, 0))
-    del modules["airflow.dag_processing.importers"]
-    modules["airflow.sdk.importers"] = SimpleNamespace(
-        get_importer_registry=_callable_symbol,
-        DagImporterRegistry=SimpleNamespace(list_dag_definitions=_callable_symbol),
-    )
     modules["airflow.models.taskinstance"].TaskInstance = type(
         "_PerAttemptTaskInstance",
         (_DagRunAwareTaskInstance,),
@@ -2047,95 +2006,8 @@ def test_probes_the_per_attempt_shapes(monkeypatch: pytest.MonkeyPatch) -> None:
 
     resolved = capability_module.resolve_capabilities()
 
-    assert resolved.dag_importer_registry is DagImporterRegistry.DEFINITIONS
     assert resolved.task_instance_storage is TaskInstanceStorage.PER_ATTEMPT
     assert resolved.mapped_expansion is MappedExpansion.TASK_INSTANCE
-
-
-@pytest.mark.parametrize(
-    ("failure", "expected"),
-    [
-        (ImportError("moved"), "airflow.sdk.importers.get_importer_registry"),
-        (RuntimeError("broken"), "airflow.dag_processing.importers.get_importer_registry"),
-    ],
-)
-def test_importer_registry_probe_fails_closed(
-    monkeypatch: pytest.MonkeyPatch, failure: Exception, expected: str
-) -> None:
-    """Name the registry when neither location resolves or one fails to import.
-
-    Parameters:
-        monkeypatch: pytest.MonkeyPatch replacing the module importer.
-        failure: Exception raised by every import.
-        expected: str naming the reported symbol.
-    """
-
-    def import_failure(name: str) -> object:
-        """Raise the configured failure for any module.
-
-        Parameters:
-            name: str naming the requested module.
-
-        Returns:
-            object never, the annotation matches the replaced importer.
-
-        Raises:
-            Exception: The configured failure.
-        """
-
-        del name
-        raise failure
-
-    monkeypatch.setattr(capability_module, "import_module", import_failure)
-
-    with pytest.raises(AirflowCompatibilityError, match=re.escape(expected)):
-        capability_module._probe_dag_importer_registry("3.4.1")
-
-
-@pytest.mark.parametrize(
-    "module",
-    [
-        SimpleNamespace(get_importer_registry=object()),
-        SimpleNamespace(get_importer_registry=_callable_symbol),
-        SimpleNamespace(
-            get_importer_registry=_callable_symbol,
-            DagImporterRegistry=SimpleNamespace(list_dag_definitions=object()),
-        ),
-    ],
-)
-@pytest.mark.parametrize("registry", list(DagImporterRegistry))
-def test_importer_registry_probe_requires_a_callable_listing(
-    monkeypatch: pytest.MonkeyPatch, registry: DagImporterRegistry, module: SimpleNamespace
-) -> None:
-    """Reject a registry module whose factory or listing method is unusable.
-
-    Parameters:
-        monkeypatch: pytest.MonkeyPatch replacing the module importer.
-        registry: DagImporterRegistry naming the only importable location.
-        module: types.SimpleNamespace standing in for the broken module.
-    """
-
-    def import_only(name: str) -> object:
-        """Return the broken module for the selected location.
-
-        Parameters:
-            name: str naming the requested module.
-
-        Returns:
-            object standing in for the module.
-
-        Raises:
-            ImportError: The other location was requested.
-        """
-
-        if name != registry.value:
-            raise ImportError(name)
-        return module
-
-    monkeypatch.setattr(capability_module, "import_module", import_only)
-
-    with pytest.raises(AirflowCompatibilityError, match="importer"):
-        capability_module._probe_dag_importer_registry("3.4.1")
 
 
 @pytest.mark.parametrize(

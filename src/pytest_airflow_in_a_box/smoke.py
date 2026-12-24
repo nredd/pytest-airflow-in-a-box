@@ -695,8 +695,7 @@ def _serialized_dag_cache(
 ) -> dict[str, SerializedDagEntry]:
     """Expose the producer's serialization results to every smoke item.
 
-    Portable Dags were serialized by the process that published the shared corpus. Authoring Dag
-    test doubles are serialized here so this helper remains independently testable.
+    The producer of the shared corpus serialized every Dag when it published it.
 
     Parameters:
         session: pytest.Session used to cache the serialized corpus.
@@ -709,37 +708,14 @@ def _serialized_dag_cache(
     if SERIALIZED_DAG_CACHE_KEY in session.stash:
         return session.stash[SERIALIZED_DAG_CACHE_KEY]
 
-    dag_bag = get_dag_corpus(session, config)
-    dag_ids = sorted(dag_bag.dags)
-
-    serialized_dag_class: Any | None = None
-    entries: dict[str, SerializedDagEntry] = {}
-    total = len(dag_ids)
-    for index, dag_id in enumerate(dag_ids, start=1):
-        dag = dag_bag.dags[dag_id]
-        if isinstance(dag, CorpusDag):
-            entries[dag_id] = SerializedDagEntry(
-                encoded=dag.serialized,
-                error=dag.serialization_error,
-                seconds=dag.serialization_seconds,
-            )
-            continue
-        if serialized_dag_class is None:
-            serialized_dag_class = _get_dag_serializer()
-        started = time.perf_counter()
-        try:
-            encoded = serialized_dag_class.serialize_dag(dag)
-        except Exception as error:
-            seconds = time.perf_counter() - started
-            LOGGER.warning(
-                f"Dag `{dag_id}` failed to serialize after {seconds:.3f}s "
-                f"({index}/{total}): {error}"
-            )
-            entries[dag_id] = SerializedDagEntry(encoded=None, error=str(error), seconds=seconds)
-            continue
-        seconds = time.perf_counter() - started
-        LOGGER.info(f"Serialized Dag `{dag_id}` in {seconds:.3f}s ({index}/{total})")
-        entries[dag_id] = SerializedDagEntry(encoded=encoded, error=None, seconds=seconds)
+    entries = {
+        dag_id: SerializedDagEntry(
+            encoded=dag.serialized,
+            error=dag.serialization_error,
+            seconds=dag.serialization_seconds,
+        )
+        for dag_id, dag in sorted(get_dag_corpus(session, config).dags.items())
+    }
 
     session.stash[SERIALIZED_DAG_CACHE_KEY] = entries
     return entries
@@ -1157,9 +1133,8 @@ def _run_top_level_variable_access(context: SmokeContext, _enabled: bool) -> Non
         )
     else:
         for lookup in corpus.runtime_lookups:
-            # A frame's reported line for a multi-line call varies across CPython
-            # releases (pre-PEP 657 names the attribute's line, not the call's), so
-            # runtime findings deduplicate against the AST finding's whole line span.
+            # A frame line may fall anywhere in the call span, so runtime findings
+            # deduplicate against the AST finding's whole line span.
             if (
                 lookup.file is not None
                 and lookup.line is not None

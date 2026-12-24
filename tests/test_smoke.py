@@ -593,76 +593,35 @@ def test_serialized_dag_entry_payload_rejects_failed_entries() -> None:
         entry.payload()
 
 
-def test_serialized_dag_cache_builds_once_per_session(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Serialize the corpus once and serve later calls from the session stash."""
+def test_serialized_dag_cache_maps_the_corpus_once_per_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Map the corpus results, failures included, and serve later calls from the stash.
 
-    serialized: list[str] = []
-    dag_bag: Any = SimpleNamespace(dags={"one": _dag("one"), "two": _dag("two")})
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
-    monkeypatch.setattr(
-        smoke,
-        "_get_dag_serializer",
-        lambda: SimpleNamespace(
-            serialize_dag=lambda dag: (serialized.append("call"), {"dag": str(dag)})[1]
-        ),
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the corpus lookup.
+    """
+
+    broken = dataclasses.replace(
+        _corpus_dag("broken", catchup=False, can_be_scheduled=True),
+        serialized=None,
+        serialization_error="cannot serialize a lambda",
     )
+    fine = dataclasses.replace(
+        _corpus_dag("fine", catchup=False, can_be_scheduled=True),
+        serialized={"dag_id": "fine"},
+    )
+    dag_bag: Any = SimpleNamespace(dags={"fine": fine, "broken": broken})
+    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
     session = _session()
-    config = _config()
 
-    first = smoke._serialized_dag_cache(session, config)
-    second = smoke._serialized_dag_cache(session, config)
+    first = smoke._serialized_dag_cache(session, _config())
 
-    assert second is first
-    assert sorted(first) == ["one", "two"]
-    assert serialized == ["call", "call"]
-
-
-def test_serialized_dag_cache_records_per_dag_failures(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Record a per-Dag failure entry and warn without raising."""
-
-    def serialize_dag(dag: Any) -> dict[str, Any]:
-        if dag == "explode":
-            raise ValueError("cannot serialize a lambda")
-        return {"dag_id": "fine"}
-
-    dag_bag: Any = SimpleNamespace(dags={"broken": "explode", "fine": "fine"})
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
-    monkeypatch.setattr(
-        smoke, "_get_dag_serializer", lambda: SimpleNamespace(serialize_dag=serialize_dag)
-    )
-    logging.getLogger("pytest_airflow_in_a_box.smoke").disabled = False
-
-    with caplog.at_level("WARNING", logger="pytest_airflow_in_a_box.smoke"):
-        entries = smoke._serialized_dag_cache(_session(), _config())
-
-    assert entries["broken"].error == "cannot serialize a lambda"
-    assert entries["broken"].encoded is None
-    assert entries["fine"].payload() == {"dag_id": "fine"}
-    assert "Dag `broken` failed to serialize" in caplog.text
-
-
-def test_serialized_dag_cache_logs_per_dag_progress(
-    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
-) -> None:
-    """Log a per-Dag progress line as each serialization completes."""
-
-    dag_bag: Any = SimpleNamespace(dags={"one": _dag("one"), "two": _dag("two")})
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: dag_bag)
-    monkeypatch.setattr(
-        smoke,
-        "_get_dag_serializer",
-        lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
-    )
-    logging.getLogger("pytest_airflow_in_a_box.smoke").disabled = False
-
-    with caplog.at_level("INFO", logger="pytest_airflow_in_a_box.smoke"):
-        smoke._serialized_dag_cache(_session(), _config())
-
-    assert "Serialized Dag `one`" in caplog.text
-    assert "(1/2)" in caplog.text
-    assert "(2/2)" in caplog.text
+    assert smoke._serialized_dag_cache(session, _config()) is first
+    assert list(first) == ["broken", "fine"]
+    assert first["broken"].error == "cannot serialize a lambda"
+    assert first["broken"].encoded is None
+    assert first["fine"].payload() == {"dag_id": "fine"}
 
 
 def test_corpus_timeout_scales_with_file_count(
@@ -1389,9 +1348,8 @@ def test_variable_access_item_dedupes_by_call_span_across_frame_line_drift(
 ) -> None:
     """Dedupe a runtime finding whose frame line lands inside a multi-line AST call.
 
-    Pre-PEP 657 CPython (3.10) attributes a multi-line
-    `Variable\\n    .get(...)` frame to the attribute's line rather than the call's first
-    line, so exact-line dedup would double-report the same offense.
+    A frame line may fall anywhere in the call span, so exact-line dedup would
+    double-report the same offense.
     """
 
     source = 'from airflow.sdk import Variable\n\nVALUE = Variable.get(\n    "k",\n)\n'

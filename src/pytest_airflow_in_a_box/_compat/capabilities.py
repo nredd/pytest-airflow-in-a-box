@@ -144,13 +144,6 @@ class AirflowCompatibilityError(RuntimeError):
     """Report an unsupported or structurally incompatible Airflow installation."""
 
 
-class DagImporterRegistry(Enum):
-    """Module owning the Dag importer registry, and so the shape of its listing."""
-
-    FILES = "airflow.dag_processing.importers"
-    DEFINITIONS = "airflow.sdk.importers"
-
-
 class TaskInstanceStorage(Enum):
     """How task-instance attempts are persisted."""
 
@@ -214,13 +207,6 @@ class ApiSurface(StrEnum):
 
     WEBSERVER = "airflow webserver"
     API_SERVER = "airflow api-server"
-
-
-class ParamsLocation(StrEnum):
-    """Closed set of certified params-validation module locations."""
-
-    MODELS = "airflow.models.param"
-    SDK = "airflow.sdk.definitions.param"
 
 
 class TimezoneLocation(StrEnum):
@@ -314,7 +300,6 @@ class AirflowCapabilities:
         has_dag_versioning: bool indicating DAG bundle/version models exist.
         dagrun_interface: DagRunInterface selecting the ``create_dagrun`` date keyword.
         api_surface: ApiSurface naming the REST API server entry point.
-        params_location: ParamsLocation naming the params-validation module.
         timezone_location: TimezoneLocation naming the timezone-helper module.
         secrets_resolution: SecretsResolution naming how a supervisor-free Variable or
             Connection lookup reaches storage.
@@ -348,8 +333,6 @@ class AirflowCapabilities:
             way `sdk_listener_manager_available` does, so a future release silently
             reverting the parameter is caught at `resolve_capabilities()` time rather
             than only inside a user's own conformance check output.
-        dag_importer_registry: DagImporterRegistry | None naming the Dag importer
-            registry module; None where the DagBag location predates one.
         task_instance_storage: TaskInstanceStorage naming how attempts persist.
         mapped_expansion: MappedExpansion | None naming the class that expands mapped
             tasks; None on 2.x, where the operator expands itself.
@@ -385,7 +368,6 @@ class AirflowCapabilities:
     has_dag_versioning: bool
     dagrun_interface: DagRunInterface
     api_surface: ApiSurface
-    params_location: ParamsLocation
     timezone_location: TimezoneLocation
     secrets_resolution: SecretsResolution
     max_python: tuple[int, int] | None
@@ -394,7 +376,6 @@ class AirflowCapabilities:
     executor_contract: ExecutorContract | None
     sdk_listener_manager_available: bool
     task_instance_mutation_hook_supports_dag_run: bool
-    dag_importer_registry: DagImporterRegistry | None
     task_instance_storage: TaskInstanceStorage
     mapped_expansion: MappedExpansion | None
     plugins_manager: PluginsManagerShape | None
@@ -474,27 +455,8 @@ def _shared_module_loading(release: Release) -> SharedModuleLoading:
     return SharedModuleLoading.DUPLICATED
 
 
-# 3.2 introduced the importer registry; 3.4 moved it to the Task SDK and replaced
-# one-row-per-instance storage, taking mapped expansion with it.
-DAG_IMPORTER_REGISTRY_ADDED: Release = (3, 2, 0)
+# 3.4 replaced one-row-per-instance storage, taking mapped expansion with it.
 PER_ATTEMPT_STORAGE_BREAK: Release = (3, 4, 0)
-
-
-def _dag_importer_registry(release: Release) -> DagImporterRegistry | None:
-    """Derive the certified importer registry for one 3.x release.
-
-    Parameters:
-        release: tuple[int, int, int] containing the certified base release.
-
-    Returns:
-        DagImporterRegistry | None naming the registry module, if the release has one.
-    """
-
-    if release < DAG_IMPORTER_REGISTRY_ADDED:
-        return None
-    if release < PER_ATTEMPT_STORAGE_BREAK:
-        return DagImporterRegistry.FILES
-    return DagImporterRegistry.DEFINITIONS
 
 
 def _task_instance_storage(release: Release) -> TaskInstanceStorage:
@@ -583,7 +545,6 @@ def _certify_v3(
         has_dag_versioning=True,
         dagrun_interface=DagRunInterface.LOGICAL_DATE,
         api_surface=ApiSurface.API_SERVER,
-        params_location=ParamsLocation.SDK,
         timezone_location=TimezoneLocation.SDK,
         secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
         max_python=None,
@@ -594,7 +555,6 @@ def _certify_v3(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
-        dag_importer_registry=_dag_importer_registry(release),
         task_instance_storage=_task_instance_storage(release),
         mapped_expansion=_mapped_expansion(release),
         plugins_manager=_plugins_manager_shape(release),
@@ -634,7 +594,6 @@ def _certify_v2(release: Release) -> AirflowCapabilities:
         has_dag_versioning=False,
         dagrun_interface=DagRunInterface.EXECUTION_DATE,
         api_surface=ApiSurface.WEBSERVER,
-        params_location=ParamsLocation.MODELS,
         timezone_location=TimezoneLocation.UTILS,
         secrets_resolution=SecretsResolution.METASTORE,
         max_python=V2_MAX_PYTHON_BY_RELEASE[release],
@@ -643,7 +602,6 @@ def _certify_v2(release: Release) -> AirflowCapabilities:
         executor_contract=None,
         sdk_listener_manager_available=False,
         task_instance_mutation_hook_supports_dag_run=False,
-        dag_importer_registry=None,
         task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
         mapped_expansion=None,
         plugins_manager=None,
@@ -943,7 +901,6 @@ _COMMON_REQUIRED_SYMBOLS = (
 )
 _V3_REQUIRED_SYMBOLS = (
     ("airflow.sdk", "DAG"),
-    ("airflow.sdk.definitions.param", "ParamsDict"),
     ("airflow.sdk.timezone", "utcnow"),
     ("airflow.models.dag_version", "DagVersion"),
     ("airflow.models.dagbundle", "DagBundleModel"),
@@ -983,8 +940,6 @@ _V3_REQUIRED_SYMBOLS = (
 # (2026-08-14, #139); the surface Phase 2's fixture branches consume.
 _V2_REQUIRED_SYMBOLS = (
     ("airflow.models.dag", "DAG"),
-    ("airflow.models.param", "ParamsDict"),
-    ("airflow.exceptions", "ParamValidationError"),
     ("airflow.exceptions", "RemovedInAirflow3Warning"),
     ("airflow.exceptions", "AirflowProviderDeprecationWarning"),
     ("airflow.utils.timezone", "utcnow"),
@@ -1603,48 +1558,6 @@ def _probe_dag_bag(version: str) -> tuple[DagBagLocation, object]:
     return DagBagLocation.DAG_PROCESSING, dag_bag
 
 
-def _probe_dag_importer_registry(version: str) -> DagImporterRegistry:
-    """Resolve which module owns the Dag importer registry, and verify its listing.
-
-    Parameters:
-        version: str reported by package metadata.
-
-    Returns:
-        DagImporterRegistry naming the first module exposing `get_importer_registry`.
-
-    Raises:
-        AirflowCompatibilityError: Neither registry resolves, or its factory or
-            listing method is not callable.
-    """
-
-    failure: Exception = ImportError("no Dag importer registry")
-    for registry in DagImporterRegistry:
-        symbol = f"{registry.value}.get_importer_registry"
-        try:
-            module = import_module(registry.value)
-            factory = module.get_importer_registry
-        except (ImportError, AttributeError) as error:
-            failure = error
-            continue
-        except Exception as error:
-            _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, error)
-        method = (
-            "list_dag_files" if registry is DagImporterRegistry.FILES else "list_dag_definitions"
-        )
-        listing = getattr(getattr(module, "DagImporterRegistry", None), method, None)
-        for name, target in (
-            (symbol, factory),
-            (f"{registry.value}.DagImporterRegistry.{method}", listing),
-        ):
-            if not callable(target):
-                error = TypeError("Dag importer symbol is not callable")
-                _raise_compatibility_error(
-                    version, "validating callable Airflow symbol", name, error
-                )
-        return registry
-    _raise_compatibility_error(version, "probing canonical Airflow symbol", symbol, failure)
-
-
 def _probe_mapped_expansion(task_instance: object, version: str) -> MappedExpansion:
     """Resolve the 3.x callable that expands mapped tasks.
 
@@ -1924,7 +1837,6 @@ _PROBED_FIELD_LABELS: dict[str, str] = {
     "executor_contract": "BaseExecutor attribute contract",
     "sdk_listener_manager_available": "airflow.sdk.listener manager",
     "task_instance_mutation_hook_supports_dag_run": "task_instance_mutation_hook.dag_run",
-    "dag_importer_registry": "Dag importer registry",
     "task_instance_storage": "TaskInstance attempt storage",
     "mapped_expansion": "mapped task expansion",
 }
@@ -1943,8 +1855,7 @@ def _verify_contract(
     serialized-Dag location) are real runtime observations that can contradict the
     certified row. The family-derived fields (`family`, `has_task_sdk`,
     `uses_structlog`, `has_dag_versioning`, `dagrun_interface`, `api_surface`,
-    `params_location`, `timezone_location`, `secrets_resolution`) are computed from the
-    same family on both
+    `timezone_location`, `secrets_resolution`) are computed from the same family on both
     sides, so their comparison is a self-consistency guard, not a probe. `max_python`
     and `dag_requires_start_date` are release-derived rather than family-derived, but
     both sides read them from the same declaration (`V2_MAX_PYTHON_BY_RELEASE` and
@@ -2053,9 +1964,6 @@ def _resolve_uncached(
             _probe_task_instance_mutation_hook_supports_dag_run(installed_version)
         )
     serialized_dag_location = _probe_serialized_dag(installed_version)
-    dag_importer_registry: DagImporterRegistry | None = None
-    if dag_bag_location is DagBagLocation.DAG_PROCESSING:
-        dag_importer_registry = _probe_dag_importer_registry(installed_version)
     task_instance_storage = TaskInstanceStorage.SINGLE_ROW
     mapped_expansion: MappedExpansion | None = None
     if is_v3:
@@ -2086,7 +1994,6 @@ def _resolve_uncached(
             DagRunInterface.LOGICAL_DATE if is_v3 else DagRunInterface.EXECUTION_DATE
         ),
         api_surface=ApiSurface.API_SERVER if is_v3 else ApiSurface.WEBSERVER,
-        params_location=ParamsLocation.SDK if is_v3 else ParamsLocation.MODELS,
         timezone_location=TimezoneLocation.SDK if is_v3 else TimezoneLocation.UTILS,
         secrets_resolution=(
             SecretsResolution.SUPERVISOR_COMMS if is_v3 else SecretsResolution.METASTORE
@@ -2099,7 +2006,6 @@ def _resolve_uncached(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
-        dag_importer_registry=dag_importer_registry,
         task_instance_storage=task_instance_storage,
         mapped_expansion=mapped_expansion,
         plugins_manager=_plugins_manager_shape(release) if is_v3 else None,
@@ -2154,7 +2060,6 @@ __all__ = (
     "DagBagLocation",
     "DagRunInterface",
     "ExecutorContract",
-    "ParamsLocation",
     "PluginsManagerShape",
     "SecretsResolution",
     "SharedModuleLoading",

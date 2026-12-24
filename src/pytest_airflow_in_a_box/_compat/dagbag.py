@@ -27,7 +27,7 @@ class DagBagConstructionError(RuntimeError):
 
 
 def _validate_dag_location(path: str | Path) -> Path:
-    """Resolve and validate a Dag location shared by every construction entry point.
+    """Resolve and validate a Dag location.
 
     Parameters:
         path: str | pathlib.Path naming a candidate Dag directory or Dag file.
