@@ -285,10 +285,8 @@ jobs:
           # The nested changelog tests exercise pytest-cov and towncrier.
           uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
           uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
-          .venv-ci/bin/python scripts/install_coverage_pth.py
       - name: Run tests
         env:
-          COVERAGE_PROCESS_START: ${{ github.workspace }}/pyproject.toml
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v
@@ -337,7 +335,6 @@ jobs:
         run: *constrained-env
       - name: Run tests
         env:
-          COVERAGE_PROCESS_START: ${{ github.workspace }}/pyproject.toml
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v
@@ -439,7 +436,6 @@ jobs:
         # only this session's metadata database; the `runpytest_subprocess`
         # self-tests bootstrap their own inner sessions.
         env:
-          COVERAGE_PROCESS_START: ${{ github.workspace }}/pyproject.toml
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v

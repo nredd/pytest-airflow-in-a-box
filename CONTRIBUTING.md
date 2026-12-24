@@ -57,13 +57,11 @@ its development pin.
 whole 27-leg compat matrix. Two things make that number honest instead of a lie:
 
 - **Subprocess measurement.** Many tests drive the plugin through pytester's
-  `runpytest_subprocess`, which spawns a real child interpreter. `make test` installs a
-  `.pth` file (`scripts/install_coverage_pth.py`) that calls `coverage.process_startup()`
-  in every Python process started from that environment; combined with
-  `COVERAGE_PROCESS_START` and `parallel = true`, each subprocess writes its own suffixed
-  data file, and `coverage combine` merges them before the report runs. Running plain `uv
-  run pytest` skips this and will undercount coverage -- use `make test` (or `uv run
-  coverage run -m pytest` with the same env vars) when you need a real number.
+  `runpytest_subprocess`, which spawns a real child interpreter. `patch = ["subprocess"]`
+  in `[tool.coverage.run]` makes coverage start itself in those children; with
+  `parallel = true`, each writes its own suffixed data file, and `coverage combine` merges
+  them before the report runs. Running plain `uv run pytest` skips this and will undercount
+  coverage -- use `make test` when you need a real number.
 - **Probe doubles for platform-only branches.** Code that branches on OS (e.g.
   `storage/locate.py`'s `ctypes.CDLL` calls) is covered by faking the platform object,
   not by adding an OS-specific CI leg. See `tests/storage/test_locate.py` for the

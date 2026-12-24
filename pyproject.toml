@@ -210,9 +210,9 @@ showcontent = true
 [tool.coverage.run]
 branch = true
 source = ["pytest_airflow_in_a_box", "painbox"]
-# Subprocess pytester runs are measured through `coverage.process_startup`
-# (COVERAGE_PROCESS_START + the .pth installed by scripts/install_coverage_pth.py),
-# so every process writes its own suffixed data file and runs end with a combine.
+# Subprocess pytester runs are measured through coverage's own startup hook, so every
+# process writes its own suffixed data file and runs end with a combine.
+patch = ["subprocess"]
 parallel = true
 relative_files = true
 sigterm = true

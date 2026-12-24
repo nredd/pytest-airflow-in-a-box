@@ -18,8 +18,8 @@ native Windows support) -- use WSL2.
 - `make install` -- `uv sync` + `uv run prek install`. Run this first, always. Hooks
   (pre-commit + pre-push) gate commits and manual runs do not
 - `make format` / `make lint` / `make type` -- ruff format, ruff check, ty check
-- `make test` -- the real coverage gate. Installs a coverage `.pth` so pytester
-  subprocess runs are measured; plain `uv run pytest` is fine for iteration but
+- `make test` -- the real coverage gate. Pytester subprocess runs are measured
+  (`patch = ["subprocess"]`); plain `uv run pytest` is fine for iteration but
   undercounts coverage and will miss the 100% gate
 - `make test-xdist` -- reproduces CI's `-n auto --dist loadgroup`. No coverage gate:
   the `SERIAL_ONLY` tests skip on a worker, so a parallel run is legitimately under 100%
@@ -101,7 +101,7 @@ resolves names lazily, so pytest finds no fixtures or hooks in it.
 `tests/` mirrors `src/` (`tests/test_<module>.py` plus `bootstrap/`, `compat/`,
 `fixtures/`, `storage/`, `enduser/`). `tests/dags/` is a Dag corpus -- data, not test
 modules (`broken.py` is intentionally broken). Many tests drive the plugin through
-pytester `runpytest_subprocess`, which is why the coverage `.pth` exists. Markers:
+pytester `runpytest_subprocess`, which is why coverage sets `patch = ["subprocess"]`. Markers:
 `db_test`, `api_test`, `postgres`, `compat`, `smoke`, `need_serialized_dag`.
 
 ## Style
