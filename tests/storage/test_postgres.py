@@ -1,7 +1,9 @@
-"""Test the Postgres provisioner through injected seams without Docker."""
+"""Test the Postgres provisioner through injected seams without a Docker daemon."""
 
 from __future__ import annotations
 
+import shlex
+import shutil
 import subprocess
 from pathlib import Path
 from types import ModuleType, SimpleNamespace
@@ -183,12 +185,12 @@ def test_docker_is_available_checks_the_daemon(returncode: int, expected: bool) 
     assert available is expected
     assert calls == [
         (
-            (["docker", "info"],),
+            (["docker", "version"],),
             {
                 "check": False,
                 "stdout": subprocess.DEVNULL,
                 "stderr": subprocess.DEVNULL,
-                "timeout": 5,
+                "timeout": 30,
             },
         )
     ]
@@ -196,7 +198,7 @@ def test_docker_is_available_checks_the_daemon(returncode: int, expected: bool) 
 
 @pytest.mark.parametrize(
     "error",
-    [OSError("no docker socket"), subprocess.TimeoutExpired(["docker", "info"], 5)],
+    [OSError("no docker socket"), subprocess.TimeoutExpired(["docker", "version"], 30)],
 )
 def test_docker_is_available_rejects_unreachable_daemons(error: Exception) -> None:
     """Treat Docker command failures and timeouts as an unavailable daemon."""
@@ -211,6 +213,30 @@ def test_docker_is_available_rejects_unreachable_daemons(error: Exception) -> No
         )
         is False
     )
+
+
+@pytest.mark.skipif(shutil.which("docker") is None, reason="requires the Docker CLI")
+def test_docker_is_available_runs_no_cli_plugins(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Keep slow Docker CLI plugins out of the daemon probe, using the real client.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the Docker config, plugin, and its marker file.
+        monkeypatch: pytest.MonkeyPatch pointing the client at that config.
+    """
+
+    marker = tmp_path / "plugin-ran"
+    plugin = tmp_path / "cli-plugins" / "docker-buildx"
+    plugin.parent.mkdir()
+    plugin.write_text(f"#!/bin/sh\ntouch {shlex.quote(str(marker))}\n")
+    plugin.chmod(0o755)
+    monkeypatch.setenv("DOCKER_CONFIG", str(tmp_path))
+    monkeypatch.setenv("DOCKER_HOST", f"unix://{tmp_path}/missing.sock")
+    monkeypatch.delenv("DOCKER_CONTEXT", raising=False)
+
+    assert postgres._docker_is_available() is False
+    assert not marker.exists()
 
 
 def test_require_postgres_available_passes_when_ready() -> None:
