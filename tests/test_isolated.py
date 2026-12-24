@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import isolated, isolated_child
+from painbox import isolated, isolated_child
 
 _RESERVED = frozenset({"AIRFLOW_HOME", "AIRFLOW__CORE__FERNET_KEY"})
 
@@ -23,7 +23,7 @@ _CHILD_PID_TEST = """
     def _record() -> None:
         with open(os.environ["ISOLATED_FACTS_FILE"], "a", encoding="utf-8") as handle:
             handle.write(json.dumps({{"pid": os.getpid(), "worker": os.environ.get(
-                "PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER", "")}}) + "\\n")
+                "PAINBOX_ISOLATED_WORKER", "")}}) + "\\n")
 
 
     @pytest.mark.airflow_isolated(environment={first_environment})
@@ -191,7 +191,7 @@ def test_payload_key_and_distribution_name_are_stable() -> None:
 
     assert payload.key == twin.key
     assert payload.distribution_name == twin.distribution_name
-    assert payload.distribution_name.startswith("pytest-airflow-in-a-box-isolated-")
+    assert payload.distribution_name.startswith("painbox-isolated-")
 
     named = isolated.IsolatedPayload(
         entry_points=(("g", ("x = y:Z",)),), environment=(), name="demo", timeout=300.0
@@ -336,7 +336,7 @@ def test_apply_xdist_refusal_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     # The unset-worker branch below is the first thing asserted, so the outer run's own
     # worker identity has to go first -- this suite runs under `-n auto` in CI.
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
-    monkeypatch.delenv("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER", raising=False)
+    monkeypatch.delenv("PAINBOX_ISOLATED_WORKER", raising=False)
     marked = _node(pytest.mark.airflow_isolated(entry_points={"g": "x = y:Z"}))
 
     isolated.apply_xdist_refusal(_node(None))
@@ -346,7 +346,7 @@ def test_apply_xdist_refusal_branches(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(pytest.UsageError, match="unsupported under pytest-xdist"):
         isolated.apply_xdist_refusal(marked)
 
-    monkeypatch.setenv("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER", "iso-1234abcd")
+    monkeypatch.setenv("PAINBOX_ISOLATED_WORKER", "iso-1234abcd")
     isolated.apply_xdist_refusal(marked)
 
 
@@ -361,10 +361,10 @@ def test_runtest_protocol_defers_for_inert_items(monkeypatch: pytest.MonkeyPatch
 
     assert isolated.runtest_protocol(_node(None), None) is None
 
-    monkeypatch.setenv("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER", "iso-1234abcd")
+    monkeypatch.setenv("PAINBOX_ISOLATED_WORKER", "iso-1234abcd")
     assert isolated.runtest_protocol(marked, None) is None
 
-    monkeypatch.delenv("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER")
+    monkeypatch.delenv("PAINBOX_ISOLATED_WORKER")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
     assert isolated.runtest_protocol(marked, None) is None
 
@@ -665,7 +665,7 @@ def test_child_crash_fails_every_batched_test(pytester: pytest.Pytester) -> None
 
 
         def pytest_sessionstart(session) -> None:
-            if os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            if os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 os._exit(3)
         """
     )
@@ -737,8 +737,8 @@ def test_garbled_child_report_fails_every_batched_test(pytester: pytest.Pytester
 
         @pytest.hookimpl(trylast=True)
         def pytest_sessionfinish(session, exitstatus) -> None:
-            path = os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_REPORT_PATH")
-            if path and os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            path = os.environ.get("PAINBOX_ISOLATED_REPORT_PATH")
+            if path and os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 with open(path, "w", encoding="utf-8") as handle:
                     handle.write("not json")
         """
@@ -777,7 +777,7 @@ def test_missing_child_report_fails_only_the_missing_test(
 
 
         def pytest_collection_modifyitems(session, config, items) -> None:
-            if os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            if os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 items[:] = [item for item in items if "dropped" not in item.name]
         """
     )
@@ -824,8 +824,8 @@ def test_extra_child_reports_are_dropped_with_a_warning(
 
         @pytest.hookimpl(trylast=True)
         def pytest_sessionfinish(session, exitstatus) -> None:
-            path = os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_REPORT_PATH")
-            if not path or not os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            path = os.environ.get("PAINBOX_ISOLATED_REPORT_PATH")
+            if not path or not os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 return
             with open(path, encoding="utf-8") as handle:
                 envelope = json.load(handle)
@@ -911,7 +911,7 @@ def test_predecessor_teardown_failure_replays_as_a_teardown_error(
         @pytest.fixture(scope="module", autouse=True)
         def exploding_module_teardown() -> Iterator[None]:
             yield
-            if not os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            if not os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 raise RuntimeError("deliberate finalizer failure")
 
 
@@ -992,7 +992,7 @@ def test_recorded_artifact_includes_a_crashed_batch_failure(
 
 
         def pytest_sessionstart(session) -> None:
-            if os.environ.get("PYTEST_AIRFLOW_IN_A_BOX_ISOLATED_WORKER"):
+            if os.environ.get("PAINBOX_ISOLATED_WORKER"):
                 os._exit(3)
         """
     )

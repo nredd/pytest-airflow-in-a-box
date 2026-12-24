@@ -19,7 +19,7 @@ from importlib import metadata
 import pytest
 
 from painbox import __version__, artifact
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, installed_family
+from painbox._compat.capabilities import AirflowFamily, installed_family
 
 pytestmark = pytest.mark.compat
 

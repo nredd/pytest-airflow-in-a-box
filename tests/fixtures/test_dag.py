@@ -27,12 +27,12 @@ from airflow.utils.session import create_session
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from pytest_airflow_in_a_box._compat import dag as dag_compat
-from pytest_airflow_in_a_box._compat import registry
-from pytest_airflow_in_a_box._compat.dag import DagCleanupError, DagPersistenceError
-from pytest_airflow_in_a_box.components import ComponentContractError
-from pytest_airflow_in_a_box.fixtures import dag as dag_fixture
-from pytest_airflow_in_a_box.fixtures.dag import (
+from painbox._compat import dag as dag_compat
+from painbox._compat import registry
+from painbox._compat.dag import DagCleanupError, DagPersistenceError
+from painbox.components import ComponentContractError
+from painbox.fixtures import dag as dag_fixture
+from painbox.fixtures.dag import (
     DAG_ID_MAX_LENGTH,
     DEFAULT_START_DATE,
     _bundle_name,
@@ -40,7 +40,7 @@ from pytest_airflow_in_a_box.fixtures.dag import (
     _DagRunner,
     _default_dag_id,
 )
-from pytest_airflow_in_a_box.types import ComponentRegistry, DagMaker, RunDag
+from painbox.types import ComponentRegistry, DagMaker, RunDag
 
 pytestmark = pytest.mark.db_test
 
@@ -1098,7 +1098,7 @@ def test_cleanup_dag_tolerates_a_dead_borrowed_handle(
         session_owned=False,
     )
 
-    with caplog.at_level(logging.INFO, logger="pytest_airflow_in_a_box._compat.dag"):
+    with caplog.at_level(logging.INFO, logger="painbox._compat.dag"):
         dag_compat.cleanup_dag(record)
 
     assert cleaned == [record]
@@ -1637,7 +1637,7 @@ def test_function_scope_cleanup_and_shared_bundle_preservation(
         from airflow.utils.session import create_session
         from sqlalchemy import func, select
 
-        from pytest_airflow_in_a_box.fixtures.dag import _bundle_name
+        from painbox.fixtures.dag import _bundle_name
 
         pytestmark = pytest.mark.db_test
         DAG_ID = "pytester_cleanup"
@@ -1670,7 +1670,7 @@ def test_function_scope_cleanup_and_shared_bundle_preservation(
     )
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=2)
 
@@ -1711,7 +1711,7 @@ def test_shared_caller_bundle_name_cleans_up_after_last_reference(
     )
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=2)
 
@@ -1750,7 +1750,7 @@ def test_borrowed_session_cleanup_survives_session_finalization(
     )
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=2)
 
@@ -1800,7 +1800,7 @@ def test_borrowed_session_cleanup_survives_an_uncommitted_flush(
     )
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=2)
 
@@ -1871,7 +1871,7 @@ def test_leaked_dag_id_from_a_previous_test_is_replaced(
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=3)
 
@@ -2076,7 +2076,7 @@ def test_run_dag_keeps_current_utc_dating_for_non_manual_runs(run_dag: RunDag) -
     result = run_dag(dag, dag_run_kwargs={"run_type": "scheduled"})
 
     assert result.dag_run.logical_date >= before
-    assert str(result.run_id).startswith("manual__pytest-airflow-in-a-box")
+    assert str(result.run_id).startswith("manual__painbox")
 
 
 def test_scheduled_run_uses_a_trigger_timetables_own_run_info(
@@ -2222,7 +2222,7 @@ def test_dag_maker_leaves_builtin_timetables_alone(dag_maker: DagMaker) -> None:
     with dag_maker(schedule=CronTriggerTimetable("@daily", timezone="UTC")):
         EmptyOperator(task_id="builtin")
 
-    from pytest_airflow_in_a_box._compat import components as sandbox_compat
+    from painbox._compat import components as sandbox_compat
 
     core_module, _sdk_module = sandbox_compat._plugins_manager_modules()
     plugin_names = {
@@ -2370,7 +2370,7 @@ def test_dag_maker_warns_but_registers_a_gate_flagged_timetable(
     """
 
     with (
-        caplog.at_level(logging.WARNING, logger="pytest_airflow_in_a_box.fixtures.components"),
+        caplog.at_level(logging.WARNING, logger="painbox.fixtures.components"),
         # Preserve the missing-method violations this negative conformance test needs.
         dag_maker(schedule=cast("Any", _SerializeOnlyTimetable)()),
     ):

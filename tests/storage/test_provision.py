@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box.airflow_cfg import sqlite_url
-from pytest_airflow_in_a_box.storage.postgres import PostgresProvisioner
-from pytest_airflow_in_a_box.storage.provision import (
+from painbox.airflow_cfg import sqlite_url
+from painbox.storage.postgres import PostgresProvisioner
+from painbox.storage.provision import (
     DbBackend,
     SqliteProvisioner,
     select_provisioner,

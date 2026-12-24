@@ -1,13 +1,7 @@
-"""Alias package mirroring `pytest_airflow_in_a_box`, attrs-style.
-
-Every public module of `pytest_airflow_in_a_box` has a thin re-export shim here, so
-`from painbox.matchers import succeeded` resolves the same objects as the canonical package --
-statically visible to type checkers, no `sys.modules` tricks, no double-imported module
-state. `tests/test_painbox.py` keeps the mirror honest. Importing `painbox` itself stays inert,
-matching the canonical package's import-light contract.
+"""Public package surface for painbox.
 
 References:
-    https://github.com/nredd/pytest-airflow-in-a-box/issues/336
+    https://docs.pytest.org/en/stable/how-to/writing_plugins.html
 """
 
 from __future__ import annotations
@@ -16,8 +10,6 @@ import importlib
 import importlib.util
 from types import ModuleType
 from typing import TYPE_CHECKING
-
-from pytest_airflow_in_a_box import __version__
 
 if TYPE_CHECKING:
     from painbox import (
@@ -111,23 +103,31 @@ if TYPE_CHECKING:
         types as types,
     )
 
+__version__ = "0.13.1"
+
 __all__ = ("__version__",)
 
 
 def __getattr__(name: str) -> ModuleType:
-    """Resolve mirror submodules lazily so `import painbox; painbox.matchers` works.
+    """Resolve public submodules lazily on attribute access off `painbox`.
+
+    Eagerly importing submodules here would defeat the import-light contract. Lazy
+    attribute access (`import painbox; painbox.matchers.succeeded`) keeps top-level
+    imports cheap per PEP 562 while the `TYPE_CHECKING` re-exports above give those
+    same attributes real static types.
 
     Parameters:
         name: str attribute requested on the package.
 
     Returns:
-        ModuleType mirror submodule imported on first access.
+        ModuleType public submodule imported on first access.
 
     Raises:
         AttributeError: `name` is underscore-prefixed or names no submodule.
 
     References:
         https://peps.python.org/pep-0562/
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/336
     """
     if name.startswith("_") or importlib.util.find_spec(f"{__name__}.{name}") is None:
         message = f"module {__name__!r} has no attribute {name!r}"

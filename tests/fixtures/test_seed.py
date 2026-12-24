@@ -18,8 +18,8 @@ from airflow.utils.session import create_session
 from airflow.utils.state import TaskInstanceState
 from sqlalchemy import func, select
 
-from pytest_airflow_in_a_box._compat import seed as compat_seed
-from pytest_airflow_in_a_box.types import AirflowConnections, AirflowVariables, DagMaker
+from painbox._compat import seed as compat_seed
+from painbox.types import AirflowConnections, AirflowVariables, DagMaker
 
 pytestmark = pytest.mark.db_test
 

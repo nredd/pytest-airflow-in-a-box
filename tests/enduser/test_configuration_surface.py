@@ -73,9 +73,9 @@ def test_airflow_configure_applies_a_runtime_batch(
     an option with real behavior would silently reconfigure every later test in the worker.
     """
 
-    airflow_configure({("pytest_airflow_in_a_box", "probe"): "applied"})
+    airflow_configure({("painbox", "probe"): "applied"})
 
-    assert os.environ["AIRFLOW__PYTEST_AIRFLOW_IN_A_BOX__PROBE"] == "applied"
+    assert os.environ["AIRFLOW__PAINBOX__PROBE"] == "applied"
     with pytest.raises(pytest.UsageError):
         airflow_configure({("core", "bad__key"): "1"})
 

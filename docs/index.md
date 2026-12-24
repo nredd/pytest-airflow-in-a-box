@@ -1,63 +1,56 @@
-# pytest-airflow-in-a-box
+# painbox
 
-<!-- readme-sync:start:pitch -->
-Your Dag files import. Your task callables pass. Production still breaks.
+`painbox` is a `pytest` plugin for testing real Apache Airflow tasks, Dags, custom components, and REST API callers without Docker Compose, Breeze, or fragile hand-rolled `conftest.py` boilerplate. Every test runs against isolated local storage and real Airflow semantics -- from DB-free template rendering and single-operator runs up to full `DagRun` execution, deferrable triggers, `BaseExecutor` dispatch, and repo-wide smoke checks.
 
-!!! question ""
-    Did you *verify* the `DAG`?
+## When you need `painbox` (and when you don't)
 
-Import and callable tests do not exercise trigger rules, branch skips, rendered templates,
-connection resolution, or operator serialization. `pytest-airflow-in-a-box` tests those seams
-in `pytest`, before deployment -- no scheduler, webserver, or live Airflow environment required.
-<!-- readme-sync:end:pitch -->
+Reach for `painbox` when your tests depend on real Airflow behavior:
 
-## Who is this for?
+- Custom operators, sensors, hooks, triggers, or timetables.
+- TaskFlow branching, trigger-rule skip and `upstream_failed` propagation, or dynamic task mapping.
+- Retry transitions, deferral and `execute_complete` handoffs, or cross-Dag `Asset`/`Dataset` scheduling.
+- Custom Airflow plugins, `airflow_local_settings` policies, or `BaseExecutor` subclasses.
+- Clients talking to Airflow's REST API, or verifying a Dag repo across an Airflow 2 -> 3 migration.
 
-Use this plugin when your team owns Airflow behavior that must work before deployment:
+Skip `painbox` if your Dags are pure wiring of stock operators against external systems: a `DagBag` import check plus plain unit tests of your Python callables (or Airflow's own `dag.test()`) is usually enough.
 
-- Run and inspect Dags from your repository.
-- Exercise custom operators, hooks, sensors, TaskFlow decorators, or connection types.
-- Validate timetables, listeners, executors, policies, and other extensions.
-- Test code against a live Airflow REST API.
-- Keep one test suite working while migrating from Airflow 2 to 3.
+## How `painbox` works
 
-!!! tip ""
-    If your repo is 100% stock operators, `dag.test()` plus a `DagBag` import test is
-    enough. Use this plugin when the interesting Airflow behavior is yours.
+- **Lazy Airflow import and lazy DB init**: `painbox.plugin` stays import-light. Non-Airflow tests, `--collect-only`, and Airflow 3 DB-free fixtures (`render_task`, `task_context`, `run_task`, `run_trigger`) never initialize the metadata database; non-Airflow sessions do not import Airflow at all.
+- **Disposable `AIRFLOW_HOME` on fast local storage**: Before consumer `conftest.py` files load, `painbox` creates an isolated run root on verified local storage (preferring `--airflow-home` / `airflow_home`, then `--basetemp` / `TMPDIR`, then Linux `/dev/shm` tmpfs, then system temp; rejecting network filesystems by default) and removes it after clean runs.
+- **Deterministic configuration and fast SQLite (or Postgres)**: Each run writes deterministic `airflow.cfg` settings and per-run encryption/auth secrets, configures a tuned SQLite metadata database out of the box, and supports `--airflow-db-backend=postgres` to provision a disposable Postgres container via Testcontainers instead. See [Environment, state, API, and xdist](guide/environments.md) for the storage ladder, retention policy, and database configuration.
+- **`pytest-xdist` isolation**: Local xdist workers inherit the controller's bootstrap state automatically, get worker-salted deterministic `dag_id`s and per-Dag bundle names from `dag_maker`, share a cross-worker `DagCorpus` cache, and co-locate `dag_corpus` / `dag_bag` consumers with the bundled smoke catalog under `--dist loadgroup`.
 
-## Start here
+## What ships
 
-- [Install the plugin and run your first Dag](quickstart.md).
-- [Decide which failures belong in your suite](guide/testing-scope.md).
-- [Choose the least expensive runner that proves your claim](guide/ladder.md).
-- [Look up fixtures](reference/fixtures.md) or [diagnose an environment](reference/diagnostics.md).
-- [Migrate a suite from Airflow 2 to 3](guide/migration.md).
+### The six-rung fidelity ladder
 
-## Supported versions
+Pick the lowest rung that exercises the Airflow behavior under test:
 
-The plugin supports Apache Airflow 3.1 or newer below 4, plus the certified Airflow 2 migration
-tier, on CPython 3.11-3.14 with pytest 8 or newer. See
-[Compatibility and certification](internals/compat-layer.md#supported-and-certified) for the
-exact combinations exercised in CI, or run
-[`pytest --airflow-doctor`](reference/diagnostics.md) to verify your environment.
+| Rung | Job | Tool / fixture | DB / API cost | Guide / Reference |
+| --- | --- | --- | --- | --- |
+| 1 | Template rendering and hand-driven context | `render_task`, `task_context` | None (Airflow 3) | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Fixtures](reference/fixtures.md) |
+| 2 | Single operator execution in-process | `run_task` | None (Airflow 3) | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Fixtures](reference/fixtures.md) |
+| 3 | Async triggers and deferrable operators | `run_trigger`; `run_triggerer=True` | None (trigger) / Metadata DB (handoff) | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Python API and matchers](reference/python-api.md) |
+| 4 | Single persisted `TaskInstance` and retries | `dag_maker.run_ti` | Metadata DB | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Fixtures](reference/fixtures.md) |
+| 5 | Whole `DagRun` and asset/dataset schedules | `dag_maker.run`, `run_dag`, `evaluate_asset_schedules` | Metadata DB | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Python API and matchers](reference/python-api.md) |
+| 6 | Whole `DagRun` via a real `BaseExecutor` | `run_dag(dag, executor=...)` | Metadata DB + live Execution API (Airflow 3) | [Testing tasks and Dags](guide/fidelity-ladder.md) / [Custom components and plugins](guide/custom-components.md) |
 
+### Corpus, environment, component, and API tools
 
-## Manifesto
+| Area | Tool / fixture | Guide / Reference |
+| --- | --- | --- |
+| Repo-wide smoke checks and Dag policies | `--airflow-smoke`, `dag_corpus`, `dag_bag` | [Smoke checks and Dag policies](guide/smoke-and-corpus.md) / [CLI and INI options](reference/cli-and-ini.md) |
+| Environment seeding, logs, and REST API | `airflow_variables`, `airflow_connections`, `cap_structlog`, `api_client`, `api_server_url` | [Environment, state, API, and xdist](guide/environments.md) / [Fixtures](reference/fixtures.md) |
+| Custom components, plugins, and migration | `check_component`, `airflow_components`, `airflow_isolated`, `--airflow-migration-strict`, `--airflow-record`, `--airflow-baseline` | [Custom components and plugins](guide/custom-components.md) / [Airflow 2 to 3 migration](guide/migration.md) |
 
-In 2024, I learned that my team was abandoning Jenkins for our nightly regressions. A
-righteous tear rolled down my cheek when I heard the replacement was Airflow: a
-Python-native workflow platform. As a lover of all things slick and hyper-engineered, I was
-overjoyed to rewrite all those DISGUSTING unversioned shell scripts into a beautiful
-library of documented, statically-analyzed, and unit-tested code. Fast forward a few
-months--I have some crazy 500+ task DAG templates underway (for convoluted semiconductor
-design methodologies) that were IMPOSSIBLE to fully verify outside of a live Airflow
-instance. I yearned for a far-off land where I could develop alone in my teched-out Python
-cave, talk to absolutely no one, and ship complete Methodologies without a whisper in the
-night. This plugin is the closest thing we have 🫡
+## Next steps
 
-## License
+- Start with the [Quickstart](quickstart.md) to install `painbox` and run your first passing test.
+- Learn each rung in [Testing tasks and Dags](guide/fidelity-ladder.md) and repo-wide checks in [Smoke checks and Dag policies](guide/smoke-and-corpus.md).
+- Configure storage, Postgres, secrets, and xdist in [Environment, state, API, and xdist](guide/environments.md), test custom plugins and executors in [Custom components and plugins](guide/custom-components.md), wire up GitHub Actions in [CI and GitHub Action](guide/ci.md), or plan a 2 -> 3 upgrade in [Airflow 2 to 3 migration](guide/migration.md).
+- Browse the reference contracts: [Installation and compatibility](reference/compatibility.md), [Fixtures](reference/fixtures.md), [CLI and INI options](reference/cli-and-ini.md), [Markers](reference/markers.md), [Python API and matchers](reference/python-api.md), and [Doctor and troubleshooting](reference/diagnostics.md).
 
-Apache License 2.0. See
-[`LICENSE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE),
-[`NOTICE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and
-[`PROVENANCE.md`](PROVENANCE.md).
+---
+
+`painbox` is licensed under the Apache License 2.0. See [LICENSE](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE), [NOTICE](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and [docs/PROVENANCE.md](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/docs/PROVENANCE.md) for third-party attribution.

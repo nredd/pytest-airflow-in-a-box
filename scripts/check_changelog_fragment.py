@@ -14,7 +14,7 @@ import tomllib
 from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
-INIT_FILE = "src/pytest_airflow_in_a_box/__init__.py"
+INIT_FILE = "src/painbox/__init__.py"
 VERSION = re.compile(r'^__version__ = "\d+\.\d+\.\d+"$', re.MULTILINE)
 
 

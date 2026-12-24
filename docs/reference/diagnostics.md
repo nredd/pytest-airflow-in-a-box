@@ -1,49 +1,20 @@
-# Airflow Doctor
+# Doctor and troubleshooting
 
-Use `pytest --airflow-doctor` to inspect the environment this plugin actually bootstrapped. It
-is a one-shot preflight for storage, Airflow compatibility, executor configuration, migration
-settings, Dag coverage, and per-test selection risks -- not a test run or a replacement for
-the smoke catalog.
+## `--airflow-doctor`
 
-The most valuable check catches false-green coverage. A repository can report 100% for `src/`
-while never measuring its `dags/` folder; neither pytest nor `pytest-cov` treats those absent
-files as a failure. Doctor compares the resolved Dag folder with every active `--cov` source.
+Run `pytest --airflow-doctor` to print a copy-pasteable Markdown diagnostics report and exit `0` without collecting or running tests. It works even when Airflow is missing or incompatible, rendering the exact `INCOMPATIBLE:` reason instead of crashing.
 
-## Running it
-
-```console
-pytest --airflow-doctor --dag-folder=dags --cov=src
-```
-
-Doctor runs after early bootstrap, then exits before `pytest_configure`, test collection, or
-xdist worker startup. It never runs tests, migrates the metadata database, or starts the REST
-API. The report describes this invocation's newly created `AIRFLOW_HOME`, not a previous run.
-
-On a valid invocation, the command exits `0` after printing the report. Labels such as
-`INCOMPATIBLE`, `DEGRADED`, `NOT MEASURABLE`, and `NOT COVERED` tell you what to fix; they do
-not turn Doctor into a CI gate. Configuration parsing or bootstrap can still fail normally;
-retention validation happens after rendering and can make the invocation nonzero even though
-the report was printed.
-
-The flag has no ini equivalent. See [CLI and INI options](ini-options.md#diagnostics-and-reports)
-for the canonical option catalog and
-[`doctor.py`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/src/pytest_airflow_in_a_box/doctor.py)
-for the report implementation.
-
-## A real report
-
-This abbreviated example retains every section. A real report prints every resolved capability
-field under `Versions and capabilities`.
+Example output captured on Airflow `3.4.1` / Python `3.14.11`:
 
 ```markdown
-# pytest-airflow-in-a-box diagnostics
+# painbox diagnostics
 
 ## Storage
 - Reason: `caller-temp`
 - Network filesystem: `False`
 
 ## AIRFLOW_HOME and database
-- `AIRFLOW_HOME`: `/tmp/pytest-airflow-in-a-box-abc123`
+- `AIRFLOW_HOME`: `/tmp/painbox-h18s5n2r`
 - Backend tier: `sqlite`
 - Database URL scheme: `sqlite`
 
@@ -51,10 +22,35 @@ field under `Versions and capabilities`.
 - No `airflow_config` overrides are declared
 
 ## Versions and capabilities
-- `pytest-airflow-in-a-box`: `0.12.0`
-- `pytest`: `9.1.1`
-- Python: `3.12.13`
-- Apache Airflow: `3.3.0`
+- `painbox`: `0.13.1`
+- `pytest`: `9.2.0`
+- Python: `3.14.11`
+- Apache Airflow: `3.4.1`
+- Capability `release`: `3.4.1`
+- Capability `family`: `apache-airflow-core`
+- Capability `dag_bag_location`: `airflow.dag_processing.dagbag`
+- Capability `dag_bag_supports_include_examples`: `False`
+- Capability `task_instance_runner`: `airflow.sdk.definitions.dag._run_task`
+- Capability `refresh_from_task_supports_dag_run`: `True`
+- Capability `startup_details_supports_sentry`: `True`
+- Capability `runtime_task_instance_supports_queue`: `True`
+- Capability `has_task_sdk`: `True`
+- Capability `uses_structlog`: `True`
+- Capability `has_dag_versioning`: `True`
+- Capability `dagrun_interface`: `logical_date`
+- Capability `api_surface`: `airflow api-server`
+- Capability `timezone_location`: `airflow.sdk.timezone`
+- Capability `secrets_resolution`: `airflow.sdk.execution_time.task_runner.SUPERVISOR_COMMS`
+- Capability `max_python`: `unprobed on this family`
+- Capability `dag_requires_start_date`: `False`
+- Capability `asset_unique_key_location`: `airflow.serialization.definitions.assets`
+- Capability `executor_contract`: `3.3`
+- Capability `sdk_listener_manager_available`: `True`
+- Capability `task_instance_mutation_hook_supports_dag_run`: `True`
+- Capability `task_instance_storage`: `per-attempt`
+- Capability `mapped_expansion`: `TaskInstance.expand_mapped_task`
+- Capability `plugins_manager`: `cached-functions`
+- Capability `shared_module_loading`: `duplicated`
 - Capability `certification`: `certified`
 
 ## Executor
@@ -67,86 +63,82 @@ field under `Versions and capabilities`.
 - `airflow_worker_env_drift`: `error`
 
 ## Dag coverage
-- Dag folder: `/tmp/repo/dags`
-- NOT COVERED: the Dag folder sits outside every configured `--cov` source, so Dag files are silently missing from the report. Add it: `pytest --cov=/tmp/repo/dags --cov-report=term-missing`
+- Dag folder: `/tmp/painbox-h18s5n2r/dags` (bootstrap scratch fallback -- neither `--dag-folder` nor `airflow_dags_folder` is configured)
+- `pytest-cov`: installed but inactive -- no `--cov` was given, so Dag files are not measured. Pass `--cov=<dag folder> --cov-report=term-missing`
 
 ## Per-test selection
 - `pytest-testmon`: not requested (or disabled by `--no-testmon`)
 
 ## API server
-- Not started: this diagnostic run did not request the `api_server_url` fixture.
+- Not started: this diagnostic run did not request the `api_server_url` fixture. The API server is a lazy, per-process, session-scoped subprocess with no state before a test requests it.
 ```
 
-## What each section answers
+### What each section reports
 
-| Section | Read it for | Follow-up |
-| --- | --- | --- |
-| **Storage** | The selected [storage-ladder](../internals/test-environments.md#the-isolated-airflow_home) rung and whether its filesystem is network-backed. `True` is expected only when an explicit network location was allowed or the writable fallback was unavoidable. | Pin a local base with `--airflow-home` when SQLite safety or retained logs matter. |
-| **`AIRFLOW_HOME` and database** | The exact disposable run root, selected `sqlite` or `postgres` tier, and database URL scheme. Credentials are never printed. | Check [database backend requirements](../internals/test-environments.md#the-disposable-metadata-database) when the tier is unexpected. |
-| **Airflow config overrides** | Every early `airflow_config` declaration, sorted by section and key. Credential-shaped keys containing `password`, `secret`, `key`, `token`, `conn`, `url`, or `kwargs` show only the value length. | Compare the declarations with the [configuration grammar and ownership rules](ini-options.md#airflow_config). Runtime `airflow_config()` contexts and `airflow_configure` batches do not exist in this pre-test invocation. |
-| **Versions and capabilities** | Installed plugin, pytest, Python, and Airflow versions, followed by every resolved compatibility field. `unprobed on this family` means the capability does not apply to that Airflow family. | Interpret the fields through [Compatibility and certification](../internals/compat-layer.md#how-a-probe-works). |
-| **Executor** | The effective `core.executor`, including consumer overrides. For a comma-separated executor list, compatibility is judged from the first entry. | Use [session configuration](../guide/custom-components-wiring.md#session-configuration) to change the executor or select [Postgres](../internals/test-environments.md#the-disposable-metadata-database). |
-| **Migration-strict** | Whether Airflow 2-to-3 warning promotion is disabled, enabled on Airflow 2, or enabled where it is a no-op. | See [migration-strict mode](../guide/migration.md#migration-strict-mode). |
-| **Worker environment drift** | Whether an xdist worker or isolated child rejects inherited bootstrap-variable drift (`error`) or reinstalls the controller's values and warns (`repair`). | Keep `error` unless a foreign conftest or plugin cannot be changed; `repair` does not prevent a later mutation. See [environment ownership](../internals/test-environments.md#pytest-xdist-and-environment-ownership). |
-| **Dag coverage** | The resolved Dag folder, pytest-cov activation, and whether an active source contains the Dag folder. | Use the verdict table below and the [Dag coverage guide](../guide/smoke-tests.md#dag-coverage). |
-| **Per-test selection** | Whether a testmon mode was requested and cached fixtures can invalidate dependency attribution. | Keep corpus consumers out of testmon runs; see [cached fixtures](fixtures.md#per-test-selection-and-cached-fixtures). |
-| **API server** | Always `Not started`: Doctor exits before a fixture can activate the lazy server. | Use the [REST API fixtures](../guide/rest-api.md) in a real test when server behavior is the subject. |
+| Section | Checks and special notices |
+| --- | --- |
+| **Storage** | Reports the storage-ladder rung (`explicit`, `caller-temp`, `shared-memory`, `system-temp`, or `writable-fallback`) and whether network filesystem semantics were detected or assumed. |
+| **AIRFLOW_HOME and database** | Reports the disposable `AIRFLOW_HOME`, backend tier (`sqlite` or `postgres`), and URL scheme only (the full SQLAlchemy URL is omitted so Postgres credentials never leak). Note: `--airflow-doctor` discards its own `AIRFLOW_HOME` under the default `failed` policy unless `--airflow-home-retention=all` is passed. |
+| **Airflow config overrides** | Lists every `section.key = value` declared in `airflow_config` INI. **Credential redaction**: Any key whose name contains `password`, `secret`, `key`, `token`, `conn`, `url`, or `kwargs` (including `secrets.backend_kwargs`) prints `<redacted, N characters>` instead of the raw value. |
+| **Versions and capabilities** | Prints `painbox`, `pytest`, Python, and Airflow versions plus all 26 `AirflowCapabilities` fields. On an uncertified `3.x >= 3.1.0` release (`certification: probed`), appends a `DEGRADED:` notice naming the last certified release and explaining generic sandbox fallback. On an unusable environment, prints `INCOMPATIBLE:` with the full `AirflowCompatibilityError` remedy. |
+| **Executor** | Resolves `core.executor` after bootstrap. On Airflow **2.x + SQLite**, flags `INCOMPATIBLE:` when the primary executor is not `SequentialExecutor` or `DebugExecutor` (unless `_AIRFLOW__SKIP_DATABASE_EXECUTOR_COMPATIBILITY_CHECK=1` is set), because Airflow 2.x's `ready_to_reschedule` sensor dependency rejects multi-threaded executors against SQLite. |
+| **Migration-strict** | Reports whether `--airflow-migration-strict` is enabled, and flags when it is a no-op off the Airflow 2.x family. |
+| **Worker environment drift** | Reports `airflow_worker_env_drift` (`error` or `repair`, warning under `repair` that isolation past bootstrap is not guaranteed). |
+| **Dag coverage** | Resolves the effective Dag folder and checks `pytest-cov` without importing it. Flags `NOT MEASURABLE:` when the Dag folder is still the bootstrap scratch fallback, `NOT COVERED:` when the configured Dag folder lies outside every `--cov` source, or warns when `pytest-cov` is absent, inactive, or disabled via `--no-cov`. |
+| **Per-test selection** | Checks `pytest-testmon` activation flags. When testmon is requested, prints `SELECTION NOT TRUSTED:` warning that non-function-scoped fixtures (`dag_bag`, `dag_corpus`, and custom session/module fixtures) attribute execution only to the first consumer and can silently under-select tests. |
+| **API server** | Confirms no live API server was launched by the diagnostic run (the server starts lazily per worker process only when requested). |
 
-### Compatibility and executor verdicts
+---
 
-- `INCOMPATIBLE` under **Versions and capabilities** means the installed Airflow family is
-  below its structural floor or a required symbol/probe failed. The remaining report still
-  renders; install a supported Airflow release or upgrade the plugin.
-- `DEGRADED` means the release is structurally supported but has no byte-verified capability
-  row. Live probes succeeded, while unknown component-registry caches use generic
-  snapshot/restore. Upgrade once that release is certified, or pin a certified release.
-- `INCOMPATIBLE` under **Executor** is specific to Airflow 2 with SQLite and a primary executor
-  other than `SequentialExecutor` or `DebugExecutor`. Restore a single-threaded executor,
-  select Postgres, or -- only for an executor known to be single-threaded -- set Airflow's exact
-  `_AIRFLOW__SKIP_DATABASE_EXECUTOR_COMPATIBILITY_CHECK=1` escape hatch. Executor resolution
-  failures are reported as `could not resolve` without hiding the other sections.
+## Troubleshooting
 
-## Coverage verdicts
+### 1. `pytest-xdist` collisions, warnings, and refusals
 
-Doctor evaluates these outcomes in order:
+- **Duplicate `dag_id` raises `ValueError` under `-n`**: On `pytest-xdist` workers, every worker shares one metadata database. Re-using an explicit `dag_id` across tests (including `create_task_instance`'s default `dag_id="dag"` or `run_dag` exercising the same Dag from `dag_bag`) raises `ValueError` or races on teardown.
+  - **Fix**: Omit `dag_id` on `dag_maker()` to get a unique derived ID, pass distinct explicit IDs, or mark colliding tests with `@pytest.mark.xdist_group("my_dag")` and run with `--dist loadgroup`.
+- **`SmokeColocationWarning` during parallel runs**: Passing `-n auto` without `--dist loadgroup` uses `--dist load`, where `xdist_group` is inert, causing `dag_bag` and `--airflow-smoke` to parse the Dag folder twice. The same warning fires under `--dist loadgroup` if every `dag_bag` or `dag_corpus` consumer already carries an explicit `xdist_group` or is deselected by `-m`.
+  - **Fix**: Run `pytest -n auto --dist loadgroup` and leave at least one `dag_bag` / `dag_corpus` consumer ungrouped, or silence with `-W ignore::painbox.smoke.SmokeColocationWarning`.
+- **`airflow_isolated` refused under `-n`**: `Marker airflow_isolated is unsupported under pytest-xdist; run marked tests without -n`.
+  - **Fix**: Run isolated tests serially in a separate invocation (`pytest -m airflow_isolated`) and exclude them from the parallel pass (`pytest -n auto --dist loadgroup -m "not airflow_isolated"`).
+- **Inherited environment drift (`pytest.UsageError` or `WorkerEnvironmentDriftWarning`)**: Another pytest plugin or conftest mutated bootstrap-owned `AIRFLOW__*` variables at import time after bootstrap ran on the controller, so workers inherit mismatched values.
+  - **Fix**: Remove the module-scope `os.environ` write and move static settings into the `airflow_config` INI option (see [CLI and INI options](cli-and-ini.md)). If a third-party plugin you cannot change mutates `AIRFLOW__*`, set `airflow_worker_env_drift = "repair"` in `pyproject.toml`; workers will re-install bootstrap values and emit `WorkerEnvironmentDriftWarning`.
 
-| Verdict | Meaning | Action |
-| --- | --- | --- |
-| `pytest-cov: not installed` | The `--cov` option does not exist. | Install `pytest-cov`, then select the Dag folder as a source. |
-| `pytest-cov: installed but inactive` | No `--cov` source activated coverage. | Pass `--cov=<dag folder> --cov-report=term-missing`. |
-| `pytest-cov: disabled by --no-cov` | `--no-cov` disabled measurement despite configured sources. | Remove `--no-cov`. |
-| `NOT MEASURABLE` | The resolved folder is the disposable bootstrap `dags/` fallback because no repository Dag folder was configured. | Set `--dag-folder` or `airflow_dags_folder`, then cover that path. Never cover the fallback. |
-| `NOT COVERED` | Coverage is active, but every source sits outside the resolved Dag folder. | Add the absolute path printed in the copy-pasteable command. |
-| `Dag folder covered by --cov=...` | A bare `--cov` or one configured source contains the Dag folder. | Coverage can measure Dag files; this does not prove that tests executed every line. |
+### 2. Empty `caplog` on Airflow 3 tasks
 
-## Per-test selection
+- **Symptom**: `caplog.text` or `caplog.records` is empty after executing a task or operator on Airflow 3.
+- **Cause**: Airflow 3 emits task and runtime logs through `structlog` rather than Python's stdlib `logging`.
+- **Fix**: Request the `cap_structlog` fixture instead (see [Fixtures](fixtures.md#cap_structlog)). Keep using `caplog` on Airflow 2.x (where `cap_structlog` is unavailable).
 
-With testmon installed, pass the same activation flags used by your test run:
+### 3. Early Airflow import or `airflow_local_settings.py` collision
 
-```console
-pytest --airflow-doctor --testmon
-```
+- **Early import error (`Airflow was imported before painbox could configure it`)**: Something imported `airflow` before `pytest_load_initial_conftests` finished setting `AIRFLOW_HOME` and `AIRFLOW__DATABASE__SQL_ALCHEMY_CONN`.
+  - **Fix**: Remove top-level `import airflow` statements from plugins loaded ahead of `painbox` (or disable the offending plugin with `-p no:<name>`).
+- **Foreign `airflow_local_settings.py` collision (`airflow_local_settings resolves to ...`)**: pytest prepends the project root to `sys.path`, while Airflow appends `<AIRFLOW_HOME>/config` to the end. A project-root `airflow_local_settings.py` would shadow `painbox`'s generated engine-tuning module.
+  - **Fix**: Rename or move the project file to a regular package module (for example `myproject/cluster_policies.py`) and point `airflow_local_settings = "myproject.cluster_policies"` in `pyproject.toml`. `painbox` composes your module's exports into its generated `airflow_local_settings.py` while keeping `create_metadata_engine` intact. For per-test policies, use `airflow_components.policy(...)` instead.
 
-`--testmon`, `--testmon-noselect`, `--testmon-nocollect`, and `--testmon-forceselect` each
-trigger `SELECTION NOT TRUSTED`; `--no-testmon` suppresses it. The warning applies to projects
-using **any non-function-scoped fixtures**, not only `dag_bag`/`dag_corpus` or projects with a
-configured Dag folder. Recording a baseline with `--testmon-noselect` can preserve the same
-first-consumer attribution problem in later selective runs.
+### 4. Network filesystem SQLite refusal or `StorageFallbackWarning`
 
-Doctor exits before testmon's runtime plugins initialize or pytest builds a complete fixture
-inventory. It reads parsed activation options and prints conditional guidance, not a claim
-that it inspected all fixture definitions or consumers. It does not import testmon, collect
-tests, execute fixtures, or change selection. Follow the
-[cached-fixture mitigations](fixtures.md#per-test-selection-and-cached-fixtures) rather than
-treating a successful Doctor exit as proof that selection is safe.
+- **Refusal (`Explicit storage path is on a network or unknown filesystem`)**: `--airflow-home` / `airflow_home` points to NFS, CIFS/SMB, 9P, FUSE/sshfs, or an unverified mount where SQLite WAL locking can corrupt the database.
+  - **Fix**: Point `--airflow-home` to a local disk or tmpfs directory (such as `/tmp` or `/dev/shm`), or pass `--allow-network-airflow-home` / `allow_network_airflow_home = true` if you accept the risk (or switch to `--airflow-db-backend=postgres`).
+- **`StorageFallbackWarning` (`UNSAFE STORAGE FALLBACK`)**: None of the automatic storage-ladder candidates (`--basetemp`/`TMPDIR`, `/dev/shm` with >= 512 MiB free, or `tempfile.gettempdir()`) resolved to a verified writable local filesystem.
+  - **Fix**: Set `TMPDIR` or pass `--airflow-home=/path/to/local/dir` pointing to a writable local filesystem. See [Environment, state, API, and xdist](../guide/environments.md) for the full storage ladder.
 
-## Where the report's `AIRFLOW_HOME` goes
+### 5. Parse-time secrets failing outside `dag_bag` / `dag_corpus`, or fixture-scope ordering
 
-The default `failed` retention policy removes Doctor's run directory because Doctor exits
-successfully. Pass `--airflow-home-retention=all` to keep it; `none` always discards it. A
-Postgres container stops under every policy.
+- **Top-level `Variable.get()` / `Connection.get()` fails inside a test or `dag_maker`**: `dag_bag` and `dag_corpus` automatically install the Task SDK parse-time `SUPERVISOR_COMMS` shim during parsing, but calls made directly inside a test body or `with dag_maker(...)` block run outside a `DagBag` parse.
+  - **Fix**: Seed the rows with `airflow_variables` / `airflow_connections` and request the `airflow_parse_secrets` fixture (making sure `--airflow-parse-secrets` is not set to `off`).
+- **Session-scoped `dag_bag` does not see function-scoped `airflow_variables`**: `dag_bag` is `scope="session"` and parses once before any function-scoped fixture runs, so `airflow_variables` / `airflow_connections` (which are `scope="function"`) run too late to affect a `dag_bag` parse.
+  - **Fix**: Move `Variable.get()` / `Connection.get()` lookups out of top-level Dag code into task execution (which `--airflow-smoke`'s `test_no_top_level_variable_access` enforces), or provide parse-time values before `dag_bag` parses -- see [Environment, state, API, and xdist](../guide/environments.md#seeding-variables-and-connections) for exporting `AIRFLOW_VAR_*` / `AIRFLOW_CONN_*` before pytest starts or calling `airflow_configure(env={...})` in a root `conftest.py` session `autouse=True` fixture.
 
-For a session that actually ran tests, read the session header instead. It names that session's
-root and is suppressed by `-q` or `--no-header`. See
-[the isolated `AIRFLOW_HOME`](../internals/test-environments.md#the-isolated-airflow_home) for
-retention, header, and storage-ladder details.
+### 6. Airflow `3.4.1` + SQLAlchemy `2.1` `MissingGreenlet` traceback at exit
+
+- **Symptom**: After pytest finishes cleanly (exit status `0`) on Airflow `3.4.1` paired with SQLAlchemy `2.1.x`, Python prints a traceback during interpreter shutdown:
+
+  ```text
+  Error in atexit._run_exitfuncs:
+  ...
+  sqlalchemy.exc.MissingGreenlet: greenlet_spawn has not been called; can't call await_() here. Was IO attempted in an unexpected place?
+  ```
+
+- **Cause**: Upstream Airflow's `atexit` handler (`airflow.settings.dispose_orm`) calls `async_engine.sync_engine.dispose()` synchronously during interpreter shutdown; SQLAlchemy `2.1` requires an active greenlet context when disposing async engine connections.
+- **Impact and workaround**: The traceback occurs after pytest has already finished and does not change the test outcome or exit code. Pin `sqlalchemy<2.1` (for example via Apache Airflow's constraints file for `3.4.1`) if you need silent shutdown output.

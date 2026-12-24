@@ -93,7 +93,7 @@ jobs:
         # the release actually broke.
         run: |
           .venv-ci/bin/python -c '
-          from pytest_airflow_in_a_box.certification import certification_probe_report
+          from painbox.certification import certification_probe_report
           text, code = certification_probe_report()
           print(text)
           raise SystemExit(code)

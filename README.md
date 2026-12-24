@@ -1,8 +1,10 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/nredd/pytest-airflow-in-a-box/main/assets/plugin.png" alt="pytest-airflow-in-a-box logo" width="160">
+  <img src="https://raw.githubusercontent.com/nredd/pytest-airflow-in-a-box/main/assets/plugin.png" alt="painbox logo" width="160">
 </p>
 
-# pytest-airflow-in-a-box
+# painbox
+
+Pytest infrastructure for testing Apache Airflow Dags without a live deployment. Published on PyPI as `pytest-airflow-in-a-box`, imported in Python as `painbox`.
 
 [![CI](https://github.com/nredd/pytest-airflow-in-a-box/actions/workflows/ci.yml/badge.svg)](https://github.com/nredd/pytest-airflow-in-a-box/actions/workflows/ci.yml)
 [![coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/nredd/pytest-airflow-in-a-box/badges/coverage.json)](https://github.com/nredd/pytest-airflow-in-a-box/actions/workflows/ci.yml)
@@ -10,70 +12,119 @@
 [![Python versions](https://img.shields.io/pypi/pyversions/pytest-airflow-in-a-box?logo=python&logoColor=white&cacheSeconds=300)](https://pypi.org/project/pytest-airflow-in-a-box/)
 [![License](https://img.shields.io/pypi/l/pytest-airflow-in-a-box?cacheSeconds=3600)](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE)
 [![Docs](https://img.shields.io/badge/docs-mkdocs-blue?logo=materialformkdocs&logoColor=white)](https://nredd.github.io/pytest-airflow-in-a-box/)
-[![Airflow](https://img.shields.io/badge/airflow-3.1--3.4%20%7C%202.7--2.11-017CEE?logo=apacheairflow&logoColor=white)](https://nredd.github.io/pytest-airflow-in-a-box/#supported-versions)
+[![Airflow](https://img.shields.io/badge/airflow-3.1--3.4%20%7C%202.7--2.11-017CEE?logo=apacheairflow&logoColor=white)](https://nredd.github.io/pytest-airflow-in-a-box/reference/compatibility/#certified-airflow-releases)
 
-<!-- readme-sync:start:pitch -->
-Your Dag files import. Your task callables pass. Production still breaks.
+If your Dags are 100% stock operators wiring external systems, a `DagBag` import check plus plain unit tests of your Python callables (or Airflow's own `dag.test()`) is usually enough. Reach for `painbox` when you need to test real Airflow semantics -- branching, trigger rules, dynamic mapping, deferrable triggers, custom components, REST API callers, or an Airflow 2 -> 3 migration -- without Docker Compose or fragile `conftest.py` state.
 
-> Did you *verify* the `DAG`?
+## Install
 
-Import and callable tests do not exercise trigger rules, branch skips, rendered templates,
-connection resolution, or operator serialization. `pytest-airflow-in-a-box` tests those seams
-in `pytest`, before deployment -- no scheduler, webserver, or live Airflow environment required.
-<!-- readme-sync:end:pitch -->
+```console
+uv add --dev "pytest-airflow-in-a-box[airflow3]"
+```
 
-For teams that own Airflow behavior: Dags in a repository, custom operators, hooks, sensors,
-connection types, live REST API integrations, or an Airflow 2-to-3 migration. If your repo is
-100% stock operators, `dag.test()` plus a `DagBag` import test is enough; the full list is on the
-[documentation site](https://nredd.github.io/pytest-airflow-in-a-box/).
+Or with `pip`:
 
-Already have a `DagBag` import test and a pile of `task.function(...)` calls? Here is
-[exactly where they stop](https://nredd.github.io/pytest-airflow-in-a-box/guide/testing-scope/#the-failures-worth-catching),
-and [why not `dag.test()`, `DebugExecutor`, or your own `conftest.py`](https://nredd.github.io/pytest-airflow-in-a-box/guide/testing-scope/#why-not-dagtest).
+```console
+pip install "pytest-airflow-in-a-box[airflow3]"
+```
+
+See [Installation and compatibility](https://nredd.github.io/pytest-airflow-in-a-box/reference/compatibility/) for Apache Airflow constraints pinning, the `airflow2` migration bridge, disposable Postgres (`postgres`), and `pytest-xdist` (`xdist`).
 
 ## Quickstart
 
+### 1. Self-contained TaskFlow Dag (zero repo setup)
+
 ```python
-def test_my_dag(dag_bag, run_dag):
-    dag = dag_bag.dags["my_dag_id"]
+from airflow.sdk import task
+from painbox.matchers import skipped, succeeded
+
+
+def test_branch_routing(dag_maker):
+    with dag_maker():
+
+        @task.branch
+        def route(amount: int) -> str:
+            return "fast_track" if amount >= 100 else "standard"
+
+        @task
+        def fast_track() -> str:
+            return "priority"
+
+        @task
+        def standard() -> str:
+            return "regular"
+
+        @task(trigger_rule="none_failed_min_one_success")
+        def dispatch(ti=None) -> str:
+            return ti.xcom_pull(task_ids="fast_track") or ti.xcom_pull(task_ids="standard")
+
+        route(250) >> [fast_track(), standard()] >> dispatch()
+
+    result = dag_maker.run()
+
+    assert result == {
+        "route": succeeded(),
+        "fast_track": succeeded("priority"),
+        "standard": skipped(),
+        "dispatch": succeeded("priority"),
+    }
+    assert result.order == ["route", "fast_track", "dispatch"]
+```
+
+### 2. Run a real Dag from `dags/`
+
+```python
+from painbox.matchers import succeeded
+
+
+def test_orders_dag_from_repo(dag_bag, run_dag):
+    assert not dag_bag.import_errors
+    dag = dag_bag.get_dag("orders")
+    assert dag is not None
 
     result = run_dag(dag)
 
     assert result.success
-    assert result.xcoms["load"] == 42
-    assert result.order == ["extract", "load"]
+    assert result == {
+        "extract": succeeded([12, 18, 25]),
+        "total": succeeded(55),
+    }
+    assert result.order == ["extract", "total"]
 ```
 
 ```console
 pytest --dag-folder=dags
 ```
 
-`run_dag` proves your *real file*, under its real `dag_id`, actually finishes in the states
-you expect. `dag_bag` parses the folder once per worker process, `result.xcoms` captures task
-return values, and `result.order` records execution order rather than graph topology. In-test
-Dags (`dag_maker`), single operators without a database (`run_task`), and matchers are in the
-[Quickstart](https://nredd.github.io/pytest-airflow-in-a-box/quickstart/).
+Walk through DB-free rendering (`render_task`, `run_task`) and zero-boilerplate smoke checks (`--airflow-smoke`) in the [Quickstart](https://nredd.github.io/pytest-airflow-in-a-box/quickstart/).
 
-## Installation
+## What ships
 
-```console
-uv add --dev "pytest-airflow-in-a-box[airflow3]"
-```
+### The six-rung fidelity ladder
 
-The plugin does not depend on Airflow directly: the Airflow 2.x monolith (`apache-airflow`) and
-the 3.x core (`apache-airflow-core`) both install the `airflow` package, so a hard plugin pin
-would corrupt whichever family you did not choose. The `airflow3` extra pins
-`apache-airflow>=3.1,<4`, matching the dependency restriction in `pyproject.toml`. Projects that already pin Airflow themselves -- for example through
-Airflow's published constraints files -- install the plugin bare. Every extra and common
-combination is listed under
-[Dependencies and extras](https://nredd.github.io/pytest-airflow-in-a-box/reference/dependencies/).
+Pick the lowest rung that exercises the Airflow behavior under test:
 
-## GitHub Action
+| Rung | Job | Fixture / helper | DB / API cost |
+| --- | --- | --- | --- |
+| 1 | Template rendering and hand-driven context | `render_task`, `task_context` | None (Airflow 3) |
+| 2 | Single operator execution in-process | `run_task` | None (Airflow 3) |
+| 3 | Async triggers and deferrable handoffs | `run_trigger`; `run_triggerer=True` | None (trigger) / Metadata DB (handoff) |
+| 4 | Single persisted `TaskInstance` and retries | `dag_maker.run_ti` | Metadata DB |
+| 5 | Whole `DagRun` and asset/dataset schedules | `dag_maker.run`, `run_dag`, `evaluate_asset_schedules` | Metadata DB |
+| 6 | Whole `DagRun` via a real `BaseExecutor` | `run_dag(dag, executor=...)` | Metadata DB + live Execution API (Airflow 3) |
 
-`nredd/pytest-airflow-in-a-box/action@v0` provisions a constraints-pinned Airflow environment;
-your workflow still runs pytest.
+### Corpus, environment, component, and API tools
 
-<!-- readme-sync:start:action-example -->
+- **Smoke checks and Dag policies**: `--airflow-smoke`, `dag_corpus`, and `dag_bag` (shared corpus; optional DB).
+- **Environment seeding, logs, and REST API**: `airflow_variables`, `airflow_connections`, `airflow_configure`, `cap_structlog`, and `api_client` / `api_server_url`.
+- **Custom components and migration**: `check_component`, `airflow_components`, `@pytest.mark.airflow_isolated`, `--airflow-migration-strict`, `--airflow-record`, and `--airflow-baseline`.
+
+Full walkthrough: [Testing tasks and Dags](https://nredd.github.io/pytest-airflow-in-a-box/guide/fidelity-ladder/).
+
+## GitHub Actions
+
+Use `nredd/pytest-airflow-in-a-box/action@v0` to provision a constraints-pinned Airflow environment and collect JUnit XML and debug log reports:
+
 ```yaml
 name: Airflow tests
 
@@ -86,71 +137,41 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: nredd/pytest-airflow-in-a-box/action@v0
-        id: airflow-env
+      - uses: actions/checkout@v4
+      - id: airflow
+        uses: nredd/pytest-airflow-in-a-box/action@v0
         with:
-          airflow-version: "3.3.1"
-          python-version: "3.13"
-      - run: ${{ steps.airflow-env.outputs.python-path }} -m pytest
+          airflow-version: "3.4.1"
+          python-version: "3.12"
+          report-dir: ${{ github.workspace }}/reports
+      - run: ${{ steps.airflow.outputs.python-path }} -m pytest -v
 ```
-<!-- readme-sync:end:action-example -->
 
-The action does not run tests, cache packages, upload artifacts, or start Docker. See
-[GitHub Actions and reports](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/github-action/)
-for every input and output, report uploads, version matrices, and pinning.
+See [CI and GitHub Action](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/) for version matrices, `extra: airflow2`, artifact uploads, and generic Linux/macOS CI recipes.
 
 ## Requirements
 
-- CPython 3.11 through 3.14, pytest 8 or newer
-- Apache Airflow 3.1 or newer, below 4; or a certified Airflow 2 release from 2.7 through 2.11
-- Linux or macOS. Airflow has no native Windows support -- use WSL2
+- **Python**: `3.11`--`3.14`, `pytest>=8`
+- **Apache Airflow**: [16 certified Airflow 3.1--3.4 releases, plus runtime-probed support for other `3.x >= 3.1.0` releases](https://nredd.github.io/pytest-airflow-in-a-box/reference/compatibility/#certification-tiers-and-compatibility-checks), or the 5 certified `2.7`--`2.11` migration-bridge releases (`2.7.3`, `2.8.4`, `2.9.3`, `2.10.5`, `2.11.2`)
+- **Platform**: POSIX (Linux, macOS, WSL2). Native Windows is unsupported.
 
-Which Airflow and Python combinations are actually exercised in CI, and what the 2.x tier does
-and does not cover, are stated once in
-[Compatibility and certification](https://nredd.github.io/pytest-airflow-in-a-box/internals/compat-layer/#supported-and-certified).
-After installing, `pytest --airflow-doctor` tells you whether your own pin works.
-
-## What ships
-
-Typed fixtures, grouped by the job:
-
-| Job | Reach for |
-| --- | --- |
-| Run one operator with no database | `run_task`, `render_task`, `task_context` (3.x only) |
-| Run a real `DagRun` and assert on it | `dag_maker`, `run_dag`, `dag_bag` |
-| Give the run its environment | `airflow_home`, `airflow_configure`, `airflow_variables`, `airflow_connections` |
-| Register a custom component for one test | `airflow_components` (3.x only) |
-| Assert on what a task logged | `cap_structlog` (3.x only) |
-| Check every Dag at once | `dag_corpus` |
-| Talk to a live Airflow API | `api_client`, `api_server_url` (3.x only) |
-
-Every fixture, its return type, and its scope:
-[Fixtures](https://nredd.github.io/pytest-airflow-in-a-box/reference/fixtures/). Markers are
-listed in [Markers](https://nredd.github.io/pytest-airflow-in-a-box/reference/markers/).
-
-Also in the box: corpus smoke checks (`--airflow-smoke`), a disposable metadata database, an
-isolated `AIRFLOW_HOME`, report artifacts that survive `-n auto`, a
-[GitHub Action](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/github-action/), and
-Airflow 2-to-3 migration recording and comparison tools.
+After installing, run `pytest --airflow-doctor` to inspect your environment, detected capabilities, and storage configuration.
 
 ## Documentation
 
-The [documentation site](https://nredd.github.io/pytest-airflow-in-a-box/) follows the reader,
-one deep link per stage:
+Browse the [documentation site](https://nredd.github.io/pytest-airflow-in-a-box/):
 
-- [Whose fail is it anyway?](https://nredd.github.io/pytest-airflow-in-a-box/guide/testing-scope/) -- what earns a test
-- [The fidelity ladder](https://nredd.github.io/pytest-airflow-in-a-box/guide/ladder/) -- which rung to stand on, and what each one costs
-- [Smoke Tests](https://nredd.github.io/pytest-airflow-in-a-box/guide/smoke-tests/) -- properties of the whole corpus
-- [Checking components](https://nredd.github.io/pytest-airflow-in-a-box/guide/custom-components/) -- validate Airflow extension points before registration
-- [Airflow 2->3 Migration](https://nredd.github.io/pytest-airflow-in-a-box/guide/migration/) -- arrive migrating, leave with a suite
-- [Under the hood](https://nredd.github.io/pytest-airflow-in-a-box/internals/compat-layer/) -- what `_compat/` absorbs, and why
+- [Quickstart](https://nredd.github.io/pytest-airflow-in-a-box/quickstart/) -- first passing tests in three steps
+- [Testing tasks and Dags](https://nredd.github.io/pytest-airflow-in-a-box/guide/fidelity-ladder/) -- all six rungs from `render_task` to `BaseExecutor`
+- [Smoke checks and Dag policies](https://nredd.github.io/pytest-airflow-in-a-box/guide/smoke-and-corpus/) -- `--airflow-smoke`, `dag_corpus`, and coverage
+- [Environment, state, API, and xdist](https://nredd.github.io/pytest-airflow-in-a-box/guide/environments/) -- isolated `AIRFLOW_HOME`, seeding, Postgres, `cap_structlog`, REST API, and parallel runs
+- [Custom components and plugins](https://nredd.github.io/pytest-airflow-in-a-box/guide/custom-components/) -- `check_component`, `airflow_components`, timetables, and `airflow_isolated`
+- [CI and GitHub Action](https://nredd.github.io/pytest-airflow-in-a-box/guide/ci/) -- composite Action inputs/outputs and generic CI recipes
+- [Airflow 2 to 3 migration](https://nredd.github.io/pytest-airflow-in-a-box/guide/migration/) -- `--airflow-migration-strict`, `--airflow-record`, and `--airflow-baseline`
+- Reference: [Installation and compatibility](https://nredd.github.io/pytest-airflow-in-a-box/reference/compatibility/) | [Fixtures](https://nredd.github.io/pytest-airflow-in-a-box/reference/fixtures/) | [CLI and INI options](https://nredd.github.io/pytest-airflow-in-a-box/reference/cli-and-ini/) | [Markers](https://nredd.github.io/pytest-airflow-in-a-box/reference/markers/) | [Python API and matchers](https://nredd.github.io/pytest-airflow-in-a-box/reference/python-api/) | [Doctor and troubleshooting](https://nredd.github.io/pytest-airflow-in-a-box/reference/diagnostics/)
 
-Contributing, the local gate, and running CI with `act`:
-[`CONTRIBUTING.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/.github/CONTRIBUTING.md) and
-[Developing this plugin](https://nredd.github.io/pytest-airflow-in-a-box/development/).
+Contributing, local gates, and repository internals: [`CONTRIBUTING.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/.github/CONTRIBUTING.md).
 
 ## License
 
-Apache License 2.0. See [`LICENSE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE),
-[`NOTICE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and [`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/docs/PROVENANCE.md).
+Apache License 2.0. See [`LICENSE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE), [`NOTICE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and [`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/docs/PROVENANCE.md).

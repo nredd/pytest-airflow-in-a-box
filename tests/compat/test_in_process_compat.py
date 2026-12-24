@@ -25,7 +25,7 @@ from airflow.sdk.execution_time.comms import (
 )
 from airflow.utils.state import TaskInstanceState
 
-from pytest_airflow_in_a_box._compat.in_process import (
+from painbox._compat.in_process import (
     FakeSupervisorComms,
     _dag_run_payload_extras,
     _fill_declared_nones,

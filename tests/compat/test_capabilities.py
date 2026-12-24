@@ -10,9 +10,9 @@ from typing import NamedTuple
 
 import pytest
 
-from pytest_airflow_in_a_box import _compat
-from pytest_airflow_in_a_box._compat import capabilities as capability_module
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox import _compat
+from painbox._compat import capabilities as capability_module
+from painbox._compat.capabilities import (
     AIRFLOW_DISTRIBUTION,
     AirflowCapabilities,
     AirflowCompatibilityError,
@@ -359,10 +359,7 @@ def _reset_capability_cache() -> Iterator[None]:
 
 def test_compat_package_import_does_not_import_airflow() -> None:
     """Keep compatibility metadata import-safe before bootstrap."""
-    script = (
-        "import sys; import pytest_airflow_in_a_box._compat; "
-        "raise SystemExit('airflow' in sys.modules)"
-    )
+    script = "import sys; import painbox._compat; raise SystemExit('airflow' in sys.modules)"
 
     subprocess.check_output([sys.executable, "-c", script], text=True)
     assert _compat.resolve_capabilities is capability_module.resolve_capabilities
@@ -1453,18 +1450,26 @@ def test_corrupt_dual_family_environment_is_rejected(
     assert f"'{meta_version}'" in str(caught.value)
 
 
+@pytest.mark.parametrize(
+    "env_var",
+    [
+        capability_module.SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE,
+        capability_module.LEGACY_SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE,
+    ],
+)
 def test_corruption_check_escape_hatch_bypasses_the_rejection(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, env_var: str
 ) -> None:
-    """Resolve a self-verified dual-metadata environment when the escape hatch is set.
+    """Resolve a self-verified dual-metadata environment when either escape hatch is set.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch isolating metadata and environment state.
+        env_var: str naming the primary or legacy corruption-check bypass variable.
     """
 
     modules = _fake_modules((3, 3, 0))
     _install_fake_environment(monkeypatch, "3.3.0", modules, meta_version="0.1.dev0+g1234567")
-    monkeypatch.setenv(capability_module.SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE, "1")
+    monkeypatch.setenv(env_var, "1")
 
     resolved = capability_module.resolve_capabilities()
 
@@ -1958,7 +1963,7 @@ def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
 
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box._compat import resolve_capabilities
+        from painbox._compat import resolve_capabilities
 
         def test_current_airflow():
             capabilities = resolve_capabilities()

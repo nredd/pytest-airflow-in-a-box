@@ -17,8 +17,8 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy.exc import IntegrityError
 
-from pytest_airflow_in_a_box._compat import dag as dag_module
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox._compat import dag as dag_module
+from painbox._compat.capabilities import (
     _CERTIFIED_CAPABILITIES,
     AirflowFamily,
     TaskInstanceStorage,

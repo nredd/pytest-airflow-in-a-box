@@ -1,10 +1,11 @@
-"""Mirror of `pytest_airflow_in_a_box.assets` for the `painbox` alias package.
+"""Public asset/dataset schedule-evaluation helpers.
 
 References:
-    https://github.com/nredd/pytest-airflow-in-a-box/issues/336
+    https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/assets.html
 """
 
 from __future__ import annotations
 
-from pytest_airflow_in_a_box.assets import *
-from pytest_airflow_in_a_box.assets import __all__ as __all__
+from painbox._compat.asset_schedule import evaluate_asset_schedules
+
+__all__ = ("evaluate_asset_schedules",)

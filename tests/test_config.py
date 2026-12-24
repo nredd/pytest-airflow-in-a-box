@@ -21,7 +21,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.config import (
+from painbox.config import (
     ENV_VAR_PREFIX,
     airflow_config,
     env_var_name,
@@ -401,7 +401,7 @@ def test_airflow_config_applies_inside_a_bootstrapped_session(pytester: pytest.P
         """
         from airflow.configuration import conf
 
-        from pytest_airflow_in_a_box.config import airflow_config
+        from painbox.config import airflow_config
 
 
         @airflow_config({("core", "dagbag_import_timeout"): "12.5"})

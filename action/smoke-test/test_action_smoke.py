@@ -31,7 +31,7 @@ def test_dag(dag_maker) -> None:
     """Run a two-task Dag end to end through the action-provisioned interpreter.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     with dag_maker():

@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box import antipatterns
+from painbox import antipatterns
 
 
 def _scan_secrets(source: str) -> list[int]:

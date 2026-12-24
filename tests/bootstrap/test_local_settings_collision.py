@@ -201,7 +201,7 @@ def test_configured_ini_module_cannot_clobber_create_metadata_engine(
     pytester.makeini("[pytest]\nairflow_local_settings = policy_clobber\n")
     pytester.makepyfile(
         test_uses_policy="""
-        from pytest_airflow_in_a_box.storage import create_metadata_engine as plugin_engine
+        from painbox.storage import create_metadata_engine as plugin_engine
 
         def test_engine_not_clobbered():
             import airflow_local_settings

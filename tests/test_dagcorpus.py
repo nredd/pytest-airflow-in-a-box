@@ -12,9 +12,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import dagcorpus
-from pytest_airflow_in_a_box._compat.introspection import SecretsLookup
-from pytest_airflow_in_a_box.fixtures import dagbag
+from painbox import dagcorpus
+from painbox._compat.introspection import SecretsLookup
+from painbox.fixtures import dagbag
 
 
 def _config(
@@ -131,7 +131,7 @@ def _sample_corpus() -> dagcorpus.DagCorpus:
     """Create one portable corpus for cache and artifact tests.
 
     Returns:
-        pytest_airflow_in_a_box.dagcorpus.DagCorpus containing one Dag.
+        painbox.dagcorpus.DagCorpus containing one Dag.
     """
 
     return dagcorpus.DagCorpus(
@@ -175,7 +175,7 @@ def _corpus_with_filelocs(filelocs: dict[str, str]) -> dagcorpus.DagCorpus:
         filelocs: dict[str, str] mapping `dag_id` to its `fileloc`.
 
     Returns:
-        pytest_airflow_in_a_box.dagcorpus.DagCorpus containing one Dag per entry, with
+        painbox.dagcorpus.DagCorpus containing one Dag per entry, with
         every other field set to a minimal placeholder value.
     """
 
@@ -366,7 +366,7 @@ def test_dag_corpus_build_extracts_portable_data(monkeypatch: pytest.MonkeyPatch
     monkeypatch.setattr(dagcorpus, "build_dag_bag", parse)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=serialize),
     )
 
@@ -401,7 +401,7 @@ def test_dag_corpus_serializes_every_dag(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {"dag_id": "x"}),
     )
 
@@ -433,7 +433,7 @@ def test_dag_corpus_build_produces_read_only_mappings(monkeypatch: pytest.Monkey
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -463,7 +463,7 @@ def test_dag_corpus_build_records_runtime_secrets_lookups(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([lookup, lookup]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -494,7 +494,7 @@ def test_dag_corpus_reuses_dag_bag_parsed_by_dag_bag(
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(dagcorpus, "build_dag_bag", _fail_if_called)
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -522,7 +522,7 @@ def test_dag_corpus_reuse_adopts_lookups_recorded_by_dag_bag(
     monkeypatch.setenv("AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT", "999")
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "master")
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 
@@ -552,7 +552,7 @@ def test_dag_corpus_does_not_pin_dag_bag_when_dag_bag_never_ran(
     monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
     monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
     monkeypatch.setattr(
-        "pytest_airflow_in_a_box.dagcorpus._get_dag_serializer",
+        "painbox.dagcorpus._get_dag_serializer",
         lambda: SimpleNamespace(serialize_dag=lambda _dag: {}),
     )
 

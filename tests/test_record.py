@@ -10,9 +10,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import record
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
-from pytest_airflow_in_a_box.artifact import UNKNOWN, Outcome, OutcomeEntry
+from painbox import record
+from painbox._compat.capabilities import AirflowFamily
+from painbox.artifact import UNKNOWN, Outcome, OutcomeEntry
 
 
 class _FakeReport:
@@ -328,7 +328,7 @@ def test_accumulate_records_call_wasxfail() -> None:
     [
         ("tests/x.py::test_a", "tests/x.py::test_a"),
         (
-            "tests/x.py::test_a@pytest-airflow-in-a-box::dag-bag",
+            "tests/x.py::test_a@painbox::dag-bag",
             "tests/x.py::test_a",
         ),
         ("tests/x.py::test_a[user@example.com]", "tests/x.py::test_a[user@example.com]"),
@@ -338,7 +338,7 @@ def test_accumulate_records_call_wasxfail() -> None:
         ),
         ("/venv@3/smoke.py::smoke::test_x", "/venv@3/smoke.py::smoke::test_x"),
         (
-            "/venv@3/smoke.py::smoke::test_x@pytest-airflow-in-a-box::dag-bag",
+            "/venv@3/smoke.py::smoke::test_x@painbox::dag-bag",
             "/venv@3/smoke.py::smoke::test_x",
         ),
     ],
@@ -361,12 +361,12 @@ def test_accumulate_strips_the_xdist_loadgroup_suffix() -> None:
     """Fold a `--dist loadgroup`-suffixed report under its canonical, unsuffixed nodeid."""
 
     accumulators: dict[str, record._NodeAccumulator] = {}
-    report = _report(nodeid="tests/x.py::test_a@pytest-airflow-in-a-box::dag-bag")
+    report = _report(nodeid="tests/x.py::test_a@painbox::dag-bag")
 
     record._accumulate(accumulators, report)
 
     assert "tests/x.py::test_a" in accumulators
-    assert "tests/x.py::test_a@pytest-airflow-in-a-box::dag-bag" not in accumulators
+    assert "tests/x.py::test_a@painbox::dag-bag" not in accumulators
 
 
 @pytest.mark.parametrize(
@@ -537,7 +537,7 @@ def test_handle_logreport_stores_the_suffix_stripped_nodeid(
     monkeypatch.delenv(record.XDIST_WORKER_ENVIRONMENT_VARIABLE, raising=False)
     config = _fake_config(airflow_record="x.json")
     record.configure(config)
-    suffixed = "tests/x.py::test_a@pytest-airflow-in-a-box::dag-bag"
+    suffixed = "tests/x.py::test_a@painbox::dag-bag"
 
     record.handle_logreport(_report(nodeid=suffixed, when="setup", outcome="passed"))
     record.handle_logreport(_report(nodeid=suffixed, when="call", outcome="passed"))
@@ -705,12 +705,11 @@ def test_write_recorded_artifact_writes_the_live_artifact(tmp_path: Path) -> Non
     ("nodeid", "key"),
     [
         (
-            "/a/site-packages/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity",
+            "/a/site-packages/painbox/smoke.py::smoke::test_schedule_sanity",
             "smoke::test_schedule_sanity",
         ),
         (
-            "/b@2/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity"
-            "@pytest-airflow-in-a-box::dag-bag",
+            "/b@2/painbox/smoke.py::smoke::test_schedule_sanity@painbox::dag-bag",
             "smoke::test_schedule_sanity",
         ),
         ("dags/a.py::smoke::dag-import", "dags/a.py::smoke::dag-import"),

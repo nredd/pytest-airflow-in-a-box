@@ -21,7 +21,7 @@ from typing import Any
 import psutil
 import pytest
 
-from pytest_airflow_in_a_box import _api_server
+from painbox import _api_server
 
 
 @pytest.mark.parametrize("platform", ["linux", "darwin"])
@@ -165,7 +165,7 @@ def test_sigkilled_worker_does_not_leave_its_api_server_or_kill_a_sibling(
         import time
         from pathlib import Path
         from types import SimpleNamespace
-        from pytest_airflow_in_a_box.fixtures import api
+        from painbox.fixtures import api
         root = Path(sys.argv[1])
         api._server_responds = lambda url: (root / 'ready').exists()
         launcher = api._launch_api_server(SimpleNamespace(logs_folder=root))

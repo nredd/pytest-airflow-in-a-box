@@ -9,14 +9,14 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.storage import (
+from painbox.storage import (
     StorageFallbackWarning,
     StorageReason,
     is_network_filesystem,
     locate_storage,
     parse_proc_mounts,
 )
-from pytest_airflow_in_a_box.storage import locate as locate_module
+from painbox.storage import locate as locate_module
 
 
 def _mount(path: Path, filesystem_type: str) -> str:
@@ -412,7 +412,7 @@ def test_each_call_creates_a_unique_directory(tmp_path: Path) -> None:
     assert first.path != second.path
     assert first.path.is_dir()
     assert second.path.is_dir()
-    assert first.path.name.startswith("pytest-airflow-in-a-box-")
+    assert first.path.name.startswith("painbox-")
 
 
 def test_read_mounts_tolerates_missing_proc_mounts(monkeypatch: pytest.MonkeyPatch) -> None:

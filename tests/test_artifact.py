@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box import artifact
-from pytest_airflow_in_a_box.artifact import (
+from painbox import artifact
+from painbox.artifact import (
     ARTIFACT_SCHEMA_VERSION,
     Artifact,
     Outcome,
@@ -313,3 +313,37 @@ def test_artifact_module_exports_schema_surface() -> None:
 
     assert artifact.ARTIFACT_SCHEMA_VERSION == 1
     assert artifact.UNKNOWN == "unknown"
+
+
+@pytest.mark.parametrize(
+    ("nodeid", "expected"),
+    [
+        (
+            "/venv/lib/python3.12/site-packages/painbox/smoke.py::smoke::test_dags_parse",
+            "smoke::test_dags_parse",
+        ),
+        (
+            "/venv/lib/python3.12/site-packages/pytest_airflow_in_a_box/smoke.py::smoke::test_dags_parse",
+            "smoke::test_dags_parse",
+        ),
+        ("::smoke::test_dags_parse", "smoke::test_dags_parse"),
+        ("tests/test_dags.py::test_parse", "tests/test_dags.py::test_parse"),
+    ],
+)
+def test_load_artifact_normalizes_smoke_catalog_nodeids(
+    tmp_path: Path, nodeid: str, expected: str
+) -> None:
+    """Normalize both canonical and legacy smoke catalog paths to `smoke::<check>`.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the temporary artifact JSON file.
+        nodeid: str containing a recorded smoke or regular test node ID.
+        expected: str containing the normalized outcomes key after loading.
+    """
+
+    path = tmp_path / "artifact.json"
+    write_artifact(path, _artifact(outcomes={nodeid: _outcome_entry()}))
+
+    loaded = load_artifact(path)
+
+    assert list(loaded["outcomes"]) == [expected]

@@ -7,8 +7,8 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
-from pytest_airflow_in_a_box.airflow_cfg import (
+from painbox._compat.capabilities import AirflowFamily
+from painbox.airflow_cfg import (
     SIMPLE_AUTH_MANAGER,
     sqlite_url,
     write_airflow_config,

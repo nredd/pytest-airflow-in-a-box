@@ -13,9 +13,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import dagcorpus, smoke
-from pytest_airflow_in_a_box._compat.introspection import SecretsLookup
-from pytest_airflow_in_a_box.antipatterns import DEFAULT_TOP_LEVEL_IO_MODULES
+from painbox import dagcorpus, smoke
+from painbox._compat.introspection import SecretsLookup
+from painbox.antipatterns import DEFAULT_TOP_LEVEL_IO_MODULES
 
 
 def _config(
@@ -451,7 +451,7 @@ def test_log_stats_table_marks_ok_and_slowpoke_rows(caplog: pytest.LogCaptureFix
     dag_bag: Any = SimpleNamespace(
         dagbag_stats=[_stat("fast.py", 0.1), _stat("slow.py", 8.0), _stat("dead.py", 12.0)]
     )
-    with caplog.at_level("INFO", logger="pytest_airflow_in_a_box.smoke"):
+    with caplog.at_level("INFO", logger="painbox.smoke"):
         text = smoke._log_stats_table(dag_bag, timeout=10.0, ratio=0.75)
 
     assert "fast.py" in text
@@ -714,9 +714,9 @@ def test_log_serialization_table_marks_ok_and_failed_rows(
         "fast": smoke.SerializedDagEntry(encoded={"dag_id": "fast"}, error=None, seconds=0.1),
         "broken": smoke.SerializedDagEntry(encoded=None, error="boom", seconds=0.2),
     }
-    logging.getLogger("pytest_airflow_in_a_box.smoke").disabled = False
+    logging.getLogger("painbox.smoke").disabled = False
 
-    with caplog.at_level("INFO", logger="pytest_airflow_in_a_box.smoke"):
+    with caplog.at_level("INFO", logger="painbox.smoke"):
         text = smoke._log_serialization_table(entries, {"fast": 0.05}, frozenset({"broken"}))
 
     assert "fast" in text
@@ -745,7 +745,7 @@ def _context(*, session: Any = None, config: Any = None, **overrides: Any) -> sm
         overrides: Any assigned directly onto the context's matching attribute.
 
     Returns:
-        pytest_airflow_in_a_box.smoke.SmokeContext with every override pre-seeded.
+        painbox.smoke.SmokeContext with every override pre-seeded.
     """
 
     context = smoke.SmokeContext(
@@ -1150,7 +1150,7 @@ def _scan_corpus(
         corpus_fields: Any extra attributes set on the corpus double.
 
     Returns:
-        pytest_airflow_in_a_box.smoke.SmokeContext with `corpus` and `dag_folder` pre-seeded.
+        painbox.smoke.SmokeContext with `corpus` and `dag_folder` pre-seeded.
     """
 
     stats = []
@@ -1314,7 +1314,7 @@ def _corpus_dag(dag_id: str, *, catchup: bool, can_be_scheduled: bool) -> dagcor
         can_be_scheduled: bool marking the Dag's timetable as run-producing.
 
     Returns:
-        pytest_airflow_in_a_box.dagcorpus.CorpusDag containing the described Dag.
+        painbox.dagcorpus.CorpusDag containing the described Dag.
     """
 
     return dagcorpus.CorpusDag(

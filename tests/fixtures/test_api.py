@@ -17,14 +17,14 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.fixtures import api
-from pytest_airflow_in_a_box.fixtures.api import (
+from painbox.fixtures import api
+from painbox.fixtures.api import (
     AirflowApiClient,
     ApiResponse,
     ApiServerError,
     _decode_body,
 )
-from pytest_airflow_in_a_box.types import DagMaker
+from painbox.types import DagMaker
 
 pytestmark = [pytest.mark.db_test]
 
@@ -334,7 +334,7 @@ def test_launch_owns_and_stops_its_process_group(
         """
 
         launches.append(kwargs)
-        assert command[2] == "pytest_airflow_in_a_box._api_server"
+        assert command[2] == "painbox._api_server"
         assert command[3] == str(os.getpid())
         return process
 

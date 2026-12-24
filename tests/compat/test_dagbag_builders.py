@@ -11,9 +11,9 @@ from typing import Any, ClassVar
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import dagbag as dagbag_module
-from pytest_airflow_in_a_box._compat.capabilities import DagBagLocation
-from pytest_airflow_in_a_box._compat.dagbag import (
+from painbox._compat import dagbag as dagbag_module
+from painbox._compat.capabilities import DagBagLocation
+from painbox._compat.dagbag import (
     DagBagConstructionError,
     build_dag_bag,
     file_load_stats,

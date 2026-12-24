@@ -3,8 +3,8 @@ requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# The wheel ships the canonical package plus the `painbox` alias mirror (issue #336).
-module-name = ["pytest_airflow_in_a_box", "painbox"]
+# The distribution is `pytest-airflow-in-a-box` and the sole shipped package is `painbox`.
+module-name = "painbox"
 
 [project]
 name = "pytest-airflow-in-a-box"
@@ -69,7 +69,7 @@ Issues = "https://github.com/nredd/pytest-airflow-in-a-box/issues"
 Repository = "https://github.com/nredd/pytest-airflow-in-a-box"
 
 [project.entry-points.pytest11]
-pytest_airflow_in_a_box = "pytest_airflow_in_a_box.plugin"
+painbox = "painbox.plugin"
 
 [dependency-groups]
 # The dev group carries the 3.x pins directly so `uv sync` / `uv run` keep a working
@@ -145,11 +145,6 @@ select = [
     "UP",
 ]
 
-[tool.ruff.lint.per-file-ignores]
-# The `painbox` mirror shims are star-import re-exports by design (issue #336); the sync
-# test in `tests/test_painbox.py` guards what the stars actually export.
-"src/painbox/**" = ["F403"]
-
 [tool.ruff.format]
 docstring-code-format = true
 docstring-code-line-length = "dynamic"
@@ -209,7 +204,7 @@ showcontent = true
 
 [tool.coverage.run]
 branch = true
-source = ["pytest_airflow_in_a_box", "painbox"]
+source = ["painbox"]
 # Subprocess pytester runs are measured through coverage's own startup hook, so every
 # process writes its own suffixed data file and runs end with a combine.
 patch = ["subprocess"]
@@ -219,11 +214,6 @@ sigterm = true
 
 [tool.coverage.paths]
 source = [
-    "src/pytest_airflow_in_a_box",
-    "*/src/pytest_airflow_in_a_box",
-    "*/site-packages/pytest_airflow_in_a_box",
-]
-painbox = [
     "src/painbox",
     "*/src/painbox",
     "*/site-packages/painbox",

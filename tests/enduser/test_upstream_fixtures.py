@@ -263,8 +263,8 @@ def test_deterministic_run_defaults_follow_upstream(pytester: pytest.Pytester) -
 
 
 @pytest.mark.requires_airflow3
-def test_no_logical_date_runs(pytester: pytest.Pytester) -> None:
-    """Create a run without a logical date on 3.x.
+def test_testing_dag_bundle_and_no_logical_date_runs(pytester: pytest.Pytester) -> None:
+    """Register the shared bundle and create a run without a logical date on 3.x.
 
     Parameters:
         pytester: pytest.Pytester driving the installed plugin in a subprocess.
@@ -272,6 +272,13 @@ def test_no_logical_date_runs(pytester: pytest.Pytester) -> None:
 
     pytester.makepyfile(
         """
+        def test_shared_bundle_row(testing_dag_bundle):
+            from airflow.models.dagbundle import DagBundleModel
+            from airflow.utils.session import create_session
+
+            with create_session() as session:
+                assert session.get(DagBundleModel, "testing") is not None
+
         def test_explicit_none_logical_date(create_task_instance):
             ti = create_task_instance(dag_id="enduser_no_ld", logical_date=None)
 
@@ -281,4 +288,4 @@ def test_no_logical_date_runs(pytester: pytest.Pytester) -> None:
 
     result = pytester.runpytest_subprocess("-q")
 
-    result.assert_outcomes(passed=1)
+    result.assert_outcomes(passed=2)

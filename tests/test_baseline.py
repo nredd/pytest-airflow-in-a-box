@@ -8,9 +8,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import baseline, record
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
-from pytest_airflow_in_a_box.artifact import (
+from painbox import baseline, record
+from painbox._compat.capabilities import AirflowFamily
+from painbox.artifact import (
     ARTIFACT_SCHEMA_VERSION,
     Artifact,
     OutcomeEntry,
@@ -752,8 +752,8 @@ def test_register_options_exposes_selectors() -> None:
     assert baseline.SELECTORS == ("passing", "failing", "new")
 
 
-_OLD_INSTALL = "/old/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity"
-_NEW_INSTALL = "/new@venv/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity"
+_OLD_INSTALL = "/old/painbox/smoke.py::smoke::test_schedule_sanity"
+_NEW_INSTALL = "/new@venv/painbox/smoke.py::smoke::test_schedule_sanity"
 
 
 @pytest.mark.parametrize(

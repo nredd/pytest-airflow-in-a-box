@@ -1,17 +1,17 @@
-"""Guard the hand-maintained mirrors of plugin surface that live in Markdown.
+"""Guard the hand-maintained mirrors of `painbox`'s public surface in Markdown.
 
-`README.md` and `docs/reference/` restate names that are defined in code: the exported
-fixtures, the registered markers, and the Quickstart example. Every one of those is a copy,
-and the vision audit found copies drift -- the fixture table had gone stale against
-`fixtures.__all__` with nothing to catch it. These tests are the guard, so a rename in code
-fails here rather than in a reader's editor.
+`README.md` and `docs/reference/` restate names defined in source: exported fixtures,
+registered markers, active CLI flags and INI options, component problem codes, and public
+diagnostic classes. These tests fail whenever code and documentation drift apart.
 
 References:
     https://github.com/nredd/pytest-airflow-in-a-box/issues/284
+    https://github.com/nredd/pytest-airflow-in-a-box/issues/431
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 from pathlib import Path
 from types import ModuleType
@@ -20,46 +20,97 @@ from urllib.parse import unquote, urlparse
 import pytest
 import yaml
 
-from pytest_airflow_in_a_box import bootstrap, certification, migration_strict, smoke, taskinstance
-from pytest_airflow_in_a_box import components as components_module
-from pytest_airflow_in_a_box import fixtures as fixtures_module
-from pytest_airflow_in_a_box._compat import components as compat_components
-from pytest_airflow_in_a_box.components import ComponentKind
-from pytest_airflow_in_a_box.markers import MARKER_DESCRIPTIONS
+from painbox import (
+    bootstrap,
+    certification,
+    db,
+    logging,
+    migration_strict,
+    plugin,
+    smoke,
+    taskinstance,
+    types,
+)
+from painbox import components as components_module
+from painbox import fixtures as fixtures_module
+from painbox._compat import components as compat_components
+from painbox.components import ComponentKind
+from painbox.fixtures import api as fixtures_api
+from painbox.markers import MARKER_DESCRIPTIONS
+from painbox.storage import locate as storage_locate
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
+DOCS_DIR = REPO_ROOT / "docs"
 README = REPO_ROOT / "README.md"
+MKDOCS_CONFIG = REPO_ROOT / "mkdocs.yml"
 ACTION_METADATA = REPO_ROOT / "action.yml"
-DOCS_HOME = REPO_ROOT / "docs" / "index.md"
-ACTION_GUIDE = REPO_ROOT / "docs" / "guide" / "ci" / "github-action.md"
-FIXTURES_PAGE = REPO_ROOT / "docs" / "reference" / "fixtures.md"
-MARKERS_PAGE = REPO_ROOT / "docs" / "reference" / "markers.md"
-QUICKSTART_PAGE = REPO_ROOT / "docs" / "quickstart.md"
-COMPONENTS_PAGE = REPO_ROOT / "docs" / "guide" / "custom-components.md"
+DOCS_HOME = DOCS_DIR / "index.md"
+FIXTURES_PAGE = DOCS_DIR / "reference" / "fixtures.md"
+MARKERS_PAGE = DOCS_DIR / "reference" / "markers.md"
+CLI_AND_INI_PAGE = DOCS_DIR / "reference" / "cli-and-ini.md"
+PYTHON_API_PAGE = DOCS_DIR / "reference" / "python-api.md"
+
+DOCS_BASE_URL = "https://nredd.github.io/pytest-airflow-in-a-box/"
+EXCLUDED_DOC_PREFIXES: tuple[str, ...] = ("adr/", "PROVENANCE.md")
 
 PUBLIC_DIAGNOSTIC_MODULES: tuple[ModuleType, ...] = (
     bootstrap,
     certification,
     components_module,
+    db,
+    fixtures_api,
     migration_strict,
     smoke,
+    storage_locate,
     taskinstance,
 )
 
-SNIPPET_START = "<!-- --8<-- [start:quickstart] -->"
-SNIPPET_END = "<!-- --8<-- [end:quickstart] -->"
-PITCH_START = "<!-- readme-sync:start:pitch -->"
-PITCH_END = "<!-- readme-sync:end:pitch -->"
-ACTION_START = "<!-- readme-sync:start:action-example -->"
-ACTION_END = "<!-- readme-sync:end:action-example -->"
-DOCS_BASE_URL = "https://nredd.github.io/pytest-airflow-in-a-box/"
+
+def published_doc_paths() -> tuple[Path, ...]:
+    """Return every Markdown page under `docs/` that MkDocs publishes.
+
+    Excludes repository-only documents (`docs/adr/` and `docs/PROVENANCE.md`).
+
+    Returns:
+        tuple[Path, ...] of sorted published Markdown paths.
+    """
+    paths: list[Path] = []
+    for path in sorted(DOCS_DIR.rglob("*.md")):
+        relative = path.relative_to(DOCS_DIR).as_posix()
+        if relative == "PROVENANCE.md" or relative.startswith("adr/"):
+            continue
+        paths.append(path)
+    return tuple(paths)
+
+
+def active_cli_and_ini_options() -> tuple[frozenset[str], frozenset[str]]:
+    """Harvest active plugin CLI flags and INI option names from `pytest_addoption`.
+
+    Returns:
+        tuple[frozenset[str], frozenset[str]] of `(cli_flags, ini_options)` registered by
+        `painbox.plugin.pytest_addoption`, excluding suppressed CLI flags and retired INI
+        options.
+    """
+    parser = pytest.Parser(_ispytest=True)
+    plugin.pytest_addoption(parser)
+
+    group = parser.getgroup("painbox")
+    cli_flags = frozenset(
+        flag
+        for option in group.options
+        if option.attrs().get("help") is not argparse.SUPPRESS
+        for flag in option.names()
+    )
+    retired_ini = frozenset(smoke._REMOVED_INI_OPTIONS) | frozenset(smoke._REPLACED_INI_OPTIONS)
+    ini_options = frozenset(name for name in parser._inidict if name not in retired_ini)
+    return cli_flags, ini_options
 
 
 def component_problem_codes() -> frozenset[str]:
     """Return every machine-readable component problem code defined in source.
 
     Returns:
-        frozenset of str problem codes emitted through `ComponentProblem.code`.
+        frozenset[str] of problem codes emitted through `ComponentProblem.code`.
     """
     prefixes = tuple(f"{kind.value}-" for kind in ComponentKind)
     return frozenset(
@@ -73,7 +124,7 @@ def public_diagnostic_names() -> frozenset[str]:
     """Return exported warning and error class names from public diagnostic modules.
 
     Returns:
-        frozenset of str public class names ending in `Warning` or `Error`.
+        frozenset[str] of public class names ending in `Warning` or `Error`.
     """
     return frozenset(
         name
@@ -83,123 +134,73 @@ def public_diagnostic_names() -> frozenset[str]:
     )
 
 
-def backticked_names(text: str) -> set[str]:
-    """Return every single-backticked identifier-shaped token in `text`.
-
-    Parameters:
-        text: str of Markdown to scan.
-
-    Returns:
-        set of str identifiers found between single backticks.
-    """
-    return set(re.findall(r"`([a-z_][a-z0-9_]*)`", text))
-
-
-def marked_block(path: Path, start: str, end: str) -> str:
-    """Return the Markdown between a named pair of synchronization markers.
-
-    Parameters:
-        path: Path to the Markdown file containing the markers.
-        start: str opening marker.
-        end: str closing marker.
-
-    Returns:
-        str stripped content between the markers.
-
-    Raises:
-        AssertionError: either marker is missing.
-    """
-    text = path.read_text(encoding="utf-8")
-    relative = path.relative_to(REPO_ROOT)
-    assert start in text, f"{relative} lost its {start!r} marker"
-    assert end in text, f"{relative} lost its {end!r} marker"
-    return text.split(start, 1)[1].split(end, 1)[0].strip()
-
-
-def visible_pitch(path: Path) -> str:
-    """Return normalized visible prose from a marked README pitch block.
-
-    Parameters:
-        path: Path to the README or docs homepage.
-
-    Returns:
-        str visible pitch copy with renderer-specific quote markup removed.
-    """
-    block = marked_block(path, PITCH_START, PITCH_END)
-    visible_lines = []
-    for line in block.splitlines():
-        if line == '!!! question ""':
-            continue
-        visible_lines.append(line.removeprefix("    ").removeprefix("> "))
-    return " ".join(" ".join(visible_lines).split())
-
-
 def heading_anchors(path: Path) -> set[str]:
-    """Return MkDocs-style anchors for the headings in one Markdown file.
+    """Return MkDocs-style TOC anchors for the headings in one Markdown file.
+
+    Skips fenced code blocks and preserves underscores inside identifiers, matching
+    Python-Markdown's `toc` extension.
 
     Parameters:
-        path: Path to the Markdown source.
+        path: Path to the Markdown source file.
 
     Returns:
-        set of str heading anchors.
+        set[str] of generated heading anchors.
     """
-    anchors = set()
-    for heading in re.findall(r"^#{1,6} (.+?)\s*#*$", path.read_text(encoding="utf-8"), re.M):
-        heading = re.sub(r"\[([^]]+)]\([^)]*\)", r"\1", heading)
-        heading = re.sub(r"[`*_]", "", heading)
+    anchors: set[str] = set()
+    in_fence = False
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.strip().startswith("```"):
+            in_fence = not in_fence
+            continue
+        if in_fence:
+            continue
+        match = re.match(r"^#{1,6} (.+?)\s*#*$", line)
+        if not match:
+            continue
+        heading = re.sub(r"\[([^]]+)]\([^)]*\)", r"\1", match.group(1))
+        heading = re.sub(r"[`*]", "", heading)
         anchor = re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", heading).strip().lower())
         anchors.add(anchor)
     return anchors
 
 
-def readme_what_ships_table() -> str:
-    """Return the body of `README.md`'s "What ships" fixture table.
+def resolve_published_doc(relative_url: str) -> Path | None:
+    """Resolve a site-relative URL path to a published Markdown source file.
+
+    Supports `index.md`, `<path>.md`, and `<path>/index.md`, while rejecting excluded
+    repository-only documents (`adr/` and `PROVENANCE.md`).
+
+    Parameters:
+        relative_url: str site-relative URL path without leading or trailing slashes.
 
     Returns:
-        str containing the table rows.
-
-    Raises:
-        AssertionError: the section or its table is missing.
+        Path to the matching published Markdown file, or None when absent or excluded.
     """
-    text = README.read_text(encoding="utf-8")
-    assert "## What ships" in text, "README lost its `## What ships` section"
-    section = text.split("## What ships", 1)[1].split("\n## ", 1)[0]
-    rows = [line for line in section.splitlines() if line.startswith("|")]
-    assert rows, "README's `## What ships` section no longer contains a table"
-    return "\n".join(rows)
+    if not relative_url:
+        return DOCS_HOME
+    candidates = (
+        DOCS_DIR / f"{relative_url}.md",
+        DOCS_DIR / relative_url / "index.md",
+    )
+    published = set(published_doc_paths())
+    for candidate in candidates:
+        if candidate.is_file() and candidate in published:
+            return candidate
+    return None
 
 
 @pytest.mark.parametrize("name", sorted(fixtures_module.__all__))
 def test_every_exported_fixture_is_documented(name: str) -> None:
-    """Every fixture in `fixtures.__all__` appears in the fixtures reference page.
+    """Every fixture in `painbox.fixtures.__all__` appears in the fixtures reference page.
 
     Parameters:
-        name: str fixture name exported by `pytest_airflow_in_a_box.fixtures`.
+        name: str fixture name exported by `painbox.fixtures`.
     """
     page = FIXTURES_PAGE.read_text(encoding="utf-8")
     assert f"`{name}`" in page, (
-        f"`{name}` is exported from `fixtures.__all__` but absent from "
+        f"`{name}` is exported from `painbox.fixtures.__all__` but absent from "
         f"{FIXTURES_PAGE.relative_to(REPO_ROOT)}"
     )
-
-
-def test_readme_names_only_real_fixtures() -> None:
-    """Every fixture named in the README's "What ships" table really is exported."""
-    exported = set(fixtures_module.__all__)
-    named = backticked_names(readme_what_ships_table())
-    unknown = {name for name in named if name not in exported}
-    assert not unknown, (
-        f"README's `## What ships` table names {sorted(unknown)}, which are not in "
-        "`fixtures.__all__`"
-    )
-
-
-def test_readme_names_a_fixture_from_every_group() -> None:
-    """The README table is a teaser, but an empty row is a silent regression."""
-    rows = [row for row in readme_what_ships_table().splitlines() if "| ---" not in row]
-    body = [row for row in rows if not row.startswith("| Job")]
-    for row in body:
-        assert backticked_names(row), f"README `## What ships` row names no fixture: {row}"
 
 
 @pytest.mark.parametrize("description", MARKER_DESCRIPTIONS)
@@ -207,90 +208,87 @@ def test_every_registered_marker_is_documented(description: str) -> None:
     """Every marker registered with pytest appears in the markers reference page.
 
     Parameters:
-        description: str marker description as registered in `MARKER_DESCRIPTIONS`.
+        description: str marker description registered in `MARKER_DESCRIPTIONS`.
     """
     name = description.split("(", 1)[0].split(":", 1)[0]
     page = MARKERS_PAGE.read_text(encoding="utf-8")
-    # A marker that takes arguments is documented in its call form, e.g. `airflow_isolated(...)`,
-    # so accept a backtick or an opening paren as the closing delimiter.
     documented = re.search(rf"`{re.escape(name)}[`(]", page)
     assert documented, (
         f"marker `{name}` is registered but absent from {MARKERS_PAGE.relative_to(REPO_ROOT)}"
     )
 
 
+def test_every_active_cli_flag_and_ini_option_is_documented() -> None:
+    """Every active CLI flag and INI option registered by `painbox` is documented."""
+    cli_flags, ini_options = active_cli_and_ini_options()
+    assert cli_flags, "expected `painbox` to register active CLI flags"
+    assert ini_options, "expected `painbox` to register active INI options"
+
+    page = CLI_AND_INI_PAGE.read_text(encoding="utf-8")
+    missing_flags = sorted(
+        flag for flag in cli_flags if not re.search(rf"`{re.escape(flag)}[`\s=]", page)
+    )
+    missing_ini = sorted(option for option in ini_options if f"`{option}`" not in page)
+
+    assert not missing_flags, (
+        f"active CLI flags missing from {CLI_AND_INI_PAGE.relative_to(REPO_ROOT)}: {missing_flags}"
+    )
+    assert not missing_ini, (
+        f"active INI options missing from {CLI_AND_INI_PAGE.relative_to(REPO_ROOT)}: {missing_ini}"
+    )
+
+
 @pytest.mark.parametrize("code", sorted(component_problem_codes()))
 def test_every_component_problem_code_is_documented(code: str) -> None:
-    """Every machine-readable component problem code appears in the component guide.
+    """Every machine-readable component problem code appears in the Python API reference.
 
     Parameters:
         code: str machine-readable `ComponentProblem.code` value.
     """
-    page = COMPONENTS_PAGE.read_text(encoding="utf-8")
+    page = PYTHON_API_PAGE.read_text(encoding="utf-8")
     assert f"`{code}`" in page, (
-        f"component problem code `{code}` is absent from {COMPONENTS_PAGE.relative_to(REPO_ROOT)}"
+        f"component problem code `{code}` is absent from {PYTHON_API_PAGE.relative_to(REPO_ROOT)}"
     )
 
 
 @pytest.mark.parametrize("name", sorted(public_diagnostic_names()))
 def test_every_public_diagnostic_class_is_documented(name: str) -> None:
-    """Every exported warning and error class is named somewhere in the guide.
+    """Every exported warning and error class appears in at least one published docs page.
 
     Parameters:
         name: str public warning or error class name.
     """
-    guide = "\n".join(
-        path.read_text(encoding="utf-8") for path in sorted((REPO_ROOT / "docs").rglob("*.md"))
-    )
-    assert f"`{name}`" in guide, f"public diagnostic class `{name}` is absent from docs/"
-
-
-def test_readme_quickstart_matches_the_canonical_snippet() -> None:
-    """`README.md`'s Quickstart is byte-identical to `docs/quickstart.md`'s snippet block.
-
-    `docs/quickstart.md` is canonical. The README cannot use `pymdownx.snippets` -- GitHub
-    renders raw Markdown -- so the fence is duplicated on purpose and guarded here.
-    """
-    quickstart = QUICKSTART_PAGE.read_text(encoding="utf-8")
-    page_name = QUICKSTART_PAGE.relative_to(REPO_ROOT)
-    assert SNIPPET_START in quickstart, f"{page_name} lost its snippet start marker"
-    assert SNIPPET_END in quickstart, f"{page_name} lost its snippet end marker"
-    canonical = quickstart.split(SNIPPET_START, 1)[1].split(SNIPPET_END, 1)[0].strip()
-
-    readme = README.read_text(encoding="utf-8")
-    assert "## Quickstart" in readme, "README lost its `## Quickstart` section"
-    mirrored = readme.split("## Quickstart", 1)[1].split("\n`run_dag` proves", 1)[0].strip()
-
-    assert mirrored == canonical, (
-        "README's Quickstart has drifted from `docs/quickstart.md`'s snippet block"
-    )
-
-
-def test_readme_pitch_matches_the_docs_homepage() -> None:
-    """Keep the README and PyPI pitch aligned with the docs homepage."""
-    assert visible_pitch(README) == visible_pitch(DOCS_HOME)
-
-
-def test_readme_action_example_matches_the_canonical_guide() -> None:
-    """Keep the Marketplace-facing workflow identical to the Action guide."""
-    assert marked_block(README, ACTION_START, ACTION_END) == marked_block(
-        ACTION_GUIDE, ACTION_START, ACTION_END
+    published_text = "\n".join(path.read_text(encoding="utf-8") for path in published_doc_paths())
+    assert f"`{name}`" in published_text, (
+        f"public diagnostic class `{name}` is absent from published docs/"
     )
 
 
 def test_readme_documentation_links_resolve_to_sources() -> None:
-    """Every published-docs link in the README names a real page and heading."""
+    """Every published-docs link and anchor in `README.md` resolves to a published page."""
     readme = README.read_text(encoding="utf-8")
     urls = re.findall(rf"{re.escape(DOCS_BASE_URL)}[^)\s]*", readme)
     assert urls, "README no longer links to the documentation site"
     for url in urls:
         parsed = urlparse(url)
         relative_url = parsed.path.removeprefix("/pytest-airflow-in-a-box/").rstrip("/")
-        source = DOCS_HOME if not relative_url else REPO_ROOT / "docs" / f"{relative_url}.md"
-        assert source.is_file(), f"{url} does not map to a docs source file"
+        source = resolve_published_doc(relative_url)
+        assert source is not None, f"{url} does not map to a published docs source file"
         if parsed.fragment:
             fragment = unquote(parsed.fragment)
-            assert fragment in heading_anchors(source), f"{url} names no heading in {source}"
+            assert fragment in heading_anchors(source), (
+                f"{url} names no heading anchor in {source.relative_to(REPO_ROOT)}"
+            )
+
+
+def test_mkdocs_excludes_repo_only_docs() -> None:
+    """`mkdocs.yml` excludes repository-only `adr/` and `PROVENANCE.md` from publishing."""
+    config = yaml.safe_load(MKDOCS_CONFIG.read_text(encoding="utf-8"))
+    exclude_docs = config.get("exclude_docs", "")
+    assert isinstance(exclude_docs, str), "`exclude_docs` in mkdocs.yml must be a string"
+    excluded_entries = {line.strip() for line in exclude_docs.splitlines() if line.strip()}
+    for required in EXCLUDED_DOC_PREFIXES:
+        assert required in excluded_entries, f"mkdocs.yml `exclude_docs` is missing {required!r}"
 
 
 def test_action_metadata_is_marketplace_ready() -> None:
@@ -302,14 +300,6 @@ def test_action_metadata_is_marketplace_ready() -> None:
 
 
 def test_structlog_capture_is_a_public_typed_contract() -> None:
-    """`StructlogCapture` is re-exported from `types`, as the fixtures page promises.
-
-    `docs/reference/fixtures.md` states that every fixture's return type is a typed contract
-    in `pytest_airflow_in_a_box.types`. `cap_structlog` returns a `StructlogCapture`, which
-    was defined in `logging.py` and never re-exported, so the promise was false for it.
-    """
-    from pytest_airflow_in_a_box import types
-    from pytest_airflow_in_a_box.logging import StructlogCapture
-
+    """`StructlogCapture` is re-exported from `painbox.types` as documented."""
     assert "StructlogCapture" in types.__all__
-    assert types.StructlogCapture is StructlogCapture
+    assert types.StructlogCapture is logging.StructlogCapture

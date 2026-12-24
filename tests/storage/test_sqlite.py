@@ -11,9 +11,9 @@ from sqlalchemy import create_engine as sqlalchemy_create_engine
 from sqlalchemy import event
 from sqlalchemy.engine import Engine
 
-from pytest_airflow_in_a_box._compat import capabilities as capability_module
-from pytest_airflow_in_a_box.storage import sqlite
-from pytest_airflow_in_a_box.storage.sqlite import (
+from painbox._compat import capabilities as capability_module
+from painbox.storage import sqlite
+from painbox.storage.sqlite import (
     PragmaProfile,
     calculate_profile,
     create_metadata_engine,

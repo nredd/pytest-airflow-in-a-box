@@ -113,7 +113,7 @@ def test_release_cut_push(tmp_path: Path, extra_source: bool, expected: int) -> 
     _git(repo, "init", "-q")
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "user.name", "Test")
-    init = repo / "src/pytest_airflow_in_a_box/__init__.py"
+    init = repo / "src/painbox/__init__.py"
     init.parent.mkdir(parents=True)
     init.write_text('__version__ = "1.0.0"\n', encoding="utf-8")
     (repo / "pyproject.toml").write_text('version = "1.0.0"\n', encoding="utf-8")

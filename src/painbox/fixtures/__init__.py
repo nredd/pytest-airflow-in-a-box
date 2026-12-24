@@ -1,26 +1,74 @@
-"""Mirror of `pytest_airflow_in_a_box.fixtures` for the `painbox` alias package.
+"""Public pytest fixtures registered by the plugin.
 
 References:
-    https://github.com/nredd/pytest-airflow-in-a-box/issues/336
+    https://docs.pytest.org/en/stable/how-to/fixtures.html
 """
 
 from __future__ import annotations
 
-# Bind the submodules eagerly, matching the attribute surface the canonical package's
-# own submodule imports create as a side effect.
-from painbox.fixtures import api as api
-from painbox.fixtures import components as components
-from painbox.fixtures import configure as configure
-from painbox.fixtures import context as context
-from painbox.fixtures import dag as dag
-from painbox.fixtures import dagbag as dagbag
-from painbox.fixtures import dagcorpus as dagcorpus
-from painbox.fixtures import logging as logging
-from painbox.fixtures import paths as paths
-from painbox.fixtures import render as render
-from painbox.fixtures import seed as seed
-from painbox.fixtures import session as session
-from painbox.fixtures import taskrun as taskrun
-from painbox.fixtures import upstream as upstream
-from pytest_airflow_in_a_box.fixtures import *
-from pytest_airflow_in_a_box.fixtures import __all__ as __all__
+from painbox.fixtures.api import api_base_url, api_client, api_server_url
+from painbox.fixtures.components import airflow_components
+from painbox.fixtures.configure import airflow_configure
+from painbox.fixtures.context import task_context
+from painbox.fixtures.dag import dag_maker, run_dag
+from painbox.fixtures.dagbag import dag_bag
+from painbox.fixtures.dagcorpus import dag_corpus
+from painbox.fixtures.logging import cap_structlog
+from painbox.fixtures.paths import (
+    airflow_dags_folder,
+    airflow_home,
+)
+from painbox.fixtures.render import render_task
+from painbox.fixtures.seed import (
+    airflow_connections,
+    airflow_parse_secrets,
+    airflow_variables,
+)
+from painbox.fixtures.session import session
+from painbox.fixtures.taskrun import run_task
+from painbox.fixtures.upstream import (
+    create_task_instance,
+    testing_dag_bundle,
+)
+
+DATABASE_FIXTURE_NAMES = frozenset(
+    {
+        "airflow_connections",
+        "airflow_parse_secrets",
+        "airflow_variables",
+        "api_client",
+        "api_server_url",
+        "create_task_instance",
+        "dag_maker",
+        "dag_bag",
+        "run_dag",
+        # `dag_corpus` deliberately absent: unlike `dag_bag`, its builder never calls
+        # `ensure_database` unconditionally -- see `fixtures/dagcorpus.py::dag_corpus`.
+        "session",
+        "testing_dag_bundle",
+    }
+)
+
+__all__ = (
+    "airflow_components",
+    "airflow_configure",
+    "airflow_connections",
+    "airflow_dags_folder",
+    "airflow_home",
+    "airflow_parse_secrets",
+    "airflow_variables",
+    "api_base_url",
+    "api_client",
+    "api_server_url",
+    "cap_structlog",
+    "create_task_instance",
+    "dag_bag",
+    "dag_corpus",
+    "dag_maker",
+    "render_task",
+    "run_dag",
+    "run_task",
+    "session",
+    "task_context",
+    "testing_dag_bundle",
+)

@@ -41,7 +41,7 @@ def test_classic_operator_runs_to_success(dag_maker) -> None:
     """Run one classic `PythonOperator` through `dag_maker.run_ti`.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     python_operator = _symbol("airflow.operators.python", "PythonOperator")
@@ -61,7 +61,7 @@ def test_taskflow_xcom_flows_between_tasks(dag_maker) -> None:
     """Pass an XCom between two `airflow.decorators` TaskFlow tasks.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     task = _symbol("airflow.decorators", "task")
@@ -96,7 +96,7 @@ def test_dynamic_task_mapping_expands_and_runs(dag_maker) -> None:
     `is_mapped`); a literal-length `expand` would mask it via `verify_integrity`.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     task = _symbol("airflow.decorators", "task")
@@ -126,7 +126,7 @@ def test_execution_date_context_is_populated(dag_maker) -> None:
     """Expose the 2.x logical/execution date through the rendered task context.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     python_operator = _symbol("airflow.operators.python", "PythonOperator")
@@ -154,7 +154,7 @@ def test_run_after_is_rejected_loudly(dag_maker) -> None:
     """Reject the 3.x-only `run_after` kwarg instead of silently changing semantics.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     python_operator = _symbol("airflow.operators.python", "PythonOperator")
@@ -175,7 +175,7 @@ def test_harness_kwargs_route_to_persistence(dag_maker, session) -> None:
     family, which predates bundles.
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
         session: sqlalchemy.orm.Session borrowed by the Dag context.
     """
 

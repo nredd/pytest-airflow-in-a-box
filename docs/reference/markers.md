@@ -1,122 +1,67 @@
 # Markers
 
-The plugin registers nine markers. Two gate execution, two activate resources, one creates an
-isolated child process, three are selection labels, and one is an upstream-compatible no-op.
-Use `pytest --markers` for the short descriptions; this page records their costs and behavior.
+`painbox` registers **9** pytest markers in `painbox.markers.MARKER_DESCRIPTIONS` during `pytest_configure`, so every marker works cleanly under `--strict-markers`.
 
-| Marker | Apply it when | Effect |
+## Marker catalog
+
+| Marker | Arguments | Hook / runtime action |
 | --- | --- | --- |
-| `requires_airflow2` | The test is valid only on Airflow 2 | Import-free family gate; skips on Airflow 3 or without Airflow. |
-| `requires_airflow3` | The test is valid only on Airflow 3 | Import-free family gate; skips on Airflow 2 or without Airflow. |
-| `db_test` | Your code reaches the metadata database without requesting a database fixture | Triggers lazy database initialization. |
-| `api_test` | Your code discovers the REST API through Airflow configuration instead of an API fixture | Triggers the database and API server, then publishes `api.base_url` for that test. Airflow 3 only. |
-| `airflow_isolated(...)` | Airflow must discover synthetic entry points or read different `AIRFLOW__*` values before import | Runs the test in a one-shot child pytest process. |
-| `postgres` | The test belongs in a Postgres-selected run | Label only; it neither selects Postgres nor checks Docker. |
-| `compat` | The test exercises the public consumer contract across certified runtimes | Label only; used by this repository's compatibility matrix. |
-| `smoke` | The item is one of the plugin's generated corpus checks | Label added automatically; the smoke option controls collection. |
-| `need_serialized_dag([enabled])` | An upstream-derived test carries this compatibility marker | No-op, validated only by `dag_maker`; every persisted Dag already serializes. |
+| `airflow_isolated` | Keyword-only: `entry_points`, `environment`, `name`, `timeout` | Batches identically marked items per test module and runs each batch in a one-shot child pytest process (`sys.executable -m pytest`) with a synthetic `dist-info` on `PYTHONPATH` and `AIRFLOW__*` overrides, replaying phase reports back into the parent session. Refused on `pytest-xdist` workers (`pytest.UsageError`). |
+| `api_test` | None | Triggers metadata database initialization (`DATABASE_MARKER_NAMES`) and activates the autouse `api_base_url` fixture, lazily starting `api_server_url` and exporting `AIRFLOW__API__BASE_URL` for the test. Airflow 3.x only. |
+| `compat` | None | Selection label only (`-m compat`) for tests exercising the public contract across certified runtimes. **No plugin hook action.** |
+| `db_test` | None | Triggers lazy metadata database initialization (`DATABASE_MARKER_NAMES`) even when the test requests no database fixture directly. |
+| `need_serialized_dag` | Optional single positional `bool` (`need_serialized_dag` or `need_serialized_dag(True/False)`) | **Validated compatibility no-op on `dag_maker`.** Every Dag already serializes at persistence, so the flag does not change behavior, but `dag_maker` calls `read_bool_marker` and raises `pytest.UsageError` on keyword arguments, >1 positional argument, or non-boolean values. |
+| `postgres` | None | Selection label only (`-m postgres`) for tests targeting `--airflow-db-backend=postgres`. **No plugin hook action.** |
+| `requires_airflow2` | None | Skips the test via `pytest.skip` unless the installed Airflow family is Airflow 2.x (`apache-airflow`). Classified from package metadata without importing Airflow; skipped in Airflow-free environments. |
+| `requires_airflow3` | None | Skips the test via `pytest.skip` unless the installed Airflow family is Airflow 3.x (`apache-airflow-core`). Classified from package metadata without importing Airflow; skipped in Airflow-free environments. |
+| `smoke` | None | Applied automatically to every item synthesized by `--airflow-smoke` (`SMOKE_CATALOG` and per-file `dag-import` items). Mentioning `smoke` in `-m` opts the catalog into scope even when explicit file/node-ID positionals are passed. |
 
-## Gate order
-
-Before a marked test runs, the plugin applies gates in this order:
-
-1. `requires_airflow2` / `requires_airflow3`
-2. the `airflow_isolated` refusal under xdist
-3. `db_test` / `api_test` database initialization
-
-Family gates therefore skip before an Airflow import or database migration.
-At the end of collection, the plugin makes the same prediction for database-using items; a
-serial run initializes no database when every such item will be gated out. Xdist workers
-initialize on their first surviving database test instead.
-
-## Family gates: `requires_airflow2`, `requires_airflow3`
-
-```python
-import pytest
-
-
-@pytest.mark.requires_airflow3
-def test_asset_scheduling(dag_maker) -> None: ...
-
-
-@pytest.mark.requires_airflow2
-def test_legacy_behavior() -> None: ...
-```
-
-Use both markers without arguments. Classification inspects installed distribution metadata
-without importing Airflow: `apache-airflow-core` identifies Airflow 3; otherwise the
-`apache-airflow` major version identifies Airflow 2. An Airflow-free environment skips both
-markers. This also lets the [migration outcome diff](../guide/migration.md#diffing-outcomes-across-the-upgrade)
-classify these skips as `gated` rather than regressions.
-
-Use these markers for a dual-family suite. Do not hand-roll a version check against only the
-`apache-airflow` distribution: a core-only Airflow 3 installation may not provide it.
-
-## Database gates: `db_test`, `api_test`
-
-`db_test` asks for the disposable metadata database without adding a fixture to the test.
-Most tests do not need it explicitly: fixtures such as `dag_maker`, `run_dag`, `dag_bag`, and
-`session` already trigger database initialization through their fixture closure. Use the
-marker when your own helper reaches the ORM directly. See the
-[database lifecycle](../internals/test-environments.md#the-disposable-metadata-database).
-
-`api_test` includes the database cost and starts one REST API server per pytest process. For
-the marked test, the autouse `api_base_url` fixture publishes the server URL as
-`AIRFLOW__API__BASE_URL` and restores the environment afterward. Requesting `api_client` or
-`api_server_url` activates the same path without the marker. The API path is Airflow 3 only;
-the [REST API guide](../guide/rest-api.md) covers authentication, scopes, and xdist ports.
-
-## Isolation: `airflow_isolated`
-
-Use isolation when entry-point discovery or import-time Airflow configuration is the subject:
+## `airflow_isolated` arguments and batching contract
 
 ```python
 @pytest.mark.airflow_isolated(
-    entry_points={"airflow.plugins": "my_plugin = my_pkg.plugin:MyPlugin"},
-    environment={"AIRFLOW__CORE__PARALLELISM": "1"},
-    name="my-dist",
+    entry_points={"airflow.plugins": ["my_plugin = mypkg.plugins:MyPlugin"]},
+    environment={"AIRFLOW__CORE__XCOM_BACKEND": "mypkg.xcom.CustomXComBackend"},
+    name="my-test-provider",
     timeout=120,
 )
-def test_plugin_is_discovered() -> None: ...
+def test_packaged_plugin() -> None: ...
 ```
 
-Every argument is a keyword. Supply `entry_points`, `environment`, or both; a bare marker is
-an error.
+All four arguments are **keyword-only** (positional or unknown keyword arguments raise `pytest.UsageError` at `pytest_collection_finish`). At least one of `entry_points` or `environment` must be provided; a bare `@pytest.mark.airflow_isolated` raises `pytest.UsageError`.
 
-| Keyword | Contract |
-| --- | --- |
-| `entry_points` | Mapping of group names to one string or a list/tuple of `name = module:attr` strings. The child sees a synthetic `0.0.0` distribution on `PYTHONPATH`. |
-| `environment` | Mapping of `AIRFLOW__*` names to string values. Bootstrap-owned names and names declared in `airflow_config` are rejected; use the corresponding plugin option instead. |
-| `name` | Optional valid distribution name; normalized like a Python package name. A stable payload-derived name is used otherwise. |
-| `timeout` | Positive child-process timeout in seconds; default `300`. |
+| Keyword | Type | Default | Validation and behavior |
+| --- | --- | --- | --- |
+| `entry_points` | `dict[str, str \| list[str] \| tuple[str, ...]] \| None` | `None` | Maps entry-point group names (matching `^[A-Za-z0-9][A-Za-z0-9._-]*$`) to one or more `name = module:attr` lines with no internal whitespace in `name` or target. Written into a synthetic `<name>-0.0.0.dist-info/entry_points.txt` prepended to the child's `PYTHONPATH`. |
+| `environment` | `dict[str, str] \| None` | `None` | Maps `AIRFLOW__*` environment variable names to `str` values. Keys colliding with bootstrap-owned variables or `airflow_config` INI declarations are rejected with `pytest.UsageError`. |
+| `name` | `str \| None` | `None` (derived `painbox-isolated-<sha256_8>`) | Synthetic distribution name matching PEP 508 (`^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?$`), normalized per PEP 503 (`[-_.]+` -> `-`, lowercased). |
+| `timeout` | `int \| float \| None` | `300.0` | Positive number of seconds (`bool` rejected) bounding the child pytest process. On expiration, the entire child process group is killed (`SIGKILL`) and every batched item fails with the child log path. |
 
-After deselection, tests in the same module with identical normalized payloads share one child
-pytest invocation. Outcomes are replayed into the outer session. Malformed payloads fail the
-session before tests begin.
+**Batching and child environment**:
 
-`airflow_isolated` is refused on an xdist worker because nested children would race on shared
-batch scratch paths. Run these tests serially. Family gates still run first,
-so a gated isolated test skips instead of raising the xdist refusal. See
-[isolated entry-point discovery](../guide/custom-components-wiring.md#isolated-entry-point-discovery).
+- Tests in the same module sharing an identical normalized payload run in one child process (`sys.executable -m pytest -p no:xdist -p painbox.isolated_child -o addopts= -q <nodeids>`).
+- The child inherits the parent's `BootstrapState` (`AIRFLOW_HOME`, metadata DB, Fernet key, JWT secret) and effective `airflow_config` INI lines, while `PYTEST_XDIST_WORKER` and `PYTEST_ADDOPTS` are scrubbed.
+- Under `pytest-xdist`, marked items are refused at `pytest_runtest_setup` with `pytest.UsageError` unless gated out first by `requires_airflow2` / `requires_airflow3`.
 
-## Selection labels
+## Runtime hook execution order
 
-- `postgres` is only a `-m` label. To actually use Postgres, install the
-  [`postgres` extra](dependencies.md#extras) and pass `--airflow-db-backend=postgres`; Docker
-  must be available. CI can then select the labeled subset with `-m postgres` or include it in
-  a larger expression.
-- `compat` labels this repository's consumer-contract tests for the
-  [certified runtime matrix](../internals/compat-layer.md#what-ci-actually-exercises). It has no
-  runtime behavior and is rarely useful in a downstream suite.
-- `smoke` is added to generated catalog items. Enable their collection with
-  `--airflow-smoke` or `airflow_smoke = true`, then use normal `-m smoke` selection. See
-  [Smoke Tests](../guide/smoke-tests.md) and the [catalog mechanics](smoke.md).
+`painbox` processes markers across pytest's lifecycle in this exact order:
 
-## Upstream compatibility: `need_serialized_dag([enabled])`
-
-This marker accepts zero arguments or one positional boolean. Only `dag_maker` (including the
-factories built on it) reads it, so keyword, multiple, or non-boolean arguments are usage errors
-there and ignored on tests that do not use it. It deliberately changes nothing: every Dag persisted by
-`dag_maker` already serializes, so `dag_maker.serialized_dag` is always available. Keep it
-while porting upstream tests; omit it in new tests. See
-[`tests_common` parity](../internals/tests-common-parity.md#scheduler-side-handles).
+1. **`pytest_configure` (`tryfirst=True`)**: Registers all 9 marker descriptions (`register_markers`).
+2. **`pytest_collection_modifyitems` (`tryfirst=True`)**:
+   - Appends `--airflow-smoke` items (each marked `smoke`, `timeout`, and check-specific marks such as `db_test`), respecting `-m` expressions mentioning `smoke`.
+   - Applies `--airflow-baseline-select` deselection and `--airflow-baseline-xfail` non-strict `xfail` marking.
+   - Co-locates `dag_corpus`, `dag_bag`, and `smoke` items under `--dist loadgroup` via `pytest.mark.xdist_group` (leaving any item that already carries an explicit `xdist_group` untouched).
+3. **`pytest_collection_finish`**:
+   - Applies `--airflow-migration-strict` runtest-phase warning filters.
+   - Validates all surviving `airflow_isolated` markers and computes per-module batches (`store_batches`), aborting early on malformed payloads.
+   - On single-process, non-`--collect-only` runs, eagerly initializes the metadata database if any surviving item carries `db_test` or `api_test` (or requests a database fixture) and is not skipped by `requires_airflow2` / `requires_airflow3`.
+4. **`pytest_runtest_protocol` (`tryfirst=True`)**: Intercepts `airflow_isolated` items on the parent process, runs the batch child on first member, replays serialized `TestReport`s through parent hooks, and runs `teardown_exact(nextitem)`.
+5. **`pytest_runtest_setup`**:
+   - Enforces `requires_airflow2` / `requires_airflow3` (`apply_family_gate`) first so skipped tests never import Airflow or trip xdist refusals.
+   - Refuses `airflow_isolated` on xdist workers (`apply_xdist_refusal`).
+   - Lazily initializes the metadata database for `db_test` / `api_test` / database-fixture items (primary path on xdist workers).
+6. **Fixture setup**:
+   - `api_base_url` (`autouse=True`) inspects `api_test` (and `api_client` / `api_server_url` in `fixturenames`) to decide whether to start `api_server_url` and export `AIRFLOW__API__BASE_URL`.
+   - `dag_maker` reads and validates `need_serialized_dag`.
+7. **`pytest_runtest_makereport` (`wrapper=True`)**: When recording/diffing is active, stashes `painbox_gated` in `report.user_properties` from `would_family_gate(item)` so family-gated skips classify accurately in `--airflow-record` / `--airflow-baseline` artifacts (see [Airflow 2 to 3 migration](../guide/migration.md)).

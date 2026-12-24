@@ -15,12 +15,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import build_dag_bag
-from pytest_airflow_in_a_box._compat.introspection import SecretsLookup
-from pytest_airflow_in_a_box.fixtures import dagbag as fixtures_dagbag
+from painbox._compat import build_dag_bag
+from painbox._compat.introspection import SecretsLookup
+from painbox.fixtures import dagbag as fixtures_dagbag
 
 if TYPE_CHECKING:
-    from pytest_airflow_in_a_box._compat.dagbag import DagBag
+    from painbox._compat.dagbag import DagBag
 
 
 def _fake_recorder(lookups: list[SecretsLookup]) -> Any:
@@ -210,7 +210,7 @@ def test_build_dag_bag_parses_single_file(pytester: pytest.Pytester) -> None:
     _write_dag_file(dag_folder / "sibling.py", "sibling")
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box._compat import build_dag_bag
+        from painbox._compat import build_dag_bag
 
         def test_single_file():
             dag_bag = build_dag_bag("dags/target.py")

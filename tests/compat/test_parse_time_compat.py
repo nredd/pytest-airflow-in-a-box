@@ -14,15 +14,15 @@ from typing import Any
 import pytest
 from airflow.sdk.execution_time.comms import ErrorResponse, ErrorType, GetConnection, GetVariable
 
-from pytest_airflow_in_a_box._compat import in_process, parse_time
-from pytest_airflow_in_a_box._compat.capabilities import AirflowCapabilities, resolve_capabilities
-from pytest_airflow_in_a_box._compat.parse_time import (
+from painbox._compat import in_process, parse_time
+from painbox._compat.capabilities import AirflowCapabilities, resolve_capabilities
+from painbox._compat.parse_time import (
     SUPERVISOR_COMMS_ATTRIBUTE,
     ParseTimeComms,
     parse_time_supervision,
 )
-from pytest_airflow_in_a_box.bootstrap import get_bootstrap_state
-from pytest_airflow_in_a_box.types import AirflowConnections, AirflowVariables
+from painbox.bootstrap import get_bootstrap_state
+from painbox.types import AirflowConnections, AirflowVariables
 
 pytestmark = [pytest.mark.compat, pytest.mark.db_test]
 

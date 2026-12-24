@@ -18,10 +18,10 @@ from typing import Any, NamedTuple
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import executor as compat_executor
-from pytest_airflow_in_a_box._compat import taskrun as compat_taskrun
-from pytest_airflow_in_a_box._compat.capabilities import TaskInstanceStorage
-from pytest_airflow_in_a_box._compat.executor import (
+from painbox._compat import executor as compat_executor
+from painbox._compat import taskrun as compat_taskrun
+from painbox._compat.capabilities import TaskInstanceStorage
+from painbox._compat.executor import (
     ExecutorRunError,
     bundle_overrides,
     executor_runtime,
@@ -165,7 +165,7 @@ def test_bundle_overrides_appends_to_the_configured_bundle_list(tmp_path: Path) 
         tmp_path: pathlib.Path containing the Dag folder.
     """
 
-    from pytest_airflow_in_a_box.config import airflow_config
+    from painbox.config import airflow_config
 
     theirs = {"name": "theirs", "classpath": "x.Y", "kwargs": {}}
     with airflow_config({compat_executor.BUNDLE_CONFIG_OPTION: json.dumps([theirs])}):
@@ -184,7 +184,7 @@ def test_bundle_overrides_replaces_its_own_earlier_entry(tmp_path: Path) -> None
         tmp_path: pathlib.Path containing the Dag folder.
     """
 
-    from pytest_airflow_in_a_box.config import airflow_config
+    from painbox.config import airflow_config
 
     stale = {"name": "ours", "classpath": "x.Y", "kwargs": {"path": "/stale"}}
     with airflow_config({compat_executor.BUNDLE_CONFIG_OPTION: json.dumps([stale])}):
@@ -434,7 +434,7 @@ def test_executor_runtime_refuses_an_executor_with_a_broken_class_shape(
         tmp_path: pathlib.Path containing the Dag folder.
     """
 
-    from pytest_airflow_in_a_box.components import ComponentContractError
+    from painbox.components import ComponentContractError
 
     def build() -> Any:
         """Build an executor missing both required overrides.

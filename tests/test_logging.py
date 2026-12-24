@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from _pytest.logging import LogCaptureHandler, _FileHandler
 
-import pytest_airflow_in_a_box.logging as logging_support
+import painbox.logging as logging_support
 
 
 def _record() -> logging.LogRecord:

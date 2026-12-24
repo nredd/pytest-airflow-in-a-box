@@ -14,8 +14,8 @@ from typing import Any
 import pytest
 from airflow.sdk import DAG, BaseOperator
 
-from pytest_airflow_in_a_box.fixtures.dag import _default_dag_id
-from pytest_airflow_in_a_box.types import RenderTask
+from painbox.fixtures.dag import _default_dag_id
+from painbox.types import RenderTask
 
 DERIVED_DAG_ID_PATTERN = re.compile(r"^[\w.-]+-[0-9a-f]{16}$")
 

@@ -10,10 +10,10 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import parse_secrets
-from pytest_airflow_in_a_box._compat.parse_time import ParseTimeComms
-from pytest_airflow_in_a_box.bootstrap import get_bootstrap_state
-from pytest_airflow_in_a_box.parse_secrets import (
+from painbox import parse_secrets
+from painbox._compat.parse_time import ParseTimeComms
+from painbox.bootstrap import get_bootstrap_state
+from painbox.parse_secrets import (
     ParseSecretsPolicy,
     parse_secrets_policy,
     parse_time_comms,

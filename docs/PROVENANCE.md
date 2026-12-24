@@ -1,9 +1,9 @@
 # Provenance
 
-`pytest-airflow-in-a-box` is an independent project informed by public Apache Airflow source,
+`painbox` is an independent project informed by public Apache Airflow source,
 documentation, issue discussions, and mailing-list discussions.
 
-`src/pytest_airflow_in_a_box/_compat/taskrun.py::run_task_instance` is adapted from Apache Airflow
+`src/painbox/_compat/taskrun.py::run_task_instance` is adapted from Apache Airflow
 `devel-common/src/tests_common/test_utils/taskinstance.py` at commit
 `2d374f71bc81202204ac0208df07b07c280668fa`, introduced by merge
 `960973bfd8341040150ac312302cd795bf72bc20`. The local version defers Airflow imports, resolves an
@@ -16,7 +16,7 @@ attempts. Its Airflow 3.1 gate/raw-run split follows `TaskInstance.run` in
 (`54bd5d8cd9f6f477cc83445737614dec81c4323c`), with the scheduler-owned counter transition
 implemented locally rather than mutating newly created DagRuns.
 
-`src/pytest_airflow_in_a_box/_compat/asset_schedule.py::_evaluate_v3_dag` is adapted from the
+`src/painbox/_compat/asset_schedule.py::_evaluate_v3_dag` is adapted from the
 DagRun-creation body of Apache Airflow's `SchedulerJobRunner._create_dag_runs_asset_triggered`
 and the readiness evaluation in `DagModel.dags_needing_dagruns`
 (`airflow-core/src/airflow/jobs/scheduler_job_runner.py` and
@@ -38,18 +38,20 @@ on this point at tags `3.1.0`, `3.2.0`, and `3.3.0`. 2.x: the same window over
 `DagRun.execution_date` and `DATASET_TRIGGERED` runs, identical at tags `2.10.0`, `2.10.5`, and
 `2.11.2`. Manual and other run types never move the bound.
 
-`src/pytest_airflow_in_a_box/fixtures/upstream.py`'s `create_task_instance` fixture mirrors the
-name, parameter list, defaults, and observable semantics of the fixture of the same name in
-Apache Airflow `devel-common/src/tests_common/pytest_plugin.py` (read at Airflow `main`, August
-2026). The body is an independently authored composition over this project's own `dag_maker` and
-compatibility layer -- no upstream function body is copied -- and deliberately deviate where
-documented: the returned `TaskInstance` is the plain ORM object (no `TaskInstanceWrapper`)
-and `None`-valued operator arguments are dropped before construction.
+`src/painbox/fixtures/upstream.py`'s `create_task_instance` and `testing_dag_bundle`
+fixtures mirror the names, parameter lists, defaults, and observable semantics of the
+fixtures of the same names in Apache Airflow `devel-common/src/tests_common/pytest_plugin.py`
+(read at Airflow `main`, August 2026). The bodies are independently authored compositions
+over this project's own `dag_maker` and compatibility layer -- no upstream function body
+is copied -- and deliberately deviate where documented: the returned `TaskInstance` is
+the plain ORM object (no `TaskInstanceWrapper`), `None`-valued operator arguments are
+dropped before construction, and the shared `testing` bundle row is never deleted at
+teardown.
 
 `ordered_task_instances`, all DagMaker extensions, and `evaluate_asset_schedules` (the family
 dispatcher in `asset_schedule.py`) are independently authored for this project.
 
-`src/pytest_airflow_in_a_box/_compat/components.py`'s timetable, listener, and executor
+`src/painbox/_compat/components.py`'s timetable, listener, and executor
 conformance checks, plus `_compat/capabilities.py::_probe_executor_contract` and
 `_probe_sdk_listener_manager_available`, are independently authored -- no Apache Airflow function
 body is copied or adapted. Their embedded facts (which `BaseExecutor` methods and attributes exist
@@ -79,7 +81,7 @@ and the installed `3.2.0` wheel confirms the old path is fully removed there, re
 `_shared` one; `_CORE_LISTENER_SPEC_MODULES` lists both candidates so each release resolves the
 one that exists.
 
-`src/pytest_airflow_in_a_box/_compat/components.py`'s XCom backend, weight strategy, notifier,
+`src/painbox/_compat/components.py`'s XCom backend, weight strategy, notifier,
 secrets backend, policy, and plugin conformance checks, plus
 `_compat/capabilities.py::_probe_task_instance_mutation_hook_supports_dag_run`, are independently
 authored -- no Apache Airflow function body is copied or adapted. Their embedded facts were
@@ -138,9 +140,9 @@ already returns a python dict, you should override ``get_connection`` instead") 
 rather than `get_connection` are both confirmed on the installed 3.3.0; `_SECRETS_BACKEND_GETTERS`
 includes `get_conn_value` on that basis, not `get_connection` alone.
 
-`src/pytest_airflow_in_a_box/_compat/components.py`'s runtime component sandbox (the seam
+`src/painbox/_compat/components.py`'s runtime component sandbox (the seam
 functions, cache-enumeration certification, and every snapshot/restore function backing
-`pytest_airflow_in_a_box.fixtures.components.airflow_components`) is independently authored --
+`painbox.fixtures.components.airflow_components`) is independently authored --
 no Apache Airflow function body is copied or adapted, except `build_policy_plugin`'s
 `staticmethod(hookimpl(fn, specname=name))` line, which reproduces one line of
 `airflow.policies.make_plugin_from_local_settings` verbatim because it is the only correct way
@@ -212,7 +214,7 @@ exact guarantee boundary: `functools.cache` state is still snapshot/cleared byte
 because `.cache_clear` is structurally discoverable; an uncertified plain module global is
 structurally invisible, so on the `MODULE_GLOBALS` shape only the certified names reset --
 that undiscoverability is precisely the semantic vetting the `PROBED` tier gives up. The
-weekly canary runs `pytest_airflow_in_a_box.certification.certification_probe_report` against
+weekly canary runs `painbox.certification.certification_probe_report` against
 the newest upstream release and fails on either an uncertified release or cache-name drift, so
 re-certification (extending `SUPPORTED_RELEASES`, `_CERTIFIED_CAPABILITIES`, and these cache
 tables by wheel introspection) is filed before users ever rely on the degraded tier.
@@ -302,7 +304,7 @@ directly) does not already serve better. `airflow.settings.get_policy_plugin_man
 reading `pluggy`'s own `PluginManager` and by round-tripping `register`/`unregister` against the
 installed 3.3.0's real policy plugin manager end to end.
 
-`src/pytest_airflow_in_a_box/_compat/components.py`'s timetable/weight-strategy registration
+`src/painbox/_compat/components.py`'s timetable/weight-strategy registration
 (`build_component_plugin`, `invalidate_component_lookup_caches`, `register_timetable`,
 `register_weight_strategy`, `timetable_round_trip`) is independently authored. Its embedded facts were
 transcribed by reading Apache Airflow source directly: `encode_timetable`/`decode_timetable` are

@@ -9,10 +9,10 @@ from typing import TYPE_CHECKING, cast
 
 import pytest
 
-from pytest_airflow_in_a_box import certification
-from pytest_airflow_in_a_box._compat import capabilities as capability_module
-from pytest_airflow_in_a_box._compat import components as compat_components
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox import certification
+from painbox._compat import capabilities as capability_module
+from painbox._compat import components as compat_components
+from painbox._compat.capabilities import (
     CERTIFIED_CORE_PLUGINS_MANAGER_CACHES,
     CertificationTier,
     PluginsManagerShape,
@@ -133,8 +133,8 @@ def test_warning_surfaces_in_a_real_run_on_the_probed_tier(
     """
 
     pytester.makeconftest(
-        "from pytest_airflow_in_a_box import certification\n"
-        "from pytest_airflow_in_a_box._compat.capabilities import CertificationTier\n"
+        "from painbox import certification\n"
+        "from painbox._compat.capabilities import CertificationTier\n"
         "\n"
         "certification.installed_certification = lambda: CertificationTier.PROBED\n"
     )

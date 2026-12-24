@@ -22,7 +22,7 @@ body:
   - type: input
     id: plugin-version
     attributes:
-      label: pytest-airflow-in-a-box version
+      label: painbox version
       placeholder: "0.1.0"
     validations:
       required: true

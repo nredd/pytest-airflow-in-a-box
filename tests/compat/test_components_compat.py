@@ -9,21 +9,20 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import components as compat_components
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox._compat import components as compat_components
+from painbox._compat.capabilities import (
     AirflowCompatibilityError,
     AirflowFamily,
     ExecutorContract,
 )
-from pytest_airflow_in_a_box.components import ComponentKind
+from painbox.components import ComponentKind
 
 
 def test_components_compat_import_does_not_import_airflow() -> None:
     """Keep the private check registry import-safe before Airflow bootstrap."""
 
     script = (
-        "import sys; import pytest_airflow_in_a_box._compat.components; "
-        "raise SystemExit('airflow' in sys.modules)"
+        "import sys; import painbox._compat.components; raise SystemExit('airflow' in sys.modules)"
     )
 
     subprocess.check_output([sys.executable, "-c", script], text=True)
@@ -194,7 +193,7 @@ def test_v3_only_checks_are_inapplicable_on_2x(
 
     from airflow.listeners import hookimpl
 
-    from pytest_airflow_in_a_box._compat import resolve_capabilities
+    from painbox._compat import resolve_capabilities
 
     checker = getattr(compat_components, checker_name)
 
@@ -380,7 +379,7 @@ def test_listener_manager_scope_skips_when_the_other_manager_does_not_exist() ->
     problems = compat_components._check_listener_manager_scope(
         CleanListener,
         this_scope=compat_components._CORE_LISTENER_SPEC_MODULES,
-        other_scope=("pytest_airflow_in_a_box._no_such_module",),
+        other_scope=("painbox._no_such_module",),
         code="listener-core-manager-only",
         other_manager="airflow.sdk.listener",
     )
@@ -401,7 +400,7 @@ def test_listener_hookspecs_skips_an_unimportable_module() -> None:
     """
 
     specs = compat_components._hookspecs(
-        ("airflow.listeners.spec.dagrun", "pytest_airflow_in_a_box._no_such_module"),
+        ("airflow.listeners.spec.dagrun", "painbox._no_such_module"),
         "airflow.listeners",
     )
 
@@ -947,7 +946,7 @@ def test_policy_hookspecs_skips_an_unimportable_module() -> None:
     """Degrade conservatively rather than raise when the policy module cannot import."""
 
     specs = compat_components._hookspecs(
-        ("airflow.policies", "pytest_airflow_in_a_box._no_such_module"), "airflow.policies"
+        ("airflow.policies", "painbox._no_such_module"), "airflow.policies"
     )
 
     assert "task_instance_mutation_hook" in specs

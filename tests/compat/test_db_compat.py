@@ -11,9 +11,9 @@ from unittest.mock import MagicMock
 import pytest
 import sqlalchemy
 
-from pytest_airflow_in_a_box._compat import db as compat_db
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, installed_family
-from pytest_airflow_in_a_box.db import DatabaseCleanupError, TableGroup
+from painbox._compat import db as compat_db
+from painbox._compat.capabilities import AirflowFamily, installed_family
+from painbox.db import DatabaseCleanupError, TableGroup
 
 
 def test_registry_groups_match_public_enum() -> None:
@@ -78,7 +78,7 @@ def test_registry_specs_resolve_on_installed_release(spec: tuple[str, str]) -> N
 def test_optional_specs_match_certified_release_shape() -> None:
     """Pin each optional spec's presence to the installed release line."""
 
-    from pytest_airflow_in_a_box._compat import resolve_capabilities
+    from painbox._compat import resolve_capabilities
 
     capabilities = resolve_capabilities()
     minor = capabilities.release[:2]
@@ -125,7 +125,7 @@ def test_registry_selection_follows_the_family(monkeypatch: pytest.MonkeyPatch) 
 
     from types import SimpleNamespace
 
-    from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
+    from painbox._compat.capabilities import AirflowFamily
 
     monkeypatch.setattr(
         compat_db, "resolve_capabilities", lambda: SimpleNamespace(family=AirflowFamily.V2)

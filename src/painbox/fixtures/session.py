@@ -1,10 +1,43 @@
-"""Mirror of `pytest_airflow_in_a_box.fixtures.session` for the `painbox` alias package.
+"""Provide rollback-isolated Apache Airflow metadata database sessions.
 
 References:
-    https://github.com/nredd/pytest-airflow-in-a-box/issues/336
+    https://airflow.apache.org/docs/apache-airflow/stable/_api/airflow/utils/session/
+    https://docs.sqlalchemy.org/en/20/orm/session_basics.html
 """
 
 from __future__ import annotations
 
-from pytest_airflow_in_a_box.fixtures.session import *
-from pytest_airflow_in_a_box.fixtures.session import __all__ as __all__
+from collections.abc import Iterator
+from typing import TYPE_CHECKING
+
+import pytest
+
+from painbox._compat import ensure_database
+from painbox._compat.db import create_session
+from painbox.bootstrap import get_bootstrap_state
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
+
+
+@pytest.fixture
+def session(pytestconfig: pytest.Config) -> Iterator[Session]:
+    """Yield an Airflow metadata session and roll back test changes.
+
+    Parameters:
+        pytestconfig: pytest.Config carrying the session's bootstrap state.
+
+    Yields:
+        sqlalchemy.orm.Session connected to the isolated metadata database.
+    """
+
+    ensure_database(get_bootstrap_state(pytestconfig).root)
+
+    with create_session() as database_session:
+        try:
+            yield database_session
+        finally:
+            database_session.rollback()
+
+
+__all__ = ("session",)

@@ -135,7 +135,7 @@ def test_plain_environment_names_and_absence_are_supported(pytester: pytest.Pyte
         def _repo_defaults(airflow_configure):
             airflow_configure(
                 {("core", "dagbag_import_timeout"): None},
-                env={"PYTEST_AIRFLOW_IN_A_BOX_PROBE": "set"},
+                env={"PAINBOX_PROBE": "set"},
             )
         """
     )
@@ -145,7 +145,7 @@ def test_plain_environment_names_and_absence_are_supported(pytester: pytest.Pyte
 
 
         def test_env_and_absence():
-            assert os.environ["PYTEST_AIRFLOW_IN_A_BOX_PROBE"] == "set"
+            assert os.environ["PAINBOX_PROBE"] == "set"
             assert "AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT" not in os.environ
         """
     )

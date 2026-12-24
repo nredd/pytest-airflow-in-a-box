@@ -151,7 +151,7 @@ def test_baseline_self_compare_reports_no_regressions(pytester: pytest.Pytester)
 
     result.assert_outcomes(passed=1, failed=1, skipped=1, xfailed=1, xpassed=1)
     stdout = result.stdout.str()
-    assert "airflow migration diff" in stdout
+    assert "painbox migration diff" in stdout
     assert "still-passing: 3" in stdout  # pass, xpass, skip (neutral+neutral)
     assert "broken-on-both: 2" in stdout  # fail, xfail (both project to fail)
     assert "regression: 0" in stdout

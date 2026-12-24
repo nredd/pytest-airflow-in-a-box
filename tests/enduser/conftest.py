@@ -19,7 +19,7 @@ References:
 
 from __future__ import annotations
 
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, installed_family
+from painbox._compat.capabilities import AirflowFamily, installed_family
 
 if installed_family() is AirflowFamily.V2:
     collect_ignore = [

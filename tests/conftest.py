@@ -7,8 +7,8 @@ import os
 
 import pytest
 
-from pytest_airflow_in_a_box import record
-from pytest_airflow_in_a_box.bootstrap import (
+from painbox import record
+from painbox.bootstrap import (
     ISOLATED_WORKER_ENVIRONMENT_VARIABLE,
     STATE_ENVIRONMENT_VARIABLE,
 )
@@ -17,7 +17,7 @@ pytest_plugins = ["pytester"]
 
 # Root of this plugin's logger namespace. Every `LOGGER` in `src/` is a
 # `logging.getLogger(__name__)` beneath it.
-PLUGIN_LOGGER_ROOT = "pytest_airflow_in_a_box"
+PLUGIN_LOGGER_ROOT = "painbox"
 
 
 @pytest.fixture(autouse=True)

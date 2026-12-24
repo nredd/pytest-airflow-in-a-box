@@ -9,8 +9,8 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box.storage import sqlite
-from pytest_airflow_in_a_box.storage.sqlite import (
+from painbox.storage import sqlite
+from painbox.storage.sqlite import (
     check_local_settings_collision,
     create_metadata_engine,
     install_legacy_sqlite_listener,

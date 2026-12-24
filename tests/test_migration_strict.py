@@ -7,8 +7,8 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import migration_strict
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
+from painbox import migration_strict
+from painbox._compat.capabilities import AirflowFamily
 
 
 def _config(
@@ -228,9 +228,9 @@ def test_warn_if_migration_strict_is_a_noop_warns_off_v2(
 
 
 _FAKE_V2_CONFTEST = """
-    import pytest_airflow_in_a_box.migration_strict as migration_strict
+    import painbox.migration_strict as migration_strict
 
-    from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
+    from painbox._compat.capabilities import AirflowFamily
 
     migration_strict.installed_family = lambda: AirflowFamily.V2
     migration_strict.MIGRATION_STRICT_FILTERWARNINGS = (

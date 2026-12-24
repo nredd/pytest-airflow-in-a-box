@@ -16,7 +16,7 @@ from airflow.secrets.base_secrets import BaseSecretsBackend
 from airflow.task.priority_strategy import PriorityWeightStrategy
 from airflow.timetables.base import DataInterval, Timetable
 
-from pytest_airflow_in_a_box.components import (
+from painbox.components import (
     CertificationTier,
     ComponentContractError,
     ComponentKind,
@@ -322,7 +322,7 @@ def test_check_component_flags_every_listener_problem() -> None:
     on `AirflowCapabilities.sdk_listener_manager_available` here.
     """
 
-    from pytest_airflow_in_a_box._compat import resolve_capabilities
+    from painbox._compat import resolve_capabilities
 
     report = check_component(_BrokenListener)
 

@@ -14,7 +14,7 @@ def test_plugin_is_inert_without_airflow_tests(pytester: pytest.Pytester) -> Non
         import sys
         from pathlib import Path
 
-        from pytest_airflow_in_a_box._compat.database import (
+        from painbox._compat.database import (
             DATABASE_READY_SENTINEL_NAME,
         )
 
@@ -261,12 +261,12 @@ def test_blocked_plugin_leaves_pytest_untouched(
         import sys
 
         def test_plugin_is_absent():
-            assert "pytest_airflow_in_a_box.plugin" not in sys.modules
-            assert "PYTEST_AIRFLOW_IN_A_BOX_BOOTSTRAP_STATE" not in os.environ
+            assert "painbox.plugin" not in sys.modules
+            assert "PAINBOX_BOOTSTRAP_STATE" not in os.environ
             assert "AIRFLOW_HOME" not in os.environ
         """
     )
 
-    result = pytester.runpytest_subprocess("-p", "no:pytest_airflow_in_a_box", "-q")
+    result = pytester.runpytest_subprocess("-p", "no:painbox", "-q")
 
     result.assert_outcomes(passed=1)

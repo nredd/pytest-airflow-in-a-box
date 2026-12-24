@@ -13,8 +13,8 @@ from typing import Any
 import pytest
 from airflow.sdk import DAG, BaseOperator, get_current_context
 
-from pytest_airflow_in_a_box.fixtures.dag import _default_dag_id
-from pytest_airflow_in_a_box.types import TaskContext
+from painbox.fixtures.dag import _default_dag_id
+from painbox.types import TaskContext
 
 
 class TemplatedReturnOperator(BaseOperator):

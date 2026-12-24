@@ -6,7 +6,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import registry
+from painbox._compat import registry
 
 
 @pytest.fixture(autouse=True)

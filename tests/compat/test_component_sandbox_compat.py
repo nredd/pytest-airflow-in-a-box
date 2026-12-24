@@ -13,8 +13,8 @@ import pytest
 from airflow.executors.base_executor import BaseExecutor
 from airflow.timetables.base import Timetable
 
-from pytest_airflow_in_a_box._compat import components as compat_components
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox._compat import components as compat_components
+from painbox._compat.capabilities import (
     CERTIFIED_CORE_PLUGINS_MANAGER_CACHES,
     CertificationTier,
     CertifiedCaches,
@@ -128,8 +128,7 @@ def test_component_sandbox_compat_import_does_not_import_airflow() -> None:
     import subprocess
 
     script = (
-        "import sys; import pytest_airflow_in_a_box._compat.components; "
-        "raise SystemExit('airflow' in sys.modules)"
+        "import sys; import painbox._compat.components; raise SystemExit('airflow' in sys.modules)"
     )
     subprocess.check_output([sys.executable, "-c", script], text=True)
 
@@ -283,7 +282,7 @@ def test_shared_module_loading_modules_single_resolves_the_certified_module() ->
     branch itself covered on every leg.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import (
+    from painbox._compat.capabilities import (
         CERTIFIED_SHARED_MODULE_LOADING_CACHES,
     )
 
@@ -307,7 +306,7 @@ def test_shared_module_loading_modules_single_imports_the_certified_location(
     module attribute intercepts exactly this seam's dynamic import.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import (
+    from painbox._compat.capabilities import (
         CERTIFIED_SHARED_MODULE_LOADING_CACHES,
     )
 
@@ -514,7 +513,7 @@ def test_certified_core_cached_functions_table_matches_the_3_2_0_shape() -> None
     `get_windows_plugins` previously hard-failed the strict symmetric-difference check.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     module = _fake_cached_module(
         (
@@ -545,7 +544,7 @@ def test_certified_core_cached_functions_table_matches_the_3_2_0_shape() -> None
 def test_verify_and_clear_cache_functions_real_core_module_matches_certified_table() -> None:
     """Verify the real installed `airflow.plugins_manager` matches its certified table."""
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     core_module, _sdk_module = compat_components._plugins_manager_modules()
     certified = CERTIFIED_CORE_PLUGINS_MANAGER_CACHES[PluginsManagerShape.CACHED_FUNCTIONS]
@@ -600,7 +599,7 @@ def test_verify_and_reset_module_globals_real_31_shape_matches_certified_table()
     just this function's own mechanics -- gets exercised end to end.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     certified = CERTIFIED_CORE_PLUGINS_MANAGER_CACHES[PluginsManagerShape.MODULE_GLOBALS]
     module = _fake_globals_module(dict.fromkeys(certified.required, "populated"))
@@ -660,7 +659,7 @@ def test_clear_plugins_manager_caches_raises_when_cached_functions_shape_has_no_
     core half alone.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     real_capabilities = resolve_capabilities()
     fake_capabilities = replace(
@@ -692,7 +691,7 @@ def test_clear_plugins_manager_caches_raises_when_module_globals_shape_has_sdk_m
     certified `MODULE_GLOBALS` classification for this release has drifted from reality.
     """
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     real_capabilities = resolve_capabilities()
     fake_capabilities = replace(
@@ -720,7 +719,7 @@ def test_clear_plugins_manager_caches_module_globals_shape_happy_path(
 ) -> None:
     """Clear a faked `MODULE_GLOBALS`-shaped installation end to end, with no SDK half."""
 
-    from pytest_airflow_in_a_box._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
+    from painbox._compat.capabilities import CERTIFIED_CORE_PLUGINS_MANAGER_CACHES
 
     real_capabilities = resolve_capabilities()
     fake_capabilities = replace(
@@ -1315,7 +1314,7 @@ def test_build_policy_plugin_with_no_hooks_builds_an_empty_class() -> None:
 
     plugin_class = compat_components.build_policy_plugin({})
 
-    from pytest_airflow_in_a_box.components import ComponentKind, check_component
+    from painbox.components import ComponentKind, check_component
 
     report = check_component(plugin_class, kind=ComponentKind.POLICY)
     assert report.ok
@@ -2072,7 +2071,7 @@ def test_build_component_plugin_subclasses_the_core_airflow_plugin() -> None:
 
     assert issubclass(plugin_class, AirflowPlugin)
     assert plugin_class.timetables == [_SymmetricTimetable]
-    assert plugin_class.name == "pytest-airflow-in-a-box-timetables-_SymmetricTimetable"
+    assert plugin_class.name == "painbox-timetables-_SymmetricTimetable"
     # Subclassing the INSTALLED base is itself the guarantee that every list attribute
     # this release's cache functions iterate resolves on the synthesized plugin --
     # asserted structurally rather than against `PLUGIN_LIST_ATTRIBUTES`, which
