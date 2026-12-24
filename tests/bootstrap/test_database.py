@@ -20,6 +20,7 @@ def test_plugin_is_inert_without_airflow_tests(pytester: pytest.Pytester) -> Non
 
         def test_plain_suite_stays_airflow_free():
             assert "airflow" not in sys.modules
+            assert "sqlalchemy" not in sys.modules
             root = Path(os.environ["AIRFLOW_HOME"])
             assert not (root / "airflow.db").exists()
             assert not (root / DATABASE_READY_SENTINEL_NAME).exists()
@@ -29,6 +30,26 @@ def test_plugin_is_inert_without_airflow_tests(pytester: pytest.Pytester) -> Non
     result = pytester.runpytest_subprocess("-q")
 
     result.assert_outcomes(passed=1)
+
+
+def test_collect_only_does_not_initialize_database(pytester: pytest.Pytester) -> None:
+    """Collect database-dependent tests without creating a metadata database."""
+
+    pytester.makeconftest(
+        """
+        import os
+        from pathlib import Path
+
+        def pytest_sessionfinish(session):
+            assert not (Path(os.environ["AIRFLOW_HOME"]) / "airflow.db").exists()
+        """
+    )
+    pytester.makepyfile("def test_needs_database(session): pass")
+
+    result = pytester.runpytest_subprocess("--collect-only", "-q")
+
+    assert result.ret == 0
+    result.stdout.fnmatch_lines(["*test_needs_database*"])
 
 
 def test_serial_database_initializes_lazily_before_first_db_test(

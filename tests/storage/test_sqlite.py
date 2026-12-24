@@ -154,7 +154,7 @@ def test_non_sqlite_engine_delegates_without_listener(monkeypatch: pytest.Monkey
         calls.append((url, kwargs))
         return delegated_engine
 
-    monkeypatch.setattr(sqlite, "create_engine", fake_create_engine)
+    monkeypatch.setattr("sqlalchemy.create_engine", fake_create_engine)
     engine_args: dict[str, object] = {"pool_pre_ping": True}
     connect_args: dict[str, object] = {"application_name": "tests"}
 

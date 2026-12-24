@@ -987,7 +987,10 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     apply_migration_strict_filterwarnings(session.config)
     store_batches(session)
-    if os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None:
+    if (
+        session.config.option.collectonly
+        or os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None
+    ):
         return
     if any(_requires_database_at_collection(item) for item in session.items):
         _ensure_database_or_usage_error(session.config, get_bootstrap_state(session.config).root)
