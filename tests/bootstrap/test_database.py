@@ -33,7 +33,11 @@ def test_plugin_is_inert_without_airflow_tests(pytester: pytest.Pytester) -> Non
 
 
 def test_collect_only_does_not_initialize_database(pytester: pytest.Pytester) -> None:
-    """Collect database-dependent tests without creating a metadata database."""
+    """Collect database-dependent tests without creating a metadata database.
+
+    Parameters:
+        pytester: pytest.Pytester running the collect-only session.
+    """
 
     pytester.makeconftest(
         """
