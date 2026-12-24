@@ -8,6 +8,173 @@ All notable changes to this project will be documented in this file. The format 
 
 <!-- towncrier release notes start -->
 
+## [0.14.0] - 2026-12-24
+
+### Added
+
+- Certify Apache Airflow 3.3.2, 3.4.0 and 3.4.1 (#389, #351). On 3.4, database cleanup, mapped expansion and retry attempt numbers follow the new per-attempt storage.
+  ([#397](https://github.com/nredd/pytest-airflow-in-a-box/issues/397)).
+
+### Changed
+
+- Promote XCom return-value and task-order assertions in the README Quickstart.
+  ([#342](https://github.com/nredd/pytest-airflow-in-a-box/issues/342)).
+- Upgrade development tools, GitHub Actions and locked transitive dependencies while preserving the certified Airflow versions and runtime dependency ranges.
+  ([#349](https://github.com/nredd/pytest-airflow-in-a-box/issues/349)).
+- Warn in `--airflow-doctor` when testmon is requested about non-function-scoped fixture dependency attribution, and document why `dag_bag`/`dag_corpus` consumers must stay out of per-test selection runs.
+  ([#371](https://github.com/nredd/pytest-airflow-in-a-box/issues/371)).
+- Bump `ruff` to 0.17.8, `ty` to 1.5.0, `uv`/`uv-build` to 0.14.0, `pytest-xdist` to 3.9.0 and `prek` to 0.6.1. The GitHub Action's `uv-version` input now defaults to `0.14.0`.
+  ([#401](https://github.com/nredd/pytest-airflow-in-a-box/issues/401)).
+- Update the development lock to Airflow 3.4.1, dnspython 2.9.2 and sqlparse 0.6.1. The lock is not distributed to end users; users can still install affected Airflow versions through the package's supported dependency ranges, including the `airflow2` extra. The lock retains Airflow 2.11.2 and advisory-matching FAB provider, Flask and Flask-AppBuilder versions for that extra.
+  ([#408](https://github.com/nredd/pytest-airflow-in-a-box/issues/408)).
+- Skip metadata database initialization during collection-only runs and defer SQLAlchemy imports until needed.
+  ([#409](https://github.com/nredd/pytest-airflow-in-a-box/issues/409)).
+- Consolidate the GitHub workflows into `ci.yml`, `release.yml` and `canary.yml`.
+  ([#423](https://github.com/nredd/pytest-airflow-in-a-box/issues/423)).
+- Move `PROVENANCE.md` to `docs/`, move the contributing and security policies to `.github/`, drop the code of conduct, and document the Airflow 3.4.1 + SQLAlchemy 2.1 `MissingGreenlet` exit traceback.
+  ([#424](https://github.com/nredd/pytest-airflow-in-a-box/issues/424)).
+- Make `painbox` (`src/painbox/`) the sole Python package, `pytest11` entry point, CLI option group, and internal namespace shipped by the `pytest-airflow-in-a-box` distribution, removing `pytest_airflow_in_a_box`.
+  ([#431](https://github.com/nredd/pytest-airflow-in-a-box/issues/431)).
+- Prepare releases on pull-request branches and publish via tag and GitHub Release without a personal access token.
+  ([#436](https://github.com/nredd/pytest-airflow-in-a-box/issues/436)).
+
+### Removed
+
+- Remove the `airflow_serialization_sample_size` and `airflow_serialization_sample_seed` ini options; every Dag is now checked. Setting either is a usage error for one release.
+  ([#406](https://github.com/nredd/pytest-airflow-in-a-box/issues/406)).
+- Drop support for Python 3.10; Python 3.11 or newer is now required.
+  ([#414](https://github.com/nredd/pytest-airflow-in-a-box/issues/414)).
+- Removed the per-file Dag collector: `--collect-dag-folder`, `airflow_collect_dags_folder`, `PYTEST_DAG_CASES`, and the `collection` module. A leftover `airflow_collect_dags_folder` is a usage error for one release. Migrate to `--airflow-smoke --dag-folder=PATH`; validate pinned params in an ordinary parametrized test over the `dag_bag` fixture.
+  Removed the plugin's pytest default overrides (`--tb=short`, `-ra`, `--durations=20`, `tmp_path_retention_policy = failed`, errors on `PytestCollectionWarning`/`PytestUnraisableExceptionWarning`). To keep them, set `addopts`, `tmp_path_retention_policy` and `filterwarnings` in your own pytest config. The Flask/Starlette ignores moved into `airflow_default_filterwarnings`; redefining that option now replaces them too.
+  Removed the `environment` marker and `airflow_environments`. A leftover marker errors the test and a leftover ini key is a usage error. Migrate to `@pytest.mark.skipif(not Path("/path/to/sentinel").exists(), reason="...")`.
+  Removed `--airflow-report-dir` and `airflow_report_dir`. Use pytest's `--junit-xml=DIR/pytest.xml --log-file=DIR/pytest.log --log-file-level=DEBUG`; a leftover ini key only warns and writes nothing. The action's `report-dir` input now appends those flags, which override `log_file`/`log_file_level` ini settings. `report-dir` requires pytest's `logging` and `junitxml` plugins; do not disable them with `-p no:`.
+  Re-record `--airflow-record` baselines: older artifacts lack the per-file `<dag file>::smoke::dag-import` IDs, so a newly broken Dag file shows as `new` instead of a regression.
+  ([#415](https://github.com/nredd/pytest-airflow-in-a-box/issues/415)).
+- Removed `test_dag_serialization_snapshot`, `airflow_dag_snapshot_dir` and `--airflow-smoke-update`. Compare `dag_corpus` serialization in your own test instead. Leftover settings are a usage error for one release. Generate or refresh the snapshots explicitly with `UPDATE_SNAPSHOTS=1 pytest`, then commit them; a missing snapshot fails. Recipe:
+
+  ```python
+  import json
+  import os
+  from pathlib import Path
+
+  RUN_DEPENDENT = {"_processor_dags_folder", "fileloc", "relative_fileloc"}
+
+
+  def test_dag_serialization_snapshot(dag_corpus):
+      for dag_id, dag in dag_corpus.dags.items():
+          assert dag.serialization_error is None, dag.serialization_error
+          current = {k: v for k, v in dag.serialized.items() if k not in RUN_DEPENDENT}
+          text = json.dumps(current, indent=2, sort_keys=True) + "\n"
+          snapshot = Path(__file__).parent / "snapshots" / f"{dag_id}.json"
+          if os.environ.get("UPDATE_SNAPSHOTS"):
+              snapshot.parent.mkdir(exist_ok=True)
+              snapshot.write_text(text)
+          assert snapshot.exists(), f"missing {snapshot}, run with UPDATE_SNAPSHOTS=1"
+          assert snapshot.read_text() == text
+  ```
+
+  Removed `test_dag_id_pattern`, `test_required_dag_tags`, `test_forbid_default_owner` and `test_no_unbounded_expand`, their ini keys, and `CorpusTask.is_mapped`, `mapped_over_runtime_data` and `max_active_tis_per_dag` (`DAG_CORPUS_VERSION` is 3). Own the policy instead. The mapped-task test is stricter than the removed check: it requires a cap on literal expansions too.
+
+  ```python
+  import re
+
+
+  def test_dag_policies(dag_corpus):
+      for dag_id, dag in dag_corpus.dags.items():
+          assert re.search(r"^[a-z0-9_]+$", dag_id), dag_id
+          assert {"team-a"} <= dag.tags, dag_id
+          for task in dag.tasks:
+              assert task.owner != "airflow", f"{dag_id}.{task.task_id}"
+
+
+  def test_mapped_tasks_are_capped(dag_bag):
+      for dag_id, dag in dag_bag.dags.items():
+          for task in dag.tasks:
+              if getattr(task, "partial_kwargs", None) is not None:  # only mapped tasks
+                  cap = task.partial_kwargs.get("max_active_tis_per_dag")
+                  assert cap is not None, f"{dag_id}.{task.task_id}"
+  ```
+
+  Removed `test_no_runtime_varying_dag_args` and `airflow_forbid_runtime_varying_dag_args`. Airflow 3.2+ ships the same checker:
+
+  ```python
+  from pathlib import Path
+
+  import pytest
+
+
+  def test_no_runtime_varying_dag_args():
+      checker = pytest.importorskip("airflow.utils.dag_version_inflation_checker")
+      for path in (Path(__file__).parent.parent / "dags").rglob("*.py"):
+          result = checker.check_dag_file_stability(path)
+          assert not result.warnings, f"{path}: {result.format_warnings()}"
+  ```
+
+  Removed Dag bag fan-out: `--airflow-dag-bag-fanout`, `airflow_dag_bag_fanout` and its `_workers`, `_min_files` and `_timeout` options, plus `_compat.build_partial_dag_bag` and `list_dag_file_paths`. No replacement, delete the settings. The corpus is now always one parse per run, shared across xdist workers with `-n auto --dist loadgroup`.
+  ([#416](https://github.com/nredd/pytest-airflow-in-a-box/issues/416)).
+- Remove the `airflow-migration-diff` provisioning command. Record and compare outcomes in two independently provisioned Airflow environments instead.
+  ([#417](https://github.com/nredd/pytest-airflow-in-a-box/issues/417)).
+- Remove `conf_vars`; use `airflow_config` instead. Remove `TestContextFilter` and its automatic test-name and worker-ID log fields; pytest logging handler restoration remains supported.
+  ([#418](https://github.com/nredd/pytest-airflow-in-a-box/issues/418)).
+- Remove the `create_dummy_dag` fixture and the `CreateDummyDag` protocol; use `dag_maker` instead.
+  ([#419](https://github.com/nredd/pytest-airflow-in-a-box/issues/419)).
+- Remove provider package validation from `check_component`; use `airflow_isolated` with `ProvidersManager` to test real provider discovery instead.
+  ([#420](https://github.com/nredd/pytest-airflow-in-a-box/issues/420)).
+- Remove the `airflow_executor`, `airflow_xcom_backend`, `airflow_secrets_backend`, and `airflow_secrets_backend_kwargs` ini options; declare `core.executor`, `core.xcom_backend`, `secrets.backend`, and `secrets.backend_kwargs` in `airflow_config`, which no longer rejects the last three. Setting a removed option is a usage error for one release, and `--airflow-doctor` redacts `secrets.backend_kwargs`. An `airflow_isolated(environment=...)` name that is also declared in `airflow_config` is now a usage error. Before:
+
+  ```ini
+  [pytest]
+  airflow_executor = LocalExecutor
+  airflow_xcom_backend = airflow.sdk.bases.xcom.BaseXCom
+  airflow_secrets_backend = airflow.secrets.local_filesystem.LocalFilesystemBackend
+  airflow_secrets_backend_kwargs = {"variables_file_path": "variables.json"}
+  ```
+
+  After:
+
+  ```ini
+  [pytest]
+  airflow_config =
+      core.executor = LocalExecutor
+      core.xcom_backend = airflow.sdk.bases.xcom.BaseXCom
+      secrets.backend = airflow.secrets.local_filesystem.LocalFilesystemBackend
+      secrets.backend_kwargs = {"variables_file_path": "variables.json"}
+  ```
+  ([#421](https://github.com/nredd/pytest-airflow-in-a-box/issues/421)).
+
+### Fixed
+
+- The release publish job's CI-green check now waits for CI to complete, instead of failing outright if CI has not finished yet.
+  ([#340](https://github.com/nredd/pytest-airflow-in-a-box/issues/340)).
+- Start Airflow 3 task-visible attempt counters at one when `dag_maker.run()` or `run_ti()` begins execution. Preserve attempt history on retries and keep deferral/resumption on the same attempt without changing unexecuted DagRuns or requiring manual counter updates.
+  ([#353](https://github.com/nredd/pytest-airflow-in-a-box/issues/353)).
+- Propagate trigger-rule skips and upstream failures before dispatch in whole-DagRun execution, so runnable downstream tasks settle in one call without counting blocked tasks as executed.
+  ([#359](https://github.com/nredd/pytest-airflow-in-a-box/issues/359)).
+- Anchor smoke catalog node IDs and report locations to the installed Python source file so `pytest-testmon` can fingerprint them without crashing on the project directory. Use the full collected node ID for `--deselect`, or disable checks with `airflow_smoke_disable`.
+  ([#369](https://github.com/nredd/pytest-airflow-in-a-box/issues/369)).
+- Restore the caller's working directory and environment after each in-process task run, including failures and callbacks, and when leaving `task_context` or `render_task`. Task mutations no longer leak into downstream tasks or later tests.
+  ([#372](https://github.com/nredd/pytest-airflow-in-a-box/issues/372)).
+- Tie each API server to its owning pytest worker with Linux parent-death protection, and terminate its isolated process group on teardown so server descendants do not outlive the session.
+  ([#376](https://github.com/nredd/pytest-airflow-in-a-box/issues/376)).
+- Support pytest 9.2: preserve xdist loadgroup scheduling with structured node IDs, retain actionable migration-strict ini errors, and isolate nested plugin tests from unrelated AnyIO deprecations.
+  ([#384](https://github.com/nredd/pytest-airflow-in-a-box/issues/384)).
+- Isolate Airflow's secrets cache between in-process task fixture calls, and correct `create_task_instance` default documentation.
+  ([#402](https://github.com/nredd/pytest-airflow-in-a-box/issues/402)).
+- Fix release and changelog gates, action report verification, and report paths containing apostrophes.
+  ([#404](https://github.com/nredd/pytest-airflow-in-a-box/issues/404)).
+- Always serialize the shared Dag corpus, including dynamically requested fixtures. Scope the import-timeout override to corpus and smoke-enabled `dag_bag` parsing, and reject non-finite `airflow_dag_parse_timeout` values.
+  ([#406](https://github.com/nredd/pytest-airflow-in-a-box/issues/406)).
+- Bound the events `evaluate_asset_schedules` attaches to a consumer DagRun at its previous asset/dataset-triggered run, matching the Airflow scheduler, so a repeated evaluation normally consumes only newer events. Equal timestamps (for example under a frozen clock) resolve as the scheduler resolves them.
+  ([#410](https://github.com/nredd/pytest-airflow-in-a-box/issues/410)).
+- Avoid raising an import error when the Airflow listener marker is unavailable during component checks.
+  ([#411](https://github.com/nredd/pytest-airflow-in-a-box/issues/411)).
+- `--airflow-baseline` reports a newly broken Dag file as a regression even when another file was already broken: recording runs add one `<dag file>::smoke::dag-import` item per Dag file.
+  ([#415](https://github.com/nredd/pytest-airflow-in-a-box/issues/415)).
+- Record and compare smoke catalog checks as `smoke::<check>` in migration artifacts, so a baseline recorded in one environment matches another, including artifacts from 0.13.1. Collected node IDs are unchanged. An `@` in the virtualenv path no longer collapses recorded outcomes, and the Dag folder is walked for item timeouts once per session.
+  ([#425](https://github.com/nredd/pytest-airflow-in-a-box/issues/425)).
+- Stop the Postgres backend from reporting a healthy Docker daemon as unavailable when Docker CLI plugins are slow to start.
+  ([#427](https://github.com/nredd/pytest-airflow-in-a-box/issues/427)).
+
 ## [0.13.1] - 2026-08-31
 
 ### Fixed
