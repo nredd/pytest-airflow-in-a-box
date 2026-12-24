@@ -36,7 +36,7 @@ def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str])
     """Recognize the version and changelog changes made by the release cutter.
 
     Parameters:
-        base: str containing the push's previous commit.
+        base: str containing the base commit.
         changes: list[tuple[str, str]] of Git statuses and paths.
         types: set[str] of configured towncrier fragment types.
 
@@ -96,7 +96,7 @@ def main() -> int:
         return 0
     with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as config:
         types = {item["directory"] for item in tomllib.load(config)["tool"]["towncrier"]["type"]}
-    if os.environ.get("CHANGELOG_PUSH") == "true" and release_cut_only(base, changes, types):
+    if release_cut_only(base, changes, types):
         LOGGER.info("Checks SKIPPED: release cut changes only the package version.")
         return 0
     for status, path in changes:

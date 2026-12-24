@@ -49,19 +49,23 @@ docs-build:  ## Build the documentation site, failing on broken links or nav ent
 docs-serve:  ## Serve the documentation site locally with live reload
 	uv run --group docs mkdocs serve
 
-release:  ## Build the changelog from fragments, tag the current version, and print the gh release command (does not publish)
+release:  ## Verify clean main, tag the current version, push the tag, and print the gh release command (does not publish)
 	@set -eu; \
+	branch="$$(git branch --show-current)"; \
+	if [ "$$branch" != "main" ]; then \
+		echo "must run from 'main', got '$${branch:-(detached HEAD)}'" >&2; \
+		exit 1; \
+	fi; \
 	uv run python scripts/cut_release.py --check; \
-	pyproject_version="$$(uv version --short --color never)"; \
-	if [ -n "$$(git status --porcelain -- . ':!changelog.d' ':!CHANGELOG.md')" ]; then \
+	if [ -n "$$(git status --porcelain)" ]; then \
 		echo "working tree is not clean" >&2; \
 		exit 1; \
 	fi; \
 	if [ -n "$$(find changelog.d -maxdepth 1 -name '*.md' ! -name 'README.md')" ]; then \
-		uv run towncrier build --version "$$pyproject_version" --date "$$(date +%Y-%m-%d)" --yes; \
-		git add CHANGELOG.md changelog.d; \
-		git commit -m "Update CHANGELOG.md for v$$pyproject_version"; \
+		echo "unconsumed changelog.d fragments remain; run scripts/cut_release.py on a release branch first" >&2; \
+		exit 1; \
 	fi; \
+	pyproject_version="$$(uv version --short --color never)"; \
 	tag="v$$pyproject_version"; \
 	git tag -a "$$tag" -m "$$tag" && \
 	git push origin "$$tag" && \

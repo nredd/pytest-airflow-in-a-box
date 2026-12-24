@@ -99,12 +99,16 @@ def test_missing_base_fails_closed(tmp_path: Path) -> None:
     assert result.returncode != 0
 
 
+@pytest.mark.parametrize("changelog_push", ["false", "true"])
 @pytest.mark.parametrize(("extra_source", "expected"), [(False, 0), (True, 1)])
-def test_release_cut_push(tmp_path: Path, extra_source: bool, expected: int) -> None:
-    """Exempt the release cutter's version-only source diff, not mixed changes.
+def test_release_cut_push(
+    tmp_path: Path, changelog_push: str, extra_source: bool, expected: int
+) -> None:
+    """Exempt the release cutter's version-only source diff on PRs and pushes.
 
     Parameters:
         tmp_path: Path for the temporary repository.
+        changelog_push: str value for `CHANGELOG_PUSH` ("false" for PR, "true" for push).
         extra_source: bool indicating whether to add another source change.
         expected: int expected exit status.
     """
@@ -139,7 +143,7 @@ def test_release_cut_push(tmp_path: Path, extra_source: bool, expected: int) -> 
     result = subprocess.run(
         [sys.executable, str(SCRIPT)],
         cwd=repo,
-        env=os.environ | {"CHANGELOG_BASE": base, "CHANGELOG_PUSH": "true"},
+        env=os.environ | {"CHANGELOG_BASE": base, "CHANGELOG_PUSH": changelog_push},
         capture_output=True,
         text=True,
         check=False,

@@ -74,8 +74,10 @@ def _write_stub(path: Path, body: str) -> None:
 def _make_release_sandbox(
     tmp_path: Path,
     *,
+    branch: str = "main",
     init_version: str = STUB_VERSION,
     git_status: str = "",
+    pending_fragment: bool = False,
     tag_exit_code: int = 0,
     push_exit_code: int = 0,
 ) -> ReleaseSandbox:
@@ -83,8 +85,10 @@ def _make_release_sandbox(
 
     Parameters:
         tmp_path: pathlib.Path containing the sandbox root.
+        branch: str containing the stub `git branch --show-current` output.
         init_version: str containing the version written to `__init__.py`.
         git_status: str containing the stub `git status --porcelain` output.
+        pending_fragment: bool indicating whether to stage `changelog.d/1.fixed.md`.
         tag_exit_code: int containing the exit status of the stub `git tag`.
         push_exit_code: int containing the exit status of the stub `git push`.
 
@@ -96,6 +100,11 @@ def _make_release_sandbox(
     init_path = project / INIT_RELATIVE_PATH
     init_path.parent.mkdir(parents=True)
     init_path.write_text(f'__version__ = "{init_version}"\n', encoding="utf-8")
+    changelog_dir = project / "changelog.d"
+    changelog_dir.mkdir()
+    (changelog_dir / "README.md").write_text("# Changelog fragments\n", encoding="utf-8")
+    if pending_fragment:
+        (changelog_dir / "1.fixed.md").write_text("Fix release flow.\n", encoding="utf-8")
     shutil.copy(MAKEFILE_PATH, project / "Makefile")
     (project / SCRIPT_RELATIVE_PATH).parent.mkdir()
     shutil.copy(REPO_ROOT / SCRIPT_RELATIVE_PATH, project / SCRIPT_RELATIVE_PATH)
@@ -117,6 +126,7 @@ def _make_release_sandbox(
         bin_dir / "git",
         f"""
         case "$1" in
+        branch) printf '%s\\n' {shlex.quote(branch)} ;;
         status) printf '%s' {shlex.quote(git_status)} ;;
         tag)
             [ {tag_exit_code} -eq 0 ] || printf 'fatal: tag already exists\\n' >&2
@@ -157,7 +167,11 @@ def _run_release(sandbox: ReleaseSandbox) -> subprocess.CompletedProcess[str]:
 
 
 def test_failed_tag_stops_before_push(tmp_path: Path) -> None:
-    """Fail the recipe on a failed `git tag` without pushing or reporting success."""
+    """Fail the recipe on a failed `git tag` without pushing or reporting success.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the sandbox root.
+    """
 
     sandbox = _make_release_sandbox(tmp_path, tag_exit_code=128)
 
@@ -170,7 +184,11 @@ def test_failed_tag_stops_before_push(tmp_path: Path) -> None:
 
 
 def test_failed_push_does_not_report_success(tmp_path: Path) -> None:
-    """Fail the recipe on a failed `git push` without printing the success banner."""
+    """Fail the recipe on a failed `git push` without printing the success banner.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the sandbox root.
+    """
 
     sandbox = _make_release_sandbox(tmp_path, push_exit_code=1)
 
@@ -183,7 +201,11 @@ def test_failed_push_does_not_report_success(tmp_path: Path) -> None:
 
 
 def test_successful_tag_pushes_and_reports(tmp_path: Path) -> None:
-    """Keep the success path tagging, pushing, and printing the publish command."""
+    """Keep the success path tagging, pushing, and printing the publish command.
+
+    Parameters:
+        tmp_path: pathlib.Path containing the sandbox root.
+    """
 
     sandbox = _make_release_sandbox(tmp_path)
 
@@ -196,25 +218,50 @@ def test_successful_tag_pushes_and_reports(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("init_version", "git_status", "expected_message"),
+    ("branch", "init_version", "git_status", "pending_fragment", "expected_message"),
     [
-        pytest.param("0.0.1", "", "version mismatch", id="version-mismatch"),
-        pytest.param(STUB_VERSION, " M Makefile", "not clean", id="dirty-tree"),
+        pytest.param(
+            "feature", STUB_VERSION, "", False, "must run from 'main'", id="non-main-branch"
+        ),
+        pytest.param("", STUB_VERSION, "", False, "must run from 'main'", id="detached-head"),
+        pytest.param("main", "0.0.1", "", False, "version mismatch", id="version-mismatch"),
+        pytest.param("main", STUB_VERSION, " M Makefile", False, "not clean", id="dirty-tree"),
+        pytest.param(
+            "main",
+            STUB_VERSION,
+            "",
+            True,
+            "unconsumed changelog.d fragments",
+            id="pending-fragment",
+        ),
     ],
 )
 def test_guards_still_reject_before_tagging(
-    tmp_path: Path, init_version: str, git_status: str, expected_message: str
+    tmp_path: Path,
+    branch: str,
+    init_version: str,
+    git_status: str,
+    pending_fragment: bool,
+    expected_message: str,
 ) -> None:
-    """Keep the version and clean-tree guards failing ahead of any mutation.
+    """Keep the branch, version, clean-tree, and fragment guards failing before mutation.
 
     Parameters:
         tmp_path: pathlib.Path containing the sandbox root.
+        branch: str containing the stub `git branch --show-current` output.
         init_version: str containing the version written to `__init__.py`.
         git_status: str containing the stub `git status --porcelain` output.
+        pending_fragment: bool indicating whether to stage `changelog.d/1.fixed.md`.
         expected_message: str containing the fragment the guard writes to stderr.
     """
 
-    sandbox = _make_release_sandbox(tmp_path, init_version=init_version, git_status=git_status)
+    sandbox = _make_release_sandbox(
+        tmp_path,
+        branch=branch,
+        init_version=init_version,
+        git_status=git_status,
+        pending_fragment=pending_fragment,
+    )
 
     result = _run_release(sandbox)
 
