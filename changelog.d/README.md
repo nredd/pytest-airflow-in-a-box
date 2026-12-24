@@ -3,7 +3,7 @@
 `CHANGELOG.md`'s `[Unreleased]` section used to be edited directly by every PR, which
 meant unrelated PRs constantly conflicted on the same lines. Instead, each PR that changes
 `src/` or `tests/` adds one fragment file here; `towncrier` assembles them into
-`CHANGELOG.md` at release time (`make release`).
+`CHANGELOG.md` at release-prep time (`scripts/cut_release.py`).
 
 ## Naming
 

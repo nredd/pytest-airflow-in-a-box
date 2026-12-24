@@ -1,16 +1,18 @@
-"""Cut a release: bump the version, build the changelog, tag, and push.
+"""Prepare a release locally on a release branch: bump the version and build the changelog.
 
-Used exclusively by `.github/workflows/release.yml`'s restricted `workflow_dispatch`
-job, running from a clean checkout of `main` authenticated with a PAT (not `GITHUB_TOKEN`)
-so the resulting push/tag trigger `ci.yml`/`release.yml` normally. `make release` remains
-the separate local/manual fallback for tagging an already-bumped `main`.
+Run this on a non-`main` branch to prepare a release pull request: it updates
+`pyproject.toml`, `uv.lock`, and `src/painbox/__init__.py`, builds `CHANGELOG.md` from
+pending `changelog.d/` fragments, and leaves pushing and tagging out of the script. After
+the PR merges into `main`, run `make release` from a clean `main` checkout to tag and push
+the tag.
 
 `--check [TAG]` only verifies that the two version files, and the release tag when given,
-agree; `make release` and `release.yml`'s publish build both call it.
+agree; `make release` and `.github/workflows/release.yml`'s publish build both call it.
 
 `bump_version` is idempotent -- if `pyproject.toml` and `__init__.py` already read the
-target version (a retry after a prior run pushed the version bump but died before the tag
-push), it skips straight to `build_changelog`/tagging instead of failing on an empty commit.
+target version (a retry after a prior run committed the version bump but stopped before
+`build_changelog` finished), it skips straight to `build_changelog` instead of failing on
+an empty commit.
 
 References:
     https://docs.astral.sh/uv/reference/cli/#uv-version
@@ -222,7 +224,7 @@ def build_changelog(version: str) -> None:
 
 
 def main(argv: list[str]) -> int:
-    """Bump the version, build the changelog, and push a release commit + tag to `main`.
+    """Bump the version and build the changelog on a local release branch.
 
     Parameters:
         argv: list[str] containing the target version as its sole element, e.g. "0.10.0",
@@ -230,6 +232,10 @@ def main(argv: list[str]) -> int:
 
     Returns:
         int process exit status, zero on success.
+
+    Raises:
+        RuntimeError: The version files disagree before or after the bump.
+        subprocess.CalledProcessError: A git, uv, or towncrier command failed.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     if argv[:1] == ["--check"] and len(argv) <= 2:
@@ -241,8 +247,8 @@ def main(argv: list[str]) -> int:
     tag = f"v{version}"
 
     branch = current_branch()
-    if branch != "main":
-        LOGGER.error(f"must run from 'main', got '{branch or '(detached HEAD)'}'")
+    if not branch or branch == "main":
+        LOGGER.error(f"must run from a release branch, not '{branch or '(detached HEAD)'}'")
         return 1
     if not working_tree_is_clean():
         LOGGER.error("working tree is not clean")
@@ -257,9 +263,10 @@ def main(argv: list[str]) -> int:
 
     bump_version(version)
     build_changelog(version)
-    run("git", "push", "origin", "main")
-    run("git", "tag", "-a", tag, "-m", tag)
-    run("git", "push", "origin", tag)
+    LOGGER.info(
+        f"Prepared release {version} on '{branch}'. "
+        "Open a PR into 'main', merge it, then run `make release` from clean 'main'."
+    )
     return 0
 
 

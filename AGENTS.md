@@ -25,21 +25,19 @@ native Windows support) -- use WSL2.
   the `SERIAL_ONLY` tests skip on a worker, so a parallel run is legitimately under 100%
 - `make all` -- format, lint, type, test, lock, build, strict docs build. The pre-PR gate,
   together with `uv run prek run --all-files`
-- `make release` -- local fallback for a `main` that already has a merged version bump.
-  Builds `CHANGELOG.md` from any `changelog.d/` fragments and commits it, tags, pushes the
-  tag only, and prints the `gh release create` command. Publishing to PyPI happens when the
-  GitHub release is published (trusted publishing, `release.yml`)
-- Cutting a release is normally the restricted `Actions -> Release ->
-  workflow_dispatch` job (`release.yml`), gated to `nredd` via `if: github.actor ==
-  'nredd'` plus the repo's `release` GitHub Environment (Settings -> Environments --
-  configured separately from this repo's tracked files, with `nredd` as a required
-  reviewer). It runs `scripts/cut_release.py`: bumps both version
-  files, builds `CHANGELOG.md` from `changelog.d/` fragments, pushes both commits straight
-  to `main`, tags, and creates the GitHub release -- authenticated with a PAT (`RELEASE_PAT`
-  secret) so the resulting push/tag/release trigger `ci.yml`/`release.yml` exactly as a
-  human-driven release would. The published GitHub release precedes the PyPI upload;
-  `release.yml` waits for a successful `main` push CI run on the exact tagged commit.
-  If a later push cancels that CI run, rerun CI for the tagged SHA, then rerun Release
+- Preparing a release happens on a release branch via `uv run python
+  scripts/cut_release.py X.Y.Z` (bumps `pyproject.toml`, `uv.lock`, and
+  `src/painbox/__init__.py` and builds `CHANGELOG.md` from `changelog.d/` fragments),
+  then opening and merging that PR into `main` -- no personal access token,
+  `workflow_dispatch`, or `release` environment is used
+- `make release` -- run from clean `main` at the merged release-prep commit. Verifies
+  `main`, a clean working tree, version sync (`cut_release.py --check`), and an empty
+  `changelog.d/`, tags `vX.Y.Z`, pushes the tag only, and prints `gh release create
+  vX.Y.Z --title vX.Y.Z --generate-notes`. Publishing that GitHub Release triggers
+  `release.yml` (`release: published`), which waits for a green `main` push `ci.yml` run
+  on the tagged commit, validates distributions, publishes to PyPI via OIDC Trusted
+  Publishing (`pypi` environment), and moves the `v0` tag. If a later push cancels that
+  CI run, rerun CI for the tagged SHA, then rerun Release
 
 Everything goes through `uv`. The repo's pytest settings live in
 `[tool.pytest.ini_options]`; the plugin overrides no pytest default.
@@ -63,8 +61,9 @@ Everything goes through `uv`. The repo's pytest settings live in
   --check` runs in CI and as a hook
 - The version lives in BOTH `pyproject.toml` and `__init__.py` `__version__`, and
   `make release` / `release.yml` hard-fail on mismatch; `scripts/cut_release.py` is the one
-  place that *writes* both, kept in sync by construction. Bump both, plus `CHANGELOG.md`
-  (Keep a Changelog + SemVer, link issue/PR numbers)
+  place that *writes* both (run it on a release branch before opening the release PR),
+  kept in sync by construction. Bump both, plus `CHANGELOG.md` (Keep a Changelog + SemVer,
+  link issue/PR numbers)
 - Upstream-derived code must be recorded in `docs/PROVENANCE.md` (e.g.
   `_compat/taskrun.py::run_task_instance`, adapted from Apache Airflow). Never add proprietary source, credentials, hostnames, or internal paths
 
@@ -118,7 +117,7 @@ documented mitigation for same-`dag_id` contention, is inert under any other dis
 themselves on an xdist worker, so `clear_db`'s whole-database-reset paths reach the union
 only from a serial run (the postgres job is the other source). Job names are required
 status checks in the repo ruleset -- renaming a leg blocks every PR.
-`release.yml` cuts releases, publishes them and deploys the docs.
+`release.yml` publishes releases and deploys the docs.
 `canary.yml` runs weekly against the newest Airflow and files an issue on failure.
 `act pull_request` can run the Linux workflow locally.
 
