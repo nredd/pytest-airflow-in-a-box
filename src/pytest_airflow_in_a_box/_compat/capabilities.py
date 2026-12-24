@@ -1000,6 +1000,8 @@ _REQUIRED_SYMBOLS_BY_FAMILY = {
     AirflowFamily.V3: _COMMON_REQUIRED_SYMBOLS + _V3_REQUIRED_SYMBOLS,
 }
 
+_FILE_LOAD_STAT_FIELDS = ("file", "duration", "dag_num", "task_num")
+
 _CAPABILITIES: AirflowCapabilities | None = None
 # `installed_certification()`'s process-lifetime cache; the flag distinguishes a cached
 # None (unclassifiable environment) from not-yet-classified.
@@ -1670,6 +1672,29 @@ def _probe_mapped_expansion(task_instance: object, version: str) -> MappedExpans
     return expansion
 
 
+def _probe_file_load_stat(location: DagBagLocation, version: str) -> None:
+    """Require the ``FileLoadStat`` fields that `_compat.dagbag.file_load_stats` reads.
+
+    The shape is uniform across supported releases, so there is nothing to select between:
+    an installation missing any field is unsupported.
+
+    Parameters:
+        location: DagBagLocation naming the module that also declares ``FileLoadStat``.
+        version: str reported by package metadata.
+
+    Raises:
+        AirflowCompatibilityError: ``FileLoadStat`` is missing or lacks a required field.
+    """
+
+    stat = _resolve_symbol(location.value, "FileLoadStat", version)
+    missing = sorted(set(_FILE_LOAD_STAT_FIELDS) - set(getattr(stat, "_fields", ())))
+    if missing:
+        error = TypeError(f"missing fields {missing}")
+        _raise_compatibility_error(
+            version, "probing fields on", f"{location.value}.FileLoadStat", error
+        )
+
+
 def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
     """Resolve the canonical SerializedDAG location by capability.
 
@@ -1992,6 +2017,7 @@ def _resolve_uncached(
 
     is_v3 = family is AirflowFamily.V3
     dag_bag_location, dag_bag = _probe_dag_bag(installed_version)
+    _probe_file_load_stat(dag_bag_location, installed_version)
     task_instance = _resolve_symbol(
         "airflow.models.taskinstance", "TaskInstance", installed_version
     )

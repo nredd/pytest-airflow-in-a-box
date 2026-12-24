@@ -7,6 +7,7 @@ import subprocess
 import sys
 from collections.abc import Callable, Iterator
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import pytest
 
@@ -123,6 +124,15 @@ def _task_instance_mutation_hook_with_dag_run(task_instance: object, dag_run: ob
     """Represent the Airflow 3.3 `task_instance_mutation_hook` hookspec signature."""
 
 
+class _FileLoadStat(NamedTuple):
+    """Fake per-file load stat carrying the fields the plugin reads."""
+
+    file: str
+    duration: object
+    dag_num: int
+    task_num: int
+
+
 def _callable_symbol() -> None:
     """Provide a callable placeholder for required functions."""
 
@@ -205,7 +215,7 @@ def _fake_v2_modules() -> dict[str, SimpleNamespace]:
         "airflow.models.dagrun": SimpleNamespace(DagRun=generic_class),
         "airflow.models.serialized_dag": SimpleNamespace(SerializedDagModel=generic_class),
         "airflow.models.dag": SimpleNamespace(DagModel=generic_class, DAG=generic_class),
-        "airflow.models.dagbag": SimpleNamespace(DagBag=_OldDagBag),
+        "airflow.models.dagbag": SimpleNamespace(DagBag=_OldDagBag, FileLoadStat=_FileLoadStat),
         "airflow.models.taskinstance": SimpleNamespace(TaskInstance=_LegacyTaskInstance),
         "airflow.serialization.serialized_objects": SimpleNamespace(SerializedDAG=generic_class),
         "airflow.models.param": SimpleNamespace(ParamsDict=generic_class),
@@ -255,7 +265,9 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
     modules["airflow.sdk.execution_time.comms"].StartupDetails = _model(*sentry_fields)
 
     if release[:2] == (3, 1):
-        modules["airflow.models.dagbag"] = SimpleNamespace(DagBag=_OldDagBag)
+        modules["airflow.models.dagbag"] = SimpleNamespace(
+            DagBag=_OldDagBag, FileLoadStat=_FileLoadStat
+        )
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=_LegacyTaskInstance)
         modules["airflow.serialization.serialized_objects"].SerializedDAG = generic_class
         # `airflow.sdk.listener` does not exist at all on 3.1.x; verified against the
@@ -264,7 +276,9 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
     else:
         dag_bag = _NewDagBag if release[:2] == (3, 2) else _NewestDagBag
         task_instance = _SdkTaskInstance if release[:2] == (3, 2) else _DagRunAwareTaskInstance
-        modules["airflow.dag_processing.dagbag"] = SimpleNamespace(DagBag=dag_bag)
+        modules["airflow.dag_processing.dagbag"] = SimpleNamespace(
+            DagBag=dag_bag, FileLoadStat=_FileLoadStat
+        )
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=task_instance)
         modules["airflow.dag_processing.importers"] = SimpleNamespace(
             get_importer_registry=_callable_symbol,
@@ -1608,7 +1622,9 @@ def _replace_dag_bag_with_old_location(modules: dict[str, SimpleNamespace]) -> N
     """Mutate a fake release to report the legacy canonical DagBag path."""
 
     del modules["airflow.dag_processing.dagbag"]
-    modules["airflow.models.dagbag"] = SimpleNamespace(DagBag=_OldDagBag)
+    modules["airflow.models.dagbag"] = SimpleNamespace(
+        DagBag=_OldDagBag, FileLoadStat=_FileLoadStat
+    )
 
 
 def _add_include_examples(modules: dict[str, SimpleNamespace]) -> None:
@@ -2151,4 +2167,33 @@ def test_mapped_expansion_probe_rejects_unusable_shapes(
     _install_fake_environment(monkeypatch, "3.3.0", modules)
 
     with pytest.raises(AirflowCompatibilityError, match="expand_mapped_task"):
+        capability_module.resolve_capabilities()
+
+
+@pytest.mark.parametrize(
+    "stat",
+    [
+        None,
+        object,
+        NamedTuple("_Renamed", [("file", str), ("duration", object), ("dag_num", int)]),
+    ],
+)
+def test_unsupported_file_load_stat_shape_fails_closed(
+    monkeypatch: pytest.MonkeyPatch, stat: object
+) -> None:
+    """Reject an installation whose ``FileLoadStat`` is absent or lacks a read field.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+        stat: object standing in for ``FileLoadStat``; None removes the symbol.
+    """
+
+    modules = _fake_modules((3, 1, 0))
+    if stat is None:
+        del modules["airflow.models.dagbag"].FileLoadStat
+    else:
+        modules["airflow.models.dagbag"].FileLoadStat = stat
+    _install_fake_environment(monkeypatch, "3.1.0", modules)
+
+    with pytest.raises(AirflowCompatibilityError, match="FileLoadStat"):
         capability_module.resolve_capabilities()
