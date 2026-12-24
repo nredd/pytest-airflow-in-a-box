@@ -60,4 +60,4 @@ night. This plugin is the closest thing we have 🫡
 Apache License 2.0. See
 [`LICENSE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE),
 [`NOTICE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and
-[`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/PROVENANCE.md).
+[`PROVENANCE.md`](PROVENANCE.md).

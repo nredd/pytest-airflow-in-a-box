@@ -265,7 +265,7 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         modules["airflow.models.taskinstance"] = SimpleNamespace(TaskInstance=_LegacyTaskInstance)
         modules["airflow.serialization.serialized_objects"].SerializedDAG = generic_class
         # `airflow.sdk.listener` does not exist at all on 3.1.x; verified against the
-        # installed 3.1.0 in an isolated environment -- see `PROVENANCE.md`.
+        # installed 3.1.0 in an isolated environment -- see `docs/PROVENANCE.md`.
         del modules["airflow.sdk.listener"]
     else:
         dag_bag = _NewDagBag if release[:2] == (3, 2) else _NewestDagBag

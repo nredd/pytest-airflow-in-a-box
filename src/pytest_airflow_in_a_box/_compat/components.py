@@ -190,12 +190,12 @@ TIMETABLE_SERIALIZE_NOT_JSON = "timetable-serialize-not-json"
 # The two `Timetable` Protocol methods a timetable always needs: their default body
 # raises `NotImplementedError` unconditionally, and the scheduler calls both for every
 # DagRun regardless of `partitioned`. Verified against `airflow.timetables.base.Timetable`
-# on the installed 3.3.0; see `PROVENANCE.md`.
+# on the installed 3.3.0; see `docs/PROVENANCE.md`.
 _TIMETABLE_REQUIRED_METHODS = ("infer_manual_data_interval", "next_dagrun_info")
 # Required only when the checked timetable sets `partitioned = True`: the scheduler calls
 # these two conditionally, but their default body raises `NotImplementedError`
 # unconditionally the moment either is actually called, same as the pair above. Verified
-# against the installed 3.3.0; see `PROVENANCE.md`.
+# against the installed 3.3.0; see `docs/PROVENANCE.md`.
 _TIMETABLE_PARTITIONED_REQUIRED_METHODS = ("get_partition_mapper", "iter_partition_dagrun_infos")
 _TIMETABLE_METHOD_HINTS: dict[str, str] = {
     "infer_manual_data_interval": "the scheduler calls it for every manually triggered DagRun.",
@@ -280,7 +280,7 @@ def _check_timetable_serialize_pair_incomplete(component: object) -> Iterable[Co
     `deserialize` identically to the Protocol default and inherits `serialize` -- a
     complete, correct pair Airflow itself ships, not a gap in a `NullTimetable` subclass.
     Only a definition outside the `airflow.` package (including `airflow.providers.*`)
-    counts. Verified against the installed 3.3.0; see `PROVENANCE.md`.
+    counts. Verified against the installed 3.3.0; see `docs/PROVENANCE.md`.
 
     Parameters:
         component: object containing the timetable class or instance under check.
@@ -379,7 +379,7 @@ LISTENER_SDK_MANAGER_ONLY = "listener-sdk-manager-only"
 # `airflow.listeners.spec.*`, `lifecycle`/`taskinstance` included; those two legacy
 # candidates are listed after the `_shared` ones and are simply skipped by
 # `_hookspecs` wherever the `_shared` split exists instead. Verified against the
-# installed 3.3.0 and against 3.1.0/3.2.0 in isolated environments; see `PROVENANCE.md`.
+# installed 3.3.0 and against 3.1.0/3.2.0 in isolated environments; see `docs/PROVENANCE.md`.
 _CORE_LISTENER_SPEC_MODULES = (
     "airflow._shared.listeners.spec.lifecycle",
     "airflow._shared.listeners.spec.taskinstance",
@@ -725,7 +725,7 @@ EXECUTOR_FLAG_WRONG_TYPE = "executor-flag-wrong-type"
 # certified 3.1-3.3 range with a body that is either a silent no-op (`sync`) or a
 # `raise NotImplementedError` (the other two); none is abstract, so nothing forces a
 # subclass to override them. Verified against the installed 3.3.0, plus 3.1.0 and 3.2.0
-# in isolated environments; see `PROVENANCE.md`.
+# in isolated environments; see `docs/PROVENANCE.md`.
 #
 # `terminate` is deliberately NOT in this table despite sharing the same raising default:
 # reading the installed 3.3.0 scheduler directly (`SchedulerJobRunner._execute`'s
@@ -752,7 +752,7 @@ _OVERRIDE_HINTS: dict[str, str] = {
 }
 
 # Verified absent from `BaseExecutor` on the installed 3.3.0, plus 3.1.0 and 3.2.0 in
-# isolated environments (see `PROVENANCE.md`): `is_single_threaded`, `supports_pickling`,
+# isolated environments (see `docs/PROVENANCE.md`): `is_single_threaded`, `supports_pickling`,
 # and `change_sensitivity` are still documented in older material but Airflow silently
 # ignores them now. `execute_async` is grouped here rather than under
 # `executor-missing-override` even though the issue that scoped this phase named it
@@ -776,7 +776,7 @@ _EXECUTOR_STALE_ATTRIBUTES: dict[str, str] = {
 # `sentry_integration`/`supports_sentry` are distinct from
 # `AirflowCapabilities.startup_details_supports_sentry`, which describes a different
 # Task SDK model field entirely. Verified against the installed 3.3.0, plus 3.1.0 and
-# 3.2.0 in isolated environments; see `PROVENANCE.md`.
+# 3.2.0 in isolated environments; see `docs/PROVENANCE.md`.
 _EXECUTOR_SENTRY_FLAG_BY_CONTRACT: dict[ExecutorContract, tuple[str, type]] = {
     ExecutorContract.V3_1: ("supports_sentry", bool),
     ExecutorContract.V3_2: ("sentry_integration", str),
@@ -918,7 +918,7 @@ XCOM_BACKEND_SIGNATURE = "xcom-backend-signature"
 # the decorator silently shifts every argument by one position, since the class-bound
 # access then yields a plain function with `self` as its first parameter. Verified
 # against the installed 3.3.0, plus 3.1.0 and 3.2.0 in isolated environments; see
-# `PROVENANCE.md`.
+# `docs/PROVENANCE.md`.
 _XCOM_SERIALIZE_VALUE_PROBE_KWARGS: dict[str, object] = {
     "value": None,
     "key": None,
@@ -1350,7 +1350,7 @@ SECRETS_BACKEND_RAISES_ON_MISS = "secrets-backend-raises-on-miss"
 # override `get_conn_value`, not `get_connection` -- so excluding it would miss the more
 # commonly overridden of the two connection getters, not a rarely-used one. Verified
 # against the installed 3.3.0, plus 3.1.0 and 3.2.0 in isolated environments; see
-# `PROVENANCE.md`.
+# `docs/PROVENANCE.md`.
 _SECRETS_BACKEND_GETTERS = ("get_conn_value", "get_connection", "get_variable", "get_config")
 
 
@@ -1895,7 +1895,7 @@ def _plugins_manager_modules() -> tuple[Any, Any | None]:
         the Task SDK `airflow.sdk.plugins_manager` module, or None for the second when
         the installed release predates it -- 3.1.x's Task SDK carries no plugin-loading
         surface of its own at all (confirmed absent from the paired
-        `apache-airflow-task-sdk==1.1.0` wheel; see PROVENANCE.md).
+        `apache-airflow-task-sdk==1.1.0` wheel; see docs/PROVENANCE.md).
     """
 
     from airflow import plugins_manager as core_module
@@ -1919,7 +1919,7 @@ def listener_managers() -> tuple[Any, Any | None]:
         tuple[Any, Any | None] containing the core `ListenerManager` instance and the
         Task SDK one, or None for the second when the installed release predates it
         (3.1.x; confirmed no `airflow.sdk.listener` module in the paired
-        `apache-airflow-task-sdk==1.1.0` wheel, matching PROVENANCE.md's existing
+        `apache-airflow-task-sdk==1.1.0` wheel, matching docs/PROVENANCE.md's existing
         `sdk_listener_manager_available` finding).
     """
 
@@ -1941,7 +1941,7 @@ def policy_plugin_manager() -> Any:
     3.1.x has only the module global `airflow.settings.POLICY_PLUGIN_MANAGER`, assigned
     by `import_local_settings()` during `settings.initialize()` (confirmed by reading
     the `apache-airflow-core==3.1.0` and `==3.1.8` wheels' `settings.py`; see
-    PROVENANCE.md). The 3.2+ getter's cache must never be cleared -- like the listener
+    docs/PROVENANCE.md). The 3.2+ getter's cache must never be cleared -- like the listener
     managers, clearing it would rebuild a fresh manager on the next call and lose the
     run's own `airflow_local_settings.py`-derived policy plugin (if any) until something
     re-triggers `import_local_settings()`, which nothing in a running test session does.
@@ -1988,7 +1988,7 @@ def _shared_module_loading_modules(shape: SharedModuleLoading) -> tuple[Any, ...
     (`airflow._shared.module_loading`, `airflow.sdk._shared.module_loading` -- distinct
     module objects) and the installed `apache-airflow-core==3.1.0` wheel
     (`airflow.utils.entry_points`, byte-for-byte the same function body); see
-    PROVENANCE.md.
+    docs/PROVENANCE.md.
 
     Parameters:
         shape: SharedModuleLoading naming the certified vendoring shape.
@@ -2007,7 +2007,7 @@ def _shared_module_loading_modules(shape: SharedModuleLoading) -> tuple[Any, ...
         # an empty stub with none of the certified cache functions -- which is why the
         # compat test for this branch asserts the resolved function set, not just the
         # module name. The branch is reached only when `shape is SINGLE`, i.e. only on
-        # the 3.1.x releases where the real module exists; see PROVENANCE.md.
+        # the 3.1.x releases where the real module exists; see docs/PROVENANCE.md.
         module = import_module("airflow.utils.entry_points")
 
         return (module,)
@@ -2128,7 +2128,7 @@ def _verify_and_clear_cache_functions(
 # type, never `None` -- every other certified `PluginsManagerShape.MODULE_GLOBALS` name
 # resets to `None`, its declared pre-load sentinel. Transcribed by reading the installed
 # `apache-airflow-core==3.1.0` wheel's `airflow/plugins_manager.py` module-level
-# declarations directly; see PROVENANCE.md.
+# declarations directly; see docs/PROVENANCE.md.
 _MODULE_GLOBAL_EMPTY_CONTAINER_RESETS: dict[str, Callable[[], object]] = {
     "loaded_plugins": set,
     "import_errors": dict,
@@ -2395,7 +2395,7 @@ def register_listener(component: object, managers: tuple[Any, ...]) -> object:
 
 
 # Every mutable list attribute `airflow._shared.plugins_manager.AirflowPlugin` declares,
-# transcribed by reading that class directly (see PROVENANCE.md). Each defaults to a
+# transcribed by reading that class directly (see docs/PROVENANCE.md). Each defaults to a
 # class-level `[]` shared across every instance that does not override it, and
 # `_get_ui_plugins` (plus its sibling cache functions) mutate several of these in place
 # (`.remove()`) while building their own return value.
@@ -2469,7 +2469,7 @@ def _live_plugin_list(module: Any) -> list[Any]:
     `(plugins, import_errors)` tuple, while the 3.1.x MODULE_GLOBALS shape keeps a plain
     `plugins` module global that is `None` until `ensure_plugins_loaded()` populates it
     (both names certified in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; transcribed from
-    the `apache-airflow-core==3.1.0` wheel's `plugins_manager.py`, see PROVENANCE.md).
+    the `apache-airflow-core==3.1.0` wheel's `plugins_manager.py`, see docs/PROVENANCE.md).
 
     Parameters:
         module: Any containing one plugins-manager module.
@@ -2565,7 +2565,7 @@ def invalidate_component_lookup_caches() -> None:
     CACHED_FUNCTIONS shape exposes `functools.cache` getters, while the 3.1.x
     MODULE_GLOBALS shape keeps plain module globals whose `None` state is what makes
     `initialize_timetables_plugins()`-style loaders recompute (both name sets certified
-    in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; see PROVENANCE.md).
+    in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; see docs/PROVENANCE.md).
     """
 
     core_module, _sdk_module = _plugins_manager_modules()
@@ -2582,7 +2582,7 @@ def lookup_key(component_type: type) -> str:
 
     Upstream's `qualname()` helper keys a class by `__module__.__name__`, NOT
     `__qualname__` -- identical for the module-level classes real registrations
-    require (see PROVENANCE.md).
+    require (see docs/PROVENANCE.md).
 
     Parameters:
         component_type: type containing the component class.
@@ -2764,7 +2764,7 @@ def build_policy_plugin(hooks: dict[str, Callable[..., object]]) -> type:
 
     Mirrors `airflow.policies.make_plugin_from_local_settings`'s own
     `setattr(cls, name, staticmethod(hookimpl(policy, specname=name)))` idiom for turning
-    a bare callable into a real pluggy hookimpl (see PROVENANCE.md), but skips that
+    a bare callable into a real pluggy hookimpl (see docs/PROVENANCE.md), but skips that
     function's silent per-name `hasattr(pm.hook, name)` tolerance and its automatic
     argument-mismatch shimming: the caller runs `check_component` against the result
     before anything registers, so an unknown hookspec name or a parameter name mismatch
@@ -3005,7 +3005,7 @@ class ExecutorLoaderSnapshotV31:
     """Immutable snapshot of the flat, pre-per-team 3.1.x `executor_loader.py` globals.
 
     Transcribed from the `apache-airflow-core==3.1.0` and `==3.1.8` wheels'
-    `airflow/executors/executor_loader.py` (identical shape on both; see PROVENANCE.md):
+    `airflow/executors/executor_loader.py` (identical shape on both; see docs/PROVENANCE.md):
     the lookup globals carry no `_per_team` suffix and are flat single-level dicts, and
     `_team_name_to_executors` maps each team name to ONE `ExecutorName` (the last one
     resolved for that team), not a list.
@@ -3232,7 +3232,7 @@ def _sdk_macros_module() -> Any | None:
     SAME parent, `airflow.sdk.execution_time.macros` -- 3.1.x's core
     `integrate_macros_plugins` imports it directly, and the 3.2+ shared implementation
     receives it as `target_macros_module` from both halves (confirmed by reading the
-    3.1.0/3.1.8/3.2.0 core and 1.2.0 task-sdk wheels; see PROVENANCE.md) -- so one seam
+    3.1.0/3.1.8/3.2.0 core and 1.2.0 task-sdk wheels; see docs/PROVENANCE.md) -- so one seam
     covers both release lines. The None branch is pure defensive structure for an
     upstream relocation this plugin has not certified yet.
 

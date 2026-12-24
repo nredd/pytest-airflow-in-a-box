@@ -266,7 +266,7 @@ def test_sandbox_secrets_backend_visible_through_ensure_secrets_loaded(
 
     Upstream's `ensure_secrets_loaded()` rebuilds a fresh list from configuration when
     the live list holds exactly two entries (its `len(...) == 2` heuristic, see
-    PROVENANCE.md) -- a rebuild that would NOT contain a sandbox registration. The
+    docs/PROVENANCE.md) -- a rebuild that would NOT contain a sandbox registration. The
     nested test first pins the heuristic's precondition (two default backends, plus
     one when the ini seeds a backend), then registers a backend and asserts the very
     instance is in what `ensure_secrets_loaded()` returns, with and without an ini

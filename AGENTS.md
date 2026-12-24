@@ -65,7 +65,7 @@ Everything goes through `uv`. The repo's pytest settings live in
   `make release` / `release.yml` hard-fail on mismatch; `scripts/cut_release.py` is the one
   place that *writes* both, kept in sync by construction. Bump both, plus `CHANGELOG.md`
   (Keep a Changelog + SemVer, link issue/PR numbers)
-- Upstream-derived code must be recorded in `PROVENANCE.md` (e.g.
+- Upstream-derived code must be recorded in `docs/PROVENANCE.md` (e.g.
   `_compat/taskrun.py::run_task_instance`, adapted from Apache Airflow). Never add proprietary source, credentials, hostnames, or internal paths
 
 ## Layout
@@ -129,7 +129,21 @@ status checks in the repo ruleset -- renaming a leg blocks every PR.
 `canary.yml` runs weekly against the newest Airflow and files an issue on failure.
 `act pull_request` can run the Linux workflow locally.
 
-## Issue tracker and domain docs
+## Glossary
 
-Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. Domain
-terminology lives in `CONTEXT.md` and decisions in `docs/adr/`.
+- **Smoke check**: one bundled, opt-in policy assertion over a parsed Dag corpus, declared
+  as a `SmokeCheck` in `SMOKE_CATALOG` (`smoke.py`). A collected one is a "smoke item",
+  the term `airflow_smoke_disable` uses
+- **Smoke catalog**: all bundled checks, collected under `SmokeCollector` when
+  `--airflow-smoke` / `airflow_smoke` is on
+- **SmokeContext**: the lazily computed bundle a check's `run` reads. Pre-seeding a
+  property on a directly constructed one is the test seam, no monkeypatching
+- **DagCorpus**: the portable, read-only representation of one parsed Dag folder
+  (`dagcorpus.py`), shared by the smoke catalog and the `dag_corpus` fixture (ADR 0004)
+- **dag_corpus**: the public session fixture for metadata-only checks. Use `dag_bag` only
+  when a test needs a live Airflow object
+
+## Issue tracker and decisions
+
+Issues live in GitHub Issues (`nredd/pytest-airflow-in-a-box`), via the `gh` CLI. Decisions
+live in `docs/adr/`.

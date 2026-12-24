@@ -147,9 +147,10 @@ one deep link per stage:
 - [Under the hood](https://nredd.github.io/pytest-airflow-in-a-box/internals/compat-layer/) -- what `_compat/` absorbs, and why
 
 Contributing, the local gate, and running CI with `act`:
-[`CONTRIBUTING.md`](CONTRIBUTING.md) and
+[`CONTRIBUTING.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/.github/CONTRIBUTING.md) and
 [Developing this plugin](https://nredd.github.io/pytest-airflow-in-a-box/development/).
 
 ## License
 
-Apache License 2.0. See `LICENSE`, `NOTICE`, and `PROVENANCE.md`.
+Apache License 2.0. See [`LICENSE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/LICENSE),
+[`NOTICE`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/NOTICE), and [`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/docs/PROVENANCE.md).

@@ -802,7 +802,7 @@ class CertifiedCaches:
 # fixed, hand-verified fact about a release line Airflow will never again modify (3.1.x
 # is fully released and closed), transcribed by reading the installed
 # `apache-airflow-core==3.1.0` wheel's `airflow/plugins_manager.py` directly (see
-# PROVENANCE.md) -- `airflow.sdk.plugins_manager` does not exist at all on 3.1.x (the
+# docs/PROVENANCE.md) -- `airflow.sdk.plugins_manager` does not exist at all on 3.1.x (the
 # paired `apache-airflow-task-sdk==1.1.0` wheel ships no `plugins_manager.py`), hence the
 # empty SDK-side set. Verification for this row is PRESENCE-only (every certified name
 # must exist), not symmetric-difference: there is no future 3.1.x release that could add
@@ -836,7 +836,7 @@ CERTIFIED_CORE_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches
     PluginsManagerShape.CACHED_FUNCTIONS: CertifiedCaches(
         # The nine names present on every CACHED_FUNCTIONS release, transcribed from the
         # `apache-airflow-core==3.2.0` wheel's `airflow/plugins_manager.py` and
-        # re-verified against the installed 3.3.0; see PROVENANCE.md.
+        # re-verified against the installed 3.3.0; see docs/PROVENANCE.md.
         required=frozenset(
             {
                 "_get_plugins",
@@ -868,7 +868,7 @@ CERTIFIED_SDK_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches]
     PluginsManagerShape.MODULE_GLOBALS: CertifiedCaches(required=frozenset()),
     # All three names are present from `apache-airflow-task-sdk==1.2.0` (the wheel
     # paired with core 3.2.0, the first CACHED_FUNCTIONS release) onward; verified by
-    # reading that wheel's `airflow/sdk/plugins_manager.py` directly. See PROVENANCE.md.
+    # reading that wheel's `airflow/sdk/plugins_manager.py` directly. See docs/PROVENANCE.md.
     PluginsManagerShape.CACHED_FUNCTIONS: CertifiedCaches(
         required=frozenset(
             {"_get_plugins", "integrate_macros_plugins", "get_hook_lineage_readers_plugins"}
@@ -907,7 +907,7 @@ _V3_REQUIRED_SYMBOLS = (
     ("airflow.serialization.serialized_objects", "LazyDeserializedDAG"),
     # Defined in `serialized_objects` itself on 3.1.x and re-exported there from
     # `airflow.serialization.encoders`/`decoders` on 3.2+, so this one location is
-    # stable across every certified 3.x release; see PROVENANCE.md.
+    # stable across every certified 3.x release; see docs/PROVENANCE.md.
     ("airflow.serialization.serialized_objects", "encode_timetable"),
     ("airflow.serialization.serialized_objects", "decode_timetable"),
     ("airflow.sdk.execution_time.task_runner", "RuntimeTaskInstance"),

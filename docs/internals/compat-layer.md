@@ -135,7 +135,7 @@ on it still works.
 ## Adapted upstream code
 
 Some compatibility implementations follow upstream Airflow behavior closely enough to require
-an audit trail. [`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/PROVENANCE.md)
+an audit trail. [`PROVENANCE.md`](../PROVENANCE.md)
 records the upstream files and exact commits used by the adapted task-instance and asset-schedule
 code, along with the sources consulted for certified contracts.
 

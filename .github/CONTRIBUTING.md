@@ -28,7 +28,7 @@ make all
 uv run prek run --all-files
 ```
 
-`make all` is described in [Run the gate](docs/development.md#run-the-gate).
+`make all` is described in [Run the gate](../docs/development.md#run-the-gate).
 `make help` lists every target with a one-line description.
 
 Changes require tests, complete type annotations, and documentation for public behavior.
@@ -110,4 +110,4 @@ Issues labeled [`good first
 issue`](https://github.com/nredd/pytest-airflow-in-a-box/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22)
 are scoped for a first contribution.
 
-Report security issues through the process in `SECURITY.md`, not a public issue.
+Report security issues through the process in [`SECURITY.md`](SECURITY.md), not a public issue.
