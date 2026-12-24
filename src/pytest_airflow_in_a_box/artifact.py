@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from enum import Enum, StrEnum
 from pathlib import Path
 from typing import TypedDict
@@ -29,6 +30,8 @@ ARTIFACT_SCHEMA_VERSION = 1
 # both `record.py` (writing) and `baseline.py` (the same-family comparison warning).
 UNKNOWN = "unknown"
 _PHASE_VALUES = ("setup", "teardown")
+# A smoke catalog node ID: the installed `smoke.py` (empty in 0.13.1) then the check name.
+_CATALOG_NODEID = re.compile(r"(?:.*/pytest_airflow_in_a_box/smoke\.py)?::(smoke::test_\w+)")
 
 
 class Outcome(StrEnum):
@@ -87,7 +90,8 @@ class Artifact(TypedDict):
             process kill (SIGKILL, OOM) writes no artifact at all -- there is no
             crash-safe partial artifact, by design.
         outcomes: dict[str, OutcomeEntry] mapping nodeid to its recorded outcome.
-            Nodeids match exactly on comparison; there is no fuzzy pairing.
+            Nodeids match exactly on comparison, except that smoke catalog checks are
+            keyed `smoke::<check>`; there is no fuzzy pairing.
     """
 
     schema_version: int
@@ -99,6 +103,23 @@ class Artifact(TypedDict):
     created_at: str
     complete: bool
     outcomes: dict[str, OutcomeEntry]
+
+
+def _stable_key(nodeid: str) -> str:
+    """Drop the plugin's install path from a smoke catalog node ID.
+
+    Collected node IDs keep the installed `smoke.py` path (issue #369); only the key
+    recorded in, and compared against, an artifact is normalized.
+
+    Parameters:
+        nodeid: str containing a collected or previously recorded node ID.
+
+    Returns:
+        str containing `smoke::<check>` for a catalog check, else `nodeid` unchanged.
+    """
+
+    match = _CATALOG_NODEID.fullmatch(nodeid)
+    return match[1] if match else nodeid
 
 
 def _require_string_field(payload: dict[str, object], key: str, path: Path) -> str:
@@ -277,7 +298,8 @@ def load_artifact(path: Path) -> Artifact:
             raise pytest.UsageError(
                 f"Artifact `{path}` field `outcomes` keys must be non-empty strings"
             )
-        outcomes[str(nodeid)] = _require_outcome_entry(entry, str(nodeid), path)
+        key = _stable_key(str(nodeid))
+        outcomes[key] = _require_outcome_entry(entry, str(nodeid), path)
 
     return Artifact(
         schema_version=schema_version,

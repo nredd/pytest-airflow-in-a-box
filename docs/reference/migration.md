@@ -90,6 +90,9 @@ override is enabled. Under xdist, workers apply selection and xfail marks during
 then forward reports; only the controller writes the artifact and renders the final comparison.
 Comparing two artifacts from the same Airflow family is allowed and emits a warning.
 
+Smoke catalog checks are recorded and compared as `smoke::<check>`, without the plugin's
+install path, so artifacts match across virtual environments.
+
 With the smoke catalog enabled, recording and comparing runs collect one
 `<dag file>::smoke::dag-import` item per Dag file. A newly broken file is its own regression
 even when `test_dag_bag_integrity` was already failing.

@@ -685,6 +685,21 @@ def test_smoke_item_timeout_covers_parse_and_serialization(
     assert smoke._smoke_item_timeout(_config(parse_timeout="30")) == 120.0
 
 
+def test_corpus_timeout_is_resolved_once_per_session(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Reuse the first Dag folder walk for every later item's timeout."""
+
+    (tmp_path / "a.py").write_text("", encoding="utf-8")
+    monkeypatch.setattr(smoke, "_dag_folder", lambda _config: tmp_path)
+    config = _config(parse_timeout="30")
+    assert smoke._smoke_item_timeout(config) == 60.0
+
+    (tmp_path / "b.py").write_text("", encoding="utf-8")
+
+    assert smoke._smoke_item_timeout(config) == 60.0
+
+
 def test_log_serialization_table_marks_ok_and_failed_rows(
     caplog: pytest.LogCaptureFixture,
 ) -> None:

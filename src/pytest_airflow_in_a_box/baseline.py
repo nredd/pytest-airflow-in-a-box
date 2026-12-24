@@ -24,6 +24,7 @@ from pytest_airflow_in_a_box.artifact import (
     Artifact,
     Outcome,
     OutcomeEntry,
+    _stable_key,
     load_artifact,
 )
 from pytest_airflow_in_a_box.bootstrap import XdistWorkerConfig
@@ -442,7 +443,7 @@ def _apply_select(config: pytest.Config, items: list[pytest.Item]) -> None:
     if not selector:
         return
     baseline = _require_baseline(config, "--airflow-baseline-select")
-    kept = [item for item in items if _selected(item.nodeid, baseline, str(selector))]
+    kept = [item for item in items if _selected(_stable_key(item.nodeid), baseline, str(selector))]
     _deselect(config, items, kept)
 
 
@@ -480,7 +481,7 @@ def _apply_xfail(config: pytest.Config, items: list[pytest.Item]) -> None:
     )
     config.stash[_KNOWN_REGRESSIONS_KEY] = known_regressions
     for item in items:
-        if item.nodeid not in known_regressions:
+        if _stable_key(item.nodeid) not in known_regressions:
             continue
         if item.get_closest_marker("xfail") is not None:
             continue

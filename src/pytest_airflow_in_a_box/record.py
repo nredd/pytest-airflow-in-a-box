@@ -57,6 +57,7 @@ from pytest_airflow_in_a_box.artifact import (
     Artifact,
     Outcome,
     OutcomeEntry,
+    _stable_key,
     write_artifact,
 )
 from pytest_airflow_in_a_box.bootstrap import XDIST_WORKER_ENVIRONMENT_VARIABLE, XdistWorkerConfig
@@ -219,7 +220,9 @@ def _strip_xdist_group_suffix(nodeid: str) -> str:
     lookups against a `--airflow-record` artifact recorded under any other run mode.
     Mirrors `xdist.scheduler.loadgroup.LoadGroupScheduling._split_scope`'s own '@'
     detection so a parametrize ID that legitimately contains a literal '@' inside
-    `[...]` is not mistaken for the suffix.
+    `[...]` is not mistaken for the suffix. Only text after the first `::` is searched,
+    so an `@` in the file part (e.g. a virtualenv path) survives; the last `::` would
+    not do, because this plugin's own group names contain `::`.
 
     Parameters:
         nodeid: str containing one report's raw nodeid, possibly `--dist loadgroup`-
@@ -233,9 +236,23 @@ def _strip_xdist_group_suffix(nodeid: str) -> str:
         https://github.com/pytest-dev/pytest-xdist/blob/v3.8.0/src/xdist/scheduler/loadgroup.py#L23-L47
     """
 
-    if nodeid.rfind("@") > nodeid.rfind("]"):
-        return nodeid.rsplit("@", 1)[0]
-    return nodeid
+    path, separator, name = nodeid.partition("::")
+    if name.rfind("@") > name.rfind("]"):
+        name = name.rsplit("@", 1)[0]
+    return f"{path}{separator}{name}"
+
+
+def _outcome_key(nodeid: str) -> str:
+    """Derive the artifact key for one report's raw node ID.
+
+    Parameters:
+        nodeid: str containing one report's raw nodeid.
+
+    Returns:
+        str containing the run-mode- and install-independent key.
+    """
+
+    return _stable_key(_strip_xdist_group_suffix(nodeid))
 
 
 def _accumulate(accumulators: dict[str, _NodeAccumulator], report: pytest.TestReport) -> None:
@@ -246,7 +263,7 @@ def _accumulate(accumulators: dict[str, _NodeAccumulator], report: pytest.TestRe
         report: pytest.TestReport for one setup/call/teardown phase.
     """
 
-    node = accumulators.setdefault(_strip_xdist_group_suffix(report.nodeid), _NodeAccumulator())
+    node = accumulators.setdefault(_outcome_key(report.nodeid), _NodeAccumulator())
     node.gated = node.gated or _read_gated(report)
     node.duration += report.duration
     if report.when == "setup":
@@ -333,7 +350,7 @@ def handle_logreport(report: pytest.TestReport) -> None:
     if report.when in ("setup", "call"):
         return
     # `teardown` normally, or the `_CRASH_WHEN` terminal sentinel; see `_accumulate`.
-    nodeid = _strip_xdist_group_suffix(report.nodeid)
+    nodeid = _outcome_key(report.nodeid)
     node = accumulators.pop(nodeid)
     config.stash[_OUTCOMES_KEY][nodeid] = _finalize(node)
 

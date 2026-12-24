@@ -336,6 +336,11 @@ def test_accumulate_records_call_wasxfail() -> None:
             "tests/x.py::test_a[user@example.com]@group",
             "tests/x.py::test_a[user@example.com]",
         ),
+        ("/venv@3/smoke.py::smoke::test_x", "/venv@3/smoke.py::smoke::test_x"),
+        (
+            "/venv@3/smoke.py::smoke::test_x@pytest-airflow-in-a-box::dag-bag",
+            "/venv@3/smoke.py::smoke::test_x",
+        ),
     ],
 )
 def test_strip_xdist_group_suffix(nodeid: str, expected: str) -> None:
@@ -694,3 +699,35 @@ def test_write_recorded_artifact_writes_the_live_artifact(tmp_path: Path) -> Non
     payload = json.loads(destination.read_text(encoding="utf-8"))
     assert payload["complete"] is True
     assert payload["outcomes"]["tests/x.py::test_a"]["outcome"] == "passed"
+
+
+@pytest.mark.parametrize(
+    ("nodeid", "key"),
+    [
+        (
+            "/a/site-packages/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity",
+            "smoke::test_schedule_sanity",
+        ),
+        (
+            "/b@2/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule_sanity"
+            "@pytest-airflow-in-a-box::dag-bag",
+            "smoke::test_schedule_sanity",
+        ),
+        ("dags/a.py::smoke::dag-import", "dags/a.py::smoke::dag-import"),
+        ("tests/smoke.py::smoke::test_mine", "tests/smoke.py::smoke::test_mine"),
+    ],
+)
+def test_handle_logreport_keys_the_catalog_independently_of_the_install_path(
+    monkeypatch: pytest.MonkeyPatch, nodeid: str, key: str
+) -> None:
+    """Record a catalog check under one key whatever prefix the plugin is installed in."""
+
+    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
+    config = _fake_config(airflow_record="out.json")
+    record.configure(config)
+    try:
+        for when in ("setup", "call", "teardown"):
+            record.handle_logreport(_report(nodeid=nodeid, when=when))
+        assert list(record.live_outcomes(config)) == [key]
+    finally:
+        record.unconfigure(config)

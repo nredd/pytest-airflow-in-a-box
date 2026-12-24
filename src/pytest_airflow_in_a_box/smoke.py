@@ -644,20 +644,26 @@ def _forbid_catchup(config: pytest.Config) -> bool:
     return _bool_ini(config, "airflow_forbid_catchup")
 
 
+_CORPUS_TIMEOUT_KEY = pytest.StashKey[float]()
+
+
 def _corpus_timeout(config: pytest.Config) -> float:
     """Scale the per-file parse timeout by the Dag folder's file count.
 
     Parameters:
-        config: pytest.Config containing plugin options and ini values.
+        config: pytest.Config containing plugin options and ini values, and caching
+            the result so the Dag folder is walked once per session.
 
     Returns:
         float containing the corpus-wide item timeout in seconds.
     """
 
-    timeout = _parse_timeout(config)
-    folder = _dag_folder(config)
-    file_count = max(1, len(list(folder.rglob("*.py")))) if folder.is_dir() else 1
-    return timeout * file_count
+    if _CORPUS_TIMEOUT_KEY not in config.stash:
+        timeout = _parse_timeout(config)
+        folder = _dag_folder(config)
+        file_count = max(1, len(list(folder.rglob("*.py")))) if folder.is_dir() else 1
+        config.stash[_CORPUS_TIMEOUT_KEY] = timeout * file_count
+    return config.stash[_CORPUS_TIMEOUT_KEY]
 
 
 def _serialization_timeout(config: pytest.Config) -> float:
