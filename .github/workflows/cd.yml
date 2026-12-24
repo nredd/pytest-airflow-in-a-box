@@ -21,7 +21,7 @@ permissions:
   contents: read
 
 # One group per event and ref. Each release tag gets its own group, so no publish can
-# replace another pending one; cuts and docs deploys (both on `main`) stay serialized.
+# replace another pending one; cuts and docs deploys each serialize among themselves.
 concurrency:
   group: cd-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: false
@@ -178,7 +178,7 @@ jobs:
           git push origin "refs/tags/v${major}" --force
 
   docs-build:
-    name: Build docs
+    name: Build
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -201,7 +201,7 @@ jobs:
           path: _site
 
   docs-deploy:
-    name: Deploy docs
+    name: Deploy
     if: github.event_name == 'push'
     needs: [docs-build]
     runs-on: ubuntu-latest
