@@ -1763,7 +1763,10 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
     from `_SMOKE_ITEM_NAMES` would still be collected here (not listed below, so never
     disabled), and a name present in `_SMOKE_ITEM_NAMES` whose `collect()` yield forgets the
     `not in disabled` guard would also still be collected despite being listed below. Either
-    drift leaves a nonzero outcome and fails this test.
+    drift leaves a collected smoke item and fails this test.
+
+    Parameters:
+        pytester: pytest.Pytester running the isolated collection session.
     """
 
     _write_dags(pytester, valid=VALID_DAG_WITH_OWNER)
@@ -1780,9 +1783,12 @@ def test_smoke_disable_every_known_item_empties_the_catalog(pytester: pytest.Pyt
         "    test_forbid_catchup\n"
     )
 
-    result = pytester.runpytest_subprocess("-q", "--dag-folder=dags", "-m", "smoke")
+    result = pytester.runpytest_subprocess(
+        "--collect-only", "-q", "--dag-folder=dags", "-m", "smoke"
+    )
 
-    result.assert_outcomes()
+    assert result.ret == pytest.ExitCode.NO_TESTS_COLLECTED
+    result.stdout.no_fnmatch_line("*::smoke::test_*")
 
 
 def test_broken_dag_fails_integrity_with_traceback(pytester: pytest.Pytester) -> None:

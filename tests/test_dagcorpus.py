@@ -268,28 +268,6 @@ def test_parse_timeout_override_restores_environment_on_failure(
     assert os.environ.get(name) == previous
 
 
-def test_dag_corpus_dags_and_import_errors_are_read_only() -> None:
-    """Reject mutation of `dags`/`import_errors`, matching the issue's immutable-model ask.
-
-    `DagCorpus` is `frozen=True`, but that alone only blocks reassigning an attribute --
-    a plain `dict` field would still let a consumer mutate the shared, cached corpus out
-    from under every other consumer sharing it in the same worker process. `dags`/
-    `import_errors` are `MappingProxyType` views specifically to close that gap.
-    """
-
-    corpus = _sample_corpus()
-    # `Mapping` (the field's static type) has no `__setitem__` at all -- typed `Any` here
-    # deliberately, to drive the *runtime* `MappingProxyType` rejection under test rather
-    # than a static one `ty` would otherwise catch first.
-    dags: Any = corpus.dags
-    import_errors: Any = corpus.import_errors
-
-    with pytest.raises(TypeError):
-        dags["new"] = corpus.dags["sample"]
-    with pytest.raises(TypeError):
-        import_errors["new.py"] = "traceback"
-
-
 def test_dag_corpus_from_payload_produces_read_only_mappings() -> None:
     """Reject mutation of a `dags`/`import_errors` decoded from a shared artifact."""
 
@@ -439,11 +417,11 @@ def test_dag_corpus_serializes_every_dag(
 def test_dag_corpus_build_produces_read_only_mappings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Pin the BUILD path's read-only guarantee, not just the payload-decode path.
 
-    `test_dag_corpus_dags_and_import_errors_are_read_only` asserts immutability against
-    `_sample_corpus()`, a test helper that already constructs `dags`/`import_errors` as
-    `MappingProxyType` -- it would stay green even if `_build_dag_corpus` itself regressed
-    back to returning plain, mutable `dict`s. This exercises the real builder instead, the
-    same way `test_dag_corpus_from_payload_produces_read_only_mappings` pins the decode path.
+    Asserting against `_sample_corpus()` would not do: that helper already constructs
+    `dags`/`import_errors` as `MappingProxyType`, so it would stay green even if
+    `_build_dag_corpus` regressed to returning plain, mutable `dict`s. This exercises the
+    real builder, as `test_dag_corpus_from_payload_produces_read_only_mappings` does for
+    the decode path.
     """
 
     good = SimpleNamespace(tags=set(), tasks=[], timetable=SimpleNamespace(can_be_scheduled=True))
