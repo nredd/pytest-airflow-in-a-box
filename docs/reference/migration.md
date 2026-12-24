@@ -93,3 +93,5 @@ Comparing two artifacts from the same Airflow family is allowed and emits a warn
 With the smoke catalog enabled, recording and comparing runs collect one
 `<dag file>::smoke::dag-import` item per Dag file. A newly broken file is its own regression
 even when `test_dag_bag_integrity` was already failing.
+Re-record baselines taken without these items: a newly broken file is otherwise classified as
+`new`, not as a regression.

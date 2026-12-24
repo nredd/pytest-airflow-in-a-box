@@ -1319,7 +1319,24 @@ class SmokeContext:
 
 
 @dataclass(frozen=True)
-class SmokeCheck(Generic[T]):
+class _ItemCheck(Generic[T]):
+    """Describe how to mark and run one synthetic smoke item.
+
+    Parameters:
+        name: str containing the item's collected node name (e.g. `test_forbid_catchup`).
+        marks: frozenset[str] naming extra marks beyond the `smoke`/`timeout` pair every item
+            carries (e.g. ``{"db_test"}``).
+        run: Callable[[SmokeContext, T], None] executing the check; raises `SmokeCheckFailure`
+            on failure.
+    """
+
+    name: str
+    marks: frozenset[str]
+    run: Callable[[SmokeContext, T], None]
+
+
+@dataclass(frozen=True)
+class SmokeCheck(_ItemCheck[T]):
     """One catalog entry: how to gate, mark, and run a single bundled smoke check.
 
     `enable` folds the check's own ini/CLI reading together with whatever gating condition
@@ -1331,31 +1348,24 @@ class SmokeCheck(Generic[T]):
         name: str containing the item's collected node name (e.g. `test_forbid_catchup`).
         enable: Callable[[pytest.Config], T | None] resolving the check's payload, or ``None``
             when disabled.
-        marks: frozenset[str] naming extra marks beyond the `smoke`/`timeout` pair every item
-            carries (e.g. ``{"db_test"}``).
-        run: Callable[[SmokeContext, T], None] executing the check; raises `SmokeCheckFailure`
-            on failure.
     """
 
-    name: str
     enable: Callable[[pytest.Config], T | None]
-    marks: frozenset[str]
-    run: Callable[[SmokeContext, T], None]
 
 
 class _CatalogItem(pytest.Item):
-    """Generic pytest Item running one `SmokeCheck` from `SMOKE_CATALOG`."""
+    """Generic pytest Item running one `SmokeCheck` or per-file import check."""
 
     def __init__(
-        self, *, name: str, parent: SmokeCollector, check: SmokeCheck[Any], payload: Any
+        self, *, name: str, parent: SmokeCollector, check: _ItemCheck[Any], payload: Any
     ) -> None:
         """Create the item, apply its marks, and store its check and resolved payload.
 
         Parameters:
             name: str containing the pytest item name.
             parent: SmokeCollector that collected this item.
-            check: SmokeCheck[Any] naming the catalog entry this item runs.
-            payload: Any containing the value `check.enable` resolved for this run.
+            check: _ItemCheck[Any] naming the check this item runs.
+            payload: Any containing the value handed to `check.run`.
         """
 
         super().__init__(name=name, parent=parent)
@@ -1484,10 +1494,8 @@ class SmokeCollector(pytest.Collector):
             yield _CatalogItem.from_parent(self, name=check.name, check=check, payload=payload)
 
 
-_DAG_FILE_CHECK: Final[SmokeCheck[Path]] = SmokeCheck(
+_DAG_FILE_CHECK: Final[_ItemCheck[Path]] = _ItemCheck(
     name="dag-import",
-    # Never consulted: the payload is the Dag file, supplied by `_dag_file_items`.
-    enable=lambda _config: None,
     marks=frozenset({"db_test"}),
     run=_run_dag_file_import,
 )

@@ -25,6 +25,8 @@ project root as a source file. No generated file is added to your project:
 Migration-diff runs (`--airflow-record` or any `--airflow-baseline*` option) also collect one
 `<dag file>::smoke::dag-import` item per discovered Dag file, so each file has its own outcome.
 Disabling `test_dag_bag_integrity` drops these items too.
+Collection lists every `.py` and `.zip` file without importing Airflow: a file that
+`.airflowignore` excludes passes, and files only a custom Dag importer reads get no item.
 
 `test_dag_bag_integrity` and `test_pool_references_exist` also carry `db_test`. More broadly,
 the corpus parse can initialize the metadata database when parse-time secret resolution uses

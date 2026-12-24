@@ -93,7 +93,10 @@ from pytest_airflow_in_a_box.migration_strict import (
     apply_migration_strict_filterwarnings,
     warn_if_migration_strict_is_a_noop,
 )
-from pytest_airflow_in_a_box.reporting import configure_reporting
+from pytest_airflow_in_a_box.reporting import (
+    configure_reporting,
+    register_disabled_builtin_options,
+)
 from pytest_airflow_in_a_box.results import assertrepr_compare
 
 if TYPE_CHECKING:
@@ -289,6 +292,7 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
     )
     _airflow_home.register_options(parser)
+    register_disabled_builtin_options(parser)
     record.register_options(parser)
     baseline.register_options(parser)
     register_default_filterwarnings_option(parser)
@@ -972,7 +976,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     Database initialization runs after deselection so `pytest -k unrelated` stays
     free, and before the run phase so test execution never absorbs the one-time
-    migration cost. Family- and environment-gated items that will skip do not
+    migration cost. Family-gated items that will skip do not
     trigger initialization.
 
     On an xdist worker the eager initialization is skipped: a `pytest.UsageError`
@@ -1062,11 +1066,11 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
-    """Gate family- and environment-marked tests, then lazily initialize the database.
+    """Gate family-marked tests, then lazily initialize the database.
 
-    The family and environment gates run first so a skipped test never pays the
+    The family gate runs first so a skipped test never pays the
     Airflow import and migration cost -- and so a gated `airflow_isolated` test skips
-    under xdist exactly as it would serially (where the child applies the same gates),
+    under xdist exactly as it would serially (where the child applies the same gate),
     instead of tripping the refusal below. The `airflow_isolated`-under-xdist refusal
     runs from this hook rather than the protocol hook so an xdist worker renders it as
     an ordinary per-test error instead of a crashed node. The database check is a

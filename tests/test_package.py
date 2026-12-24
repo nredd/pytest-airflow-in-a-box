@@ -199,6 +199,7 @@ def test_public_surface_is_explicit() -> None:
     )
     assert reporting.__all__ == (
         "configure_reporting",
+        "register_disabled_builtin_options",
         "worker_coverage_file",
         "worker_suffixed_path",
     )

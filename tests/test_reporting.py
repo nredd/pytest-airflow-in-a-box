@@ -318,3 +318,49 @@ def test_xdist_workers_write_separate_log_files(pytester: pytest.Pytester) -> No
     assert (pytester.path / "worker.log").is_file()
     assert (pytester.path / "worker.gw0.log").is_file()
     assert (pytester.path / "worker.gw1.log").is_file()
+
+
+@pytest.mark.parametrize(
+    "disabled",
+    [
+        pytest.param(("logging",), id="no-logging"),
+        pytest.param(("junitxml",), id="no-junitxml"),
+        pytest.param(("logging", "junitxml"), id="no-logging-no-junitxml"),
+    ],
+)
+@pytest.mark.parametrize("source", ["command-line", "addopts"])
+def test_action_report_flags_survive_disabled_builtin_plugins(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    disabled: tuple[str, ...],
+    source: str,
+) -> None:
+    """Accept the action's report flags and write only what the loaded builtins own.
+
+    Parameters:
+        pytester: pytest.Pytester driving a real subprocess run.
+        monkeypatch: pytest.MonkeyPatch setting `PYTEST_ADDOPTS` as the action does.
+        disabled: tuple[str, ...] naming the builtin plugins to disable.
+        source: str selecting where the `-p no:` flags are supplied.
+    """
+
+    reports = pytester.path / "reports"
+    reports.mkdir()
+    monkeypatch.setenv(
+        "PYTEST_ADDOPTS",
+        f"--junit-xml={reports / 'pytest.xml'} --log-file={reports / 'pytest.log'} "
+        "--log-file-level=DEBUG",
+    )
+    pytester.makepyfile("def test_one():\n    pass\n")
+    blocks = [argument for name in disabled for argument in ("-p", f"no:{name}")]
+    if source == "addopts":
+        pytester.makeini(f"[pytest]\naddopts = {' '.join(blocks)}\n")
+        blocks = []
+
+    result = pytester.runpytest_subprocess(*blocks)
+
+    result.assert_outcomes(passed=1)
+    owners = {"junitxml": "pytest.xml", "logging": "pytest.log"}
+    assert sorted(path.name for path in reports.iterdir()) == sorted(
+        file for owner, file in owners.items() if owner not in disabled
+    )

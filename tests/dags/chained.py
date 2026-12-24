@@ -1,7 +1,7 @@
 """Two-task example Dag with one inter-task dependency.
 
 Bundled fixture data: parsed by the end-user compat suite and reusable as a
-Dag-file collection corpus.
+smoke-catalog corpus.
 """
 
 from __future__ import annotations

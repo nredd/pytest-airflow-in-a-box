@@ -35,6 +35,36 @@ PYTEST_COV_PLUGIN_NAME = "_cov"
 WORKER_ID_KEY = "workerid"
 
 
+def register_disabled_builtin_options(parser: pytest.Parser) -> None:
+    """Register inert report flags for builtin plugins disabled on the command line.
+
+    `-p no:junitxml` or `-p no:logging` on the command line leaves their flags
+    unregistered, so the `--junit-xml`/`--log-file` flags the composite action puts in
+    `PYTEST_ADDOPTS` would be a usage error. A `-p no:` from ini or `PYTEST_ADDOPTS`
+    keeps the builtin's own registration, which is left alone. The stand-ins use their
+    own destinations, so ``log_file``/``xmlpath`` still mean "the builtin is loaded".
+
+    Parameters:
+        parser: pytest.Parser receiving the stand-in options.
+    """
+
+    registered = vars(parser.parse_known_args([]))
+    group = parser.getgroup("airflow-in-a-box")
+    if "xmlpath" not in registered:
+        group.addoption(
+            "--junit-xml", dest="airflow_ignored_xmlpath", help="Ignored: `junitxml` is disabled."
+        )
+    if "log_file" not in registered:
+        group.addoption(
+            "--log-file", dest="airflow_ignored_log_file", help="Ignored: `logging` is disabled."
+        )
+        group.addoption(
+            "--log-file-level",
+            dest="airflow_ignored_log_file_level",
+            help="Ignored: `logging` is disabled.",
+        )
+
+
 def worker_suffixed_path(path: Path, worker: str) -> Path:
     """Insert one worker identity before the final path suffix.
 
@@ -187,6 +217,7 @@ def configure_reporting(config: pytest.Config) -> None:
 
 __all__ = (
     "configure_reporting",
+    "register_disabled_builtin_options",
     "worker_coverage_file",
     "worker_suffixed_path",
 )

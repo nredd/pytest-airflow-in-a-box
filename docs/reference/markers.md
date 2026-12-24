@@ -95,7 +95,7 @@ pytest invocation. Outcomes are replayed into the outer session. Malformed paylo
 session before tests begin.
 
 `airflow_isolated` is refused on an xdist worker because nested children would race on shared
-batch scratch paths. Run these tests serially. Family and environment gates still run first,
+batch scratch paths. Run these tests serially. Family gates still run first,
 so a gated isolated test skips instead of raising the xdist refusal. See
 [isolated entry-point discovery](../guide/custom-components-wiring.md#isolated-entry-point-discovery).
 

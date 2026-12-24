@@ -117,8 +117,9 @@ available Docker daemon. See
 ## Report artifacts
 
 Set `report-dir` to append `--junit-xml`, `--log-file`, and `--log-file-level=DEBUG` for that
-directory to `PYTEST_ADDOPTS`. Upload
-that directory in a separate `always()` step:
+directory to `PYTEST_ADDOPTS`. With `-p no:logging` or
+`-p no:junitxml`, that plugin's report is skipped. Upload that directory in a separate
+`always()` step:
 
 ```yaml
       - uses: nredd/pytest-airflow-in-a-box/action@v0
