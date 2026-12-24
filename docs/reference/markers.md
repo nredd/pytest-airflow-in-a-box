@@ -86,7 +86,7 @@ an error.
 | Keyword | Contract |
 | --- | --- |
 | `entry_points` | Mapping of group names to one string or a list/tuple of `name = module:attr` strings. The child sees a synthetic `0.0.0` distribution on `PYTHONPATH`. |
-| `environment` | Mapping of `AIRFLOW__*` names to string values. Bootstrap-owned names are rejected; use the corresponding plugin option instead. |
+| `environment` | Mapping of `AIRFLOW__*` names to string values. Bootstrap-owned names and names declared in `airflow_config` are rejected; use the corresponding plugin option instead. |
 | `name` | Optional valid distribution name; normalized like a Python package name. A stable payload-derived name is used otherwise. |
 | `timeout` | Positive child-process timeout in seconds; default `300`. |
 

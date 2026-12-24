@@ -2396,3 +2396,18 @@ def test_smoke_check_keeps_its_positional_field_order() -> None:
         "marks",
         "run",
     ]
+
+
+def test_doctor_rejects_a_removed_ini_option(pytester: pytest.Pytester) -> None:
+    """Fail the diagnostic run on leftover configuration instead of reporting around it.
+
+    Parameters:
+        pytester: pytest.Pytester running the diagnostic with a leftover option.
+    """
+
+    pytester.makeini("[pytest]\nairflow_executor = LocalExecutor\n")
+
+    result = pytester.runpytest_subprocess("--airflow-doctor")
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*removed*`airflow_executor`*"])

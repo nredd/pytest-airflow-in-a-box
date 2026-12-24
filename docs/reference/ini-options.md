@@ -145,14 +145,14 @@ airflow_config = [
 
 Each line is `section.key = value`. The parser splits the value on the first `=` and the
 section/key on the last `.`, then strips all three fields. An empty value means an empty
-string. Duplicate lines that resolve to the same `AIRFLOW__SECTION__KEY` variable are errors,
+string. Each declaration, a JSON value included, must be on one line. Duplicate lines that resolve to the same `AIRFLOW__SECTION__KEY` variable are errors,
 including names that collide after underscore mangling. Every line is validated before any
-override is applied.
+override is applied. Errors name lines by number and never quote them.
 
 The plugin applies these values as environment variables during
 `pytest_load_initial_conftests`, after bootstrap but before consumer conftests. They reach
-xdist workers, isolated children, and executor task workers, and never modify generated
-`airflow.cfg`.
+xdist workers, isolated children (with the parent's `-o` overrides), and executor task
+workers, and never modify generated `airflow.cfg`.
 
 This is where the executor, XCom backend, and secrets backend are selected:
 `core.executor`, `core.xcom_backend`, `secrets.backend`, and `secrets.backend_kwargs`. Ambient

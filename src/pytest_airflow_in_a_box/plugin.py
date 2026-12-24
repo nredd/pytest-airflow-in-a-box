@@ -323,6 +323,8 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
 
     if not config.option.airflow_doctor:
         return None
+    # `pytest_configure`, which rejects leftovers for a real session, never runs here.
+    smoke.reject_removed_options(config)
     sys.stdout.write(render_doctor_report(config))
     _airflow_home.resolve_retention_policy(config)
     _airflow_home.resolve_retention_count(config)

@@ -51,6 +51,12 @@ from pytest_airflow_in_a_box.bootstrap import (
     _environment,
     get_bootstrap_state,
 )
+from pytest_airflow_in_a_box.config import env_var_name
+from pytest_airflow_in_a_box.ini_config import (
+    INI_HANDOFF_ENVIRONMENT_VARIABLE,
+    INI_OPTION_NAME,
+    INI_OVERRIDES_KEY,
+)
 from pytest_airflow_in_a_box.isolated_child import (
     ISOLATED_REPORT_PATH_ENVIRONMENT_VARIABLE,
     REPORT_FORMAT,
@@ -228,8 +234,8 @@ def _validated_environment(
 
     Parameters:
         value: object containing the raw marker keyword value.
-        reserved: Collection[str] naming bootstrap-owned environment variables the
-            marker must not override (the child's inherited-state validation would
+        reserved: Collection[str] naming bootstrap-owned or `airflow_config`-declared
+            variables the marker must not override (the child's inherited-state validation would
             reject the disagreement after the fact, uselessly).
 
     Returns:
@@ -237,7 +243,7 @@ def _validated_environment(
 
     Raises:
         pytest.UsageError: The value or any key or entry inside it is malformed, or a
-            key collides with a bootstrap-owned variable.
+            key collides with a reserved variable.
     """
 
     if value is None:
@@ -262,8 +268,8 @@ def _validated_environment(
         if key in reserved:
             raise pytest.UsageError(
                 f"Marker `{ISOLATED_MARKER_NAME}` environment override `{key}` collides "
-                "with a bootstrap-owned variable; configure it through the plugin's ini "
-                "options instead"
+                "with a bootstrap-owned variable or an `airflow_config` declaration; "
+                "configure it through the plugin's ini options instead"
             )
         overrides.append((key, override))
     return tuple(sorted(overrides))
@@ -320,7 +326,8 @@ def read_isolated_marker(node: MarkedNode, reserved: Collection[str]) -> Isolate
 
     Parameters:
         node: MarkedNode supporting closest-marker lookup.
-        reserved: Collection[str] naming bootstrap-owned environment variables.
+        reserved: Collection[str] naming bootstrap-owned or `airflow_config`-declared
+            variables.
 
     Returns:
         IsolatedPayload | None containing the normalized payload, or ``None`` when the
@@ -434,7 +441,10 @@ def _compute_batches(session: pytest.Session) -> dict[str, IsolatedBatch]:
         pytest.UsageError: Some marked item carries a malformed marker payload.
     """
 
-    reserved = frozenset(_environment(get_bootstrap_state(session.config)))
+    declared = session.config.stash.get(INI_OVERRIDES_KEY, {})
+    reserved = frozenset(_environment(get_bootstrap_state(session.config))) | {
+        env_var_name(section, key) for section, key in declared
+    }
     grouped: dict[tuple[str, str], list[str]] = {}
     payloads: dict[tuple[str, str], IsolatedPayload] = {}
     for candidate in session.items:
@@ -622,6 +632,7 @@ def _run_batch(batch: IsolatedBatch, item: pytest.Item, state: BootstrapState) -
     ambient = env.get("PYTHONPATH", "")
     env["PYTHONPATH"] = f"{site_dir}{os.pathsep}{ambient}" if ambient else str(site_dir)
     env |= dict(batch.payload.environment)
+    env[INI_HANDOFF_ENVIRONMENT_VARIABLE] = json.dumps(item.config.getini(INI_OPTION_NAME))
     command = [
         sys.executable,
         "-m",

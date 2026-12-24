@@ -143,7 +143,7 @@ def test_an_empty_value_is_the_empty_string() -> None:
 def test_rejects_a_non_string_line() -> None:
     """Reject a line pytest's line-list type could never produce."""
 
-    with pytest.raises(pytest.UsageError, match="line must be a string"):
+    with pytest.raises(pytest.UsageError, match="line 1 must be a string"):
         parse_ini_overrides(_config([object()]))
 
 
@@ -157,7 +157,7 @@ def test_rejects_a_line_without_a_value_separator() -> None:
 def test_rejects_a_line_without_a_section_separator() -> None:
     """Reject a bare key, which names no section to put it in."""
 
-    with pytest.raises(pytest.UsageError, match="must name a section and a key"):
+    with pytest.raises(pytest.UsageError, match="does not name a section and a key"):
         parse_ini_overrides(_config(["dagbag_import_timeout = 12.5"]))
 
 
@@ -319,3 +319,29 @@ def test_smoke_conflict_rejects_the_parse_timeout() -> None:
 
     with pytest.raises(pytest.UsageError, match="airflow_dag_parse_timeout"):
         validate_smoke_conflict(_smoke_config({TIMEOUT_KEY: "120"}, smoke=True))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["core.a = b", ["hunter2"]],
+        ['"password": "hunter2"}'],
+        ['token = "hunter2"'],
+        ['"url": "https://x.example/?token=hunter2"'],
+        ['secrets.backend_kwargs = {"a": "hunter2"}', "secrets.backend_kwargs = hunter2"],
+        ["secrets.backend_kwargs = {", '"a": "hunter2"}'],
+    ],
+    ids=["non-string", "no-equals", "no-section", "bad-name", "duplicate", "multi-line"],
+)
+def test_a_rejected_line_never_echoes_its_value(lines: list[object]) -> None:
+    """Keep a credential in a declared value out of the usage error.
+
+    Parameters:
+        lines: list[object] containing a malformed `airflow_config` value.
+    """
+
+    with pytest.raises(pytest.UsageError) as raised:
+        parse_ini_overrides(_config(lines))
+
+    assert "hunter2" not in str(raised.value)
+    assert re.search(r"lines? [0-9]", str(raised.value))

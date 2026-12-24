@@ -65,6 +65,8 @@ References:
 
 from __future__ import annotations
 
+import json
+import os
 from contextlib import ExitStack
 from typing import Final
 
@@ -78,6 +80,9 @@ from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX, airflow_config, env_v
 
 INI_OPTION_NAME: Final[str] = "airflow_config"
 INI_OVERRIDES_KEY = pytest.StashKey[dict[tuple[str, str], str]]()
+# Carries the parent's effective lines, `-o` overrides included, into an isolated child. An
+# environment variable rather than argv, so a declared credential stays out of process lists.
+INI_HANDOFF_ENVIRONMENT_VARIABLE: Final[str] = "PYTEST_AIRFLOW_IN_A_BOX_AIRFLOW_CONFIG"
 
 SECTION_KEY_SEPARATOR: Final[str] = "."
 VALUE_SEPARATOR: Final[str] = "="
@@ -146,7 +151,10 @@ def parse_ini_overrides(config: pytest.Config) -> dict[tuple[str, str], str]:
     both mangle to ``AIRFLOW__A_B__*`` and Airflow cannot address them separately.
 
     Every line is validated before any override is returned, so a malformed entry can never
-    reach the environment.
+    reach the environment. Errors name a line by number and never quote it, because a value
+    (``secrets.backend_kwargs``) can carry a credential.
+
+    An isolated child parses the lines its parent handed off instead of its own ini file.
 
     Parameters:
         config: pytest.Config containing the parsed ini configuration.
@@ -159,31 +167,33 @@ def parse_ini_overrides(config: pytest.Config) -> dict[tuple[str, str], str]:
             variable, or a line sets an option this plugin's bootstrap owns.
     """
 
-    lines: object = config.getini(INI_OPTION_NAME)
+    handoff = os.environ.get(INI_HANDOFF_ENVIRONMENT_VARIABLE)
+    lines: object = config.getini(INI_OPTION_NAME) if handoff is None else json.loads(handoff)
     if not isinstance(lines, list):
         raise pytest.UsageError(f"Ini option `{INI_OPTION_NAME}` must be a list of lines")
 
     denied = owned_env_names()
     overrides: dict[tuple[str, str], str] = {}
-    sources: dict[str, str] = {}
-    for line in lines:
+    sources: dict[str, int] = {}
+    for number, line in enumerate(lines, start=1):
+        where = f"Ini option `{INI_OPTION_NAME}` line {number}"
         if not isinstance(line, str):
-            raise pytest.UsageError(
-                f"Ini option `{INI_OPTION_NAME}` line must be a string: '{line}'"
-            )
+            raise pytest.UsageError(f"{where} must be a string")
         assignment, value_separator, value = line.partition(VALUE_SEPARATOR)
-        if not value_separator:
-            raise pytest.UsageError(
-                f"Ini option `{INI_OPTION_NAME}` line must be `section.key = value`: '{line}'"
-            )
         section, section_separator, key = assignment.rpartition(SECTION_KEY_SEPARATOR)
-        if not section_separator:
+        if not value_separator or not section_separator:
+            missing = "a value" if not value_separator else "a section and a key"
             raise pytest.UsageError(
-                f"Ini option `{INI_OPTION_NAME}` line must name a section and a key as "
-                f"`section.key = value`: '{line}'"
+                f"{where} does not name {missing}; it must be `section.key = value`, "
+                "and a value, JSON included, must fit on one line"
             )
         pair = (section.strip(), key.strip())
-        name = env_var_name(*pair)
+        try:
+            name = env_var_name(*pair)
+        except pytest.UsageError as error:
+            # The message ends by quoting the name, which may be a fragment of a value.
+            reason = str(error).partition(": '")[0]
+            raise pytest.UsageError(f"{where}: {reason}") from None
         if name in denied:
             raise pytest.UsageError(
                 f"Ini option `{INI_OPTION_NAME}` may not set `{pair[0]}.{pair[1]}`; "
@@ -193,9 +203,9 @@ def parse_ini_overrides(config: pytest.Config) -> dict[tuple[str, str], str]:
         if name in sources:
             raise pytest.UsageError(
                 f"Ini option `{INI_OPTION_NAME}` sets `{name}` twice "
-                f"('{sources[name]}' and '{line}'); Airflow cannot address them separately"
+                f"(lines {sources[name]} and {number}); Airflow cannot address them separately"
             )
-        sources[name] = line
+        sources[name] = number
         overrides[pair] = value.strip()
     return overrides
 
@@ -254,6 +264,8 @@ def apply_ini_overrides(config: pytest.Config) -> None:
     """
 
     overrides = parse_ini_overrides(config)
+    # Consumed, so a nested pytest session started by a test reads its own ini file.
+    os.environ.pop(INI_HANDOFF_ENVIRONMENT_VARIABLE, None)
     config.stash[INI_OVERRIDES_KEY] = overrides
     stack = ExitStack()
     stack.enter_context(airflow_config(overrides))

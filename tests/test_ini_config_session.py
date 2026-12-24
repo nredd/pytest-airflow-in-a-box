@@ -145,6 +145,73 @@ def test_declared_backends_are_live_at_the_first_airflow_import(
     result.assert_outcomes(passed=1)
 
 
+def test_command_line_airflow_config_reaches_an_isolated_child(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Give a child the parent's effective declarations, not the ini file's.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+        monkeypatch: pytest.MonkeyPatch exporting stale ambient values.
+    """
+
+    _make_backend_project(pytester, monkeypatch)
+    pytester.makepyfile(
+        """
+        import os
+
+        import pytest
+
+
+        @pytest.mark.airflow_isolated(environment={"AIRFLOW__CORE__PARALLELISM": "1"})
+        def test_child_sees_the_command_line_values():
+            from airflow.configuration import conf, secrets_backend_list
+
+            assert conf.get("core", "executor") == "LocalExecutor"
+            assert secrets_backend_list[0].value == "a=b 'quoted'"
+            assert "PYTEST_ADDOPTS" not in os.environ
+        """
+    )
+    declared = "\n".join(
+        [
+            "core.executor = LocalExecutor",
+            "secrets.backend = support_secrets.ProbeSecretsBackend",
+            """secrets.backend_kwargs = {"value": "a=b 'quoted'"}""",
+        ]
+    )
+
+    result = pytester.runpytest_subprocess("-q", "-o", f"airflow_config={declared}")
+
+    result.assert_outcomes(passed=1)
+
+
+def test_isolated_environment_may_not_override_a_declared_option(
+    pytester: pytest.Pytester,
+) -> None:
+    """Reject a marker value the child's `airflow_config` would silently overwrite.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+    """
+
+    pytester.makefile(".ini", pytest="[pytest]\nairflow_config = secrets.backend = a.B\n")
+    pytester.makepyfile(
+        """
+        import pytest
+
+
+        @pytest.mark.airflow_isolated(environment={"AIRFLOW__SECRETS__BACKEND": "c.D"})
+        def test_never_runs():
+            pass
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-q")
+
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*AIRFLOW__SECRETS__BACKEND*"])
+
+
 def test_declared_backends_reach_a_task_worker_that_reimports_the_dag(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
