@@ -17,8 +17,6 @@ References:
 
 from __future__ import annotations
 
-import argparse
-import contextlib
 import logging
 import os
 from pathlib import Path
@@ -35,34 +33,6 @@ LOGGER = logging.getLogger(__name__)
 COVERAGE_FILE_ENVIRONMENT_VARIABLE = "COVERAGE_FILE"
 PYTEST_COV_PLUGIN_NAME = "_cov"
 WORKER_ID_KEY = "workerid"
-
-
-def register_disabled_builtin_options(parser: pytest.Parser) -> None:
-    """Register inert report flags for builtin plugins disabled on the command line.
-
-    `-p no:junitxml` or `-p no:logging` on the command line leaves their flags
-    unregistered, so the `--junit-xml`/`--log-file` flags the composite action puts in
-    `PYTEST_ADDOPTS` would be a usage error. A flag that is already registered stays with
-    its owner: the registration conflict is the detection, so nothing parses the command
-    line before every plugin has declared its options. The stand-ins use their own
-    destinations, so ``log_file``/``xmlpath`` still mean "the builtin is loaded".
-
-    Parameters:
-        parser: pytest.Parser receiving the stand-in options.
-    """
-
-    group = parser.getgroup("airflow-in-a-box")
-    for flag, destination, owner in (
-        ("--junit-xml", "xmlpath", "junitxml"),
-        ("--log-file", "log_file", "logging"),
-        ("--log-file-level", "log_file_level", "logging"),
-    ):
-        with contextlib.suppress(argparse.ArgumentError):
-            group.addoption(
-                flag,
-                dest=f"airflow_ignored_{destination}",
-                help=f"Ignored: `{owner}` is disabled.",
-            )
 
 
 def worker_suffixed_path(path: Path, worker: str) -> Path:
@@ -217,7 +187,6 @@ def configure_reporting(config: pytest.Config) -> None:
 
 __all__ = (
     "configure_reporting",
-    "register_disabled_builtin_options",
     "worker_coverage_file",
     "worker_suffixed_path",
 )

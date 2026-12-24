@@ -248,6 +248,35 @@ def test_configure_reporting_without_coverage_file_changes_nothing(
     assert reporting.COVERAGE_FILE_ENVIRONMENT_VARIABLE not in reporting.os.environ
 
 
+def test_xdist_workers_write_separate_log_files(pytester: pytest.Pytester) -> None:
+    """Write one suffixed log file per worker in a real xdist run."""
+
+    pytester.makepyfile(
+        test_split_logs="""
+        import logging
+
+        def test_one():
+            logging.getLogger("consumer").warning("from a worker")
+
+        def test_two():
+            logging.getLogger("consumer").warning("from a worker")
+        """
+    )
+
+    result = pytester.runpytest_subprocess(
+        "-n",
+        "2",
+        "--log-file=worker.log",
+        "--log-file-level=WARNING",
+        "-q",
+    )
+
+    result.assert_outcomes(passed=2)
+    assert (pytester.path / "worker.log").is_file()
+    assert (pytester.path / "worker.gw0.log").is_file()
+    assert (pytester.path / "worker.gw1.log").is_file()
+
+
 @pytest.mark.parametrize(
     "disabled",
     [
@@ -291,99 +320,25 @@ def test_xdist_workers_survive_disabled_builtin_plugins(
     result.stdout.no_fnmatch_line("*INTERNALERROR*")
 
 
-def test_xdist_workers_write_separate_log_files(pytester: pytest.Pytester) -> None:
-    """Write one suffixed log file per worker in a real xdist run."""
-
-    pytester.makepyfile(
-        test_split_logs="""
-        import logging
-
-        def test_one():
-            logging.getLogger("consumer").warning("from a worker")
-
-        def test_two():
-            logging.getLogger("consumer").warning("from a worker")
-        """
-    )
-
-    result = pytester.runpytest_subprocess(
-        "-n",
-        "2",
-        "--log-file=worker.log",
-        "--log-file-level=WARNING",
-        "-q",
-    )
-
-    result.assert_outcomes(passed=2)
-    assert (pytester.path / "worker.log").is_file()
-    assert (pytester.path / "worker.gw0.log").is_file()
-    assert (pytester.path / "worker.gw1.log").is_file()
-
-
 @pytest.mark.parametrize(
-    "disabled",
+    ("disabled", "flag"),
     [
-        pytest.param(("logging",), id="no-logging"),
-        pytest.param(("junitxml",), id="no-junitxml"),
-        pytest.param(("logging", "junitxml"), id="no-logging-no-junitxml"),
+        pytest.param("junitxml", "--junit-xml=reports/pytest.xml", id="no-junitxml"),
+        pytest.param("logging", "--log-file=reports/pytest.log", id="no-logging"),
     ],
 )
-@pytest.mark.parametrize("source", ["command-line", "addopts"])
-def test_action_report_flags_survive_disabled_builtin_plugins(
-    pytester: pytest.Pytester,
-    monkeypatch: pytest.MonkeyPatch,
-    disabled: tuple[str, ...],
-    source: str,
+def test_action_report_flags_require_their_builtin_plugin(
+    pytester: pytest.Pytester, disabled: str, flag: str
 ) -> None:
-    """Accept the action's report flags and write only what the loaded builtins own.
+    """Reject a `report-dir` flag whose builtin plugin is disabled, as documented.
 
     Parameters:
         pytester: pytest.Pytester driving a real subprocess run.
-        monkeypatch: pytest.MonkeyPatch setting `PYTEST_ADDOPTS` as the action does.
-        disabled: tuple[str, ...] naming the builtin plugins to disable.
-        source: str selecting where the `-p no:` flags are supplied.
+        disabled: str naming the builtin plugin to disable.
+        flag: str containing the action's flag that plugin owns.
     """
 
-    reports = pytester.path / "reports"
-    reports.mkdir()
-    monkeypatch.setenv(
-        "PYTEST_ADDOPTS",
-        f"--junit-xml={reports / 'pytest.xml'} --log-file={reports / 'pytest.log'} "
-        "--log-file-level=DEBUG",
-    )
-    pytester.makepyfile("def test_one():\n    pass\n")
-    blocks = [argument for name in disabled for argument in ("-p", f"no:{name}")]
-    if source == "addopts":
-        pytester.makeini(f"[pytest]\naddopts = {' '.join(blocks)}\n")
-        blocks = []
+    result = pytester.runpytest_subprocess("-p", f"no:{disabled}", flag)
 
-    result = pytester.runpytest_subprocess(*blocks)
-
-    result.assert_outcomes(passed=1)
-    owners = {"junitxml": "pytest.xml", "logging": "pytest.log"}
-    assert sorted(path.name for path in reports.iterdir()) == sorted(
-        file for owner, file in owners.items() if owner not in disabled
-    )
-
-
-def test_registration_does_not_parse_other_plugins_required_flags(
-    pytester: pytest.Pytester,
-) -> None:
-    """Leave another plugin's required flag to the real command-line parse.
-
-    Parameters:
-        pytester: pytest.Pytester driving a real subprocess run.
-    """
-
-    pytester.syspathinsert()
-    pytester.makepyfile(
-        required_flag_plugin="""
-        def pytest_addoption(parser):
-            parser.addoption("--needed", required=True)
-        """
-    )
-    pytester.makepyfile(test_one="def test_one():\n    pass\n")
-
-    result = pytester.runpytest_subprocess("-p", "required_flag_plugin", "--needed=yes")
-
-    result.assert_outcomes(passed=1)
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines([f"*unrecognized arguments: {flag}*"])

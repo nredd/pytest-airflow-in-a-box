@@ -48,6 +48,8 @@ inputs:
       pytest.log and pytest.xml report artifacts. When set, the directory is
       created and "--junit-xml", "--log-file" and "--log-file-level=DEBUG" are
       appended to PYTEST_ADDOPTS, so a plain pytest invocation picks them up.
+      Requires pytest's "logging" and "junitxml" plugins: do not disable them
+      with "-p no:", or pytest rejects the flags.
     required: false
     default: ""
 

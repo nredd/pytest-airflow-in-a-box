@@ -93,10 +93,7 @@ from pytest_airflow_in_a_box.migration_strict import (
     apply_migration_strict_filterwarnings,
     warn_if_migration_strict_is_a_noop,
 )
-from pytest_airflow_in_a_box.reporting import (
-    configure_reporting,
-    register_disabled_builtin_options,
-)
+from pytest_airflow_in_a_box.reporting import configure_reporting
 from pytest_airflow_in_a_box.results import assertrepr_compare
 
 if TYPE_CHECKING:
@@ -292,7 +289,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
     )
     _airflow_home.register_options(parser)
-    register_disabled_builtin_options(parser)
     record.register_options(parser)
     baseline.register_options(parser)
     register_default_filterwarnings_option(parser)
