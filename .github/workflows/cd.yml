@@ -1,24 +1,72 @@
-name: Release
+name: CD
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.10.0"
+        required: true
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - mkdocs.yml
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/cd.yml
 
 permissions:
   contents: read
 
+# One group per event and ref. Each release tag gets its own group, so no publish can
+# replace another pending one; cuts and docs deploys (both on `main`) stay serialized.
+concurrency:
+  group: cd-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   PYTHON_VERSION: "3.12"
 
-concurrency:
-  group: release-${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
+  cut:
+    name: Bump, tag, and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'nredd'
+    environment: release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PAT }}
+      - name: Configure the release bot identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      - name: Sync dependencies
+        run: uv sync --locked
+      - name: Bump version, build the changelog, tag, and push
+        run: uv run python scripts/cut_release.py "$VERSION"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+        run: gh release create "v$VERSION" --title "v$VERSION" --generate-notes
+
   build:
     name: Build and validate
     runs-on: ubuntu-latest
     timeout-minutes: 120
+    if: github.event_name == 'release'
     permissions:
       contents: read
       actions: read
@@ -92,6 +140,7 @@ jobs:
     name: Publish to PyPI
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    if: github.event_name == 'release'
     needs: [build]
     environment: pypi
     permissions:
@@ -112,7 +161,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [pypi]
-    if: ${{ !github.event.release.prerelease }}
+    if: github.event_name == 'release' && !github.event.release.prerelease
     permissions:
       contents: write
     steps:
@@ -133,3 +182,43 @@ jobs:
           fi
           git tag -f "v${major}" "$TAG"
           git push origin "refs/tags/v${major}" --force
+
+  docs-build:
+    name: Build docs
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      - name: Sync docs dependencies
+        run: uv sync --locked --group docs
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Build docs
+        run: uv run mkdocs build --strict --site-dir _site
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  docs-deploy:
+    name: Deploy docs
+    if: github.event_name == 'push'
+    needs: [docs-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

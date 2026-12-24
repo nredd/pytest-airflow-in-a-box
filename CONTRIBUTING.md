@@ -46,7 +46,7 @@ act pull_request
 ```
 
 `act` cannot reproduce native macOS or Windows behavior, so the `macos`/`arm`/`musl` legs
-of the compat matrix (`.github/workflows/compat.yml`) still need a real PR to exercise.
+of the compat matrix (`.github/workflows/ci.yml`) still need a real PR to exercise.
 The constrained matrix environments install `pytest-cov` alongside `coverage`, matching
 its development pin.
 
@@ -76,7 +76,7 @@ whole 27-leg compat matrix. Two things make that number honest instead of a lie:
 `tests/enduser/` is the consumer contract: every test there carries module-level
 `pytestmark = pytest.mark.compat` and runs across the full compat matrix (Airflow
 3.1.0-3.4.1 x Python 3.11-3.14, plus the pytest-floor/macOS/arm/musl legs -- see
-`.github/workflows/compat.yml`). Those legs run under `-n auto --dist loadgroup`, so a
+`.github/workflows/ci.yml`). Those legs run under `-n auto --dist loadgroup`, so a
 new test must be xdist-safe: give it a `dag_id` no other test uses, and do not reset the
 whole database. `make test` is serial, so it will not catch a parallel-only break --
 reproduce CI's configuration with `make test-xdist` before pushing. That target skips the

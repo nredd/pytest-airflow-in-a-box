@@ -28,18 +28,18 @@ native Windows support) -- use WSL2.
 - `make release` -- local fallback for a `main` that already has a merged version bump.
   Builds `CHANGELOG.md` from any `changelog.d/` fragments and commits it, tags, pushes the
   tag only, and prints the `gh release create` command. Publishing to PyPI happens when the
-  GitHub release is published (trusted publishing, `release.yml`)
-- Cutting a release is normally the restricted `Actions -> Cut Release ->
-  workflow_dispatch` job (`cut-release.yml`), gated to `nredd` via `if: github.actor ==
+  GitHub release is published (trusted publishing, `cd.yml`)
+- Cutting a release is normally the restricted `Actions -> CD ->
+  workflow_dispatch` job (`cd.yml`), gated to `nredd` via `if: github.actor ==
   'nredd'` plus the repo's `release` GitHub Environment (Settings -> Environments --
   configured separately from this repo's tracked files, with `nredd` as a required
   reviewer). It runs `scripts/cut_release.py`: bumps both version
   files, builds `CHANGELOG.md` from `changelog.d/` fragments, pushes both commits straight
   to `main`, tags, and creates the GitHub release -- authenticated with a PAT (`RELEASE_PAT`
-  secret) so the resulting push/tag/release trigger `ci.yml`/`release.yml` exactly as a
+  secret) so the resulting push/tag/release trigger `ci.yml`/`cd.yml` exactly as a
   human-driven release would. The published GitHub release precedes the PyPI upload;
-  `release.yml` waits for a successful `main` push CI run on the exact tagged commit.
-  If a later push cancels that CI run, rerun CI for the tagged SHA, then rerun Release
+  `cd.yml` waits for a successful `main` push CI run on the exact tagged commit.
+  If a later push cancels that CI run, rerun CI for the tagged SHA, then rerun the CD run
 
 Everything goes through `uv`. The repo's pytest settings live in
 `[tool.pytest.ini_options]`; the plugin overrides no pytest default.
@@ -62,7 +62,7 @@ Everything goes through `uv`. The repo's pytest settings live in
   tools ad hoc -- Dependabot does that weekly. `uv.lock` is committed and `uv lock
   --check` runs in CI and as a hook
 - The version lives in BOTH `pyproject.toml` and `__init__.py` `__version__`, and
-  `make release` / `release.yml` hard-fail on mismatch; `scripts/cut_release.py` is the one
+  `make release` / `cd.yml` hard-fail on mismatch; `scripts/cut_release.py` is the one
   place that *writes* both, kept in sync by construction. Bump both, plus `CHANGELOG.md`
   (Keep a Changelog + SemVer, link issue/PR numbers)
 - Upstream-derived code must be recorded in `PROVENANCE.md` (e.g.
@@ -113,8 +113,8 @@ pytester `runpytest_subprocess`, which is why the coverage `.pth` exists. Marker
 
 ## CI
 
-`ci.yml`: check job (lint, type, hooks, build), 27-leg compat matrix (`compat.yml`,
-Airflow 3.1.0-3.4.1 x Python 3.11-3.14 via Airflow constraints files, plus pytest-floor,
+`ci.yml`: check job (lint, type, hooks, build), 27-leg compat matrix (Airflow
+3.1.0-3.4.1 x Python 3.11-3.14 via Airflow constraints files, plus pytest-floor,
 macOS, arm, musl legs), a real-Docker postgres job, and a coverage-combine job
 that enforces the 100% union. A leg's matrix entry is just `airflow-version` +
 `python-version`; the `Resolve leg arguments` step derives the rest. 3.x legs run the
@@ -125,8 +125,9 @@ documented mitigation for same-`dag_id` contention, is inert under any other dis
 themselves on an xdist worker, so `clear_db`'s whole-database-reset paths reach the union
 only from a serial run (the postgres job is the other source). Job names are required
 status checks in the repo ruleset -- renaming a leg blocks every PR.
-`airflow-canary.yml` runs weekly against the newest Airflow and files an issue on
-failure. `act pull_request` can run the Linux workflow locally.
+`cd.yml` cuts releases, publishes
+them and deploys the docs. `canary.yml` runs weekly against the newest Airflow and files an
+issue on failure. `act pull_request` can run the Linux workflow locally.
 
 ## Issue tracker and domain docs
 

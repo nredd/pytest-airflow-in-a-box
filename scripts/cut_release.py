@@ -1,8 +1,8 @@
 """Cut a release: bump the version, build the changelog, tag, and push.
 
-Used exclusively by `.github/workflows/cut-release.yml`'s restricted `workflow_dispatch`
+Used exclusively by `.github/workflows/cd.yml`'s restricted `workflow_dispatch`
 job, running from a clean checkout of `main` authenticated with a PAT (not `GITHUB_TOKEN`)
-so the resulting push/tag trigger `ci.yml`/`release.yml` normally. `make release` remains
+so the resulting push/tag trigger `ci.yml`/`cd.yml` normally. `make release` remains
 the separate local/manual fallback for tagging an already-bumped `main`.
 
 `bump_version` is idempotent -- if `pyproject.toml` and `__init__.py` already read the
