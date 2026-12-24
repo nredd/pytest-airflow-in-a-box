@@ -1,4 +1,4 @@
-name: CD
+name: Release
 
 on:
   workflow_dispatch:
@@ -15,15 +15,15 @@ on:
       - mkdocs.yml
       - pyproject.toml
       - uv.lock
-      - .github/workflows/cd.yml
+      - .github/workflows/release.yml
 
 permissions:
   contents: read
 
-# One group per event and ref. Each release tag gets its own group, so no publish can
+# Each release tag gets its own group, so no publish can
 # replace another pending one; cuts and docs deploys each serialize among themselves.
 concurrency:
-  group: cd-${{ github.event_name }}-${{ github.ref }}
+  group: release-${{ github.event_name == 'release' && github.ref || github.event_name }}
   cancel-in-progress: false
 
 env:
