@@ -6,7 +6,7 @@ All public Python modules live under `painbox`. Top-level `import painbox` resol
 
 Top-level package exports and lazy submodule loader.
 
-- `painbox.__version__` (`str`): Installed `painbox` distribution version, exported in `painbox.__all__`.
+- `painbox.__version__` (`str`): Installed `painbox` package version, exported in `painbox.__all__`.
 - Lazy submodule lookup (`painbox.__getattr__`): Accessing any public submodule off `painbox` (for example, `painbox.matchers`) imports it on first access via PEP 562, keeping `import painbox` import-light and pre-bootstrap safe. Underscore-prefixed private names and unknown attributes raise `AttributeError`.
 
 ## `painbox.matchers`

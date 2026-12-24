@@ -14,8 +14,10 @@ from __future__ import annotations
 import argparse
 import inspect
 import re
+from collections.abc import Callable
 from pathlib import Path
 from types import ModuleType
+from typing import Any
 from urllib.parse import unquote, urlparse
 
 import pytest
@@ -66,6 +68,12 @@ README_DOCS_URL_PATTERN = re.compile(rf"{re.escape(DOCS_BASE_URL)}[^)\s]*")
 README_WHAT_SHIPS_PATTERN = re.compile(
     r"^## What ships\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL
 )
+CI_INPUTS_SECTION_PATTERN = re.compile(
+    r"^### Inputs\n(.*?)(?=^#{2,3} |\Z)", re.MULTILINE | re.DOTALL
+)
+CI_OUTPUTS_SECTION_PATTERN = re.compile(
+    r"^### Outputs\n(.*?)(?=^#{2,3} |\Z)", re.MULTILINE | re.DOTALL
+)
 INLINE_CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
 CLI_FLAG_TOKEN_PATTERN = re.compile(r"^--[a-z0-9-]+$")
 MARKER_TOKEN_PATTERN = re.compile(r"^@pytest\.mark\.([a-z_][a-z0-9_]*)$")
@@ -82,8 +90,16 @@ PUBLIC_HELPER_MODULES: tuple[ModuleType, ...] = (
     taskinstance,
 )
 FIXTURE_PROTOCOLS: dict[str, type[object]] = {
+    "airflow_components": types.ComponentRegistry,
+    "airflow_configure": types.AirflowConfigure,
+    "airflow_connections": types.AirflowConnections,
+    "airflow_variables": types.AirflowVariables,
+    "create_task_instance": types.CreateTaskInstance,
     "dag_maker": types.DagMaker,
+    "render_task": types.RenderTask,
     "run_dag": types.RunDag,
+    "run_task": types.RunTask,
+    "task_context": types.TaskContext,
 }
 
 PUBLIC_DIAGNOSTIC_MODULES: tuple[ModuleType, ...] = (
@@ -167,6 +183,33 @@ def public_diagnostic_names() -> frozenset[str]:
         for name in module.__all__
         if name.endswith(("Warning", "Error"))
     )
+
+
+def public_callable_targets() -> dict[str, Callable[..., Any]]:
+    """Return exported helper callables and callable fixture protocol `__call__` methods.
+
+    Returns:
+        dict[str, Callable[..., Any]] mapping each public callable identifier to the
+        callable object whose signature defines its accepted parameters.
+    """
+    targets: dict[str, Callable[..., Any]] = {}
+    for module in PUBLIC_HELPER_MODULES:
+        for name in module.__all__:
+            member = getattr(module, name)
+            if callable(member):
+                targets[name] = member
+    for name, protocol in FIXTURE_PROTOCOLS.items():
+        call_method = next(
+            (
+                base.__dict__["__call__"]
+                for base in protocol.__mro__
+                if "__call__" in base.__dict__
+            ),
+            None,
+        )
+        if callable(call_method):
+            targets[name] = call_method
+    return targets
 
 
 def heading_anchors(path: Path) -> set[str]:
@@ -357,13 +400,13 @@ def test_every_top_level_export_is_documented(name: str) -> None:
     )
 
 
-def test_python_api_publishes_no_private_compat_import_paths() -> None:
-    """The Python API reference never publishes private `painbox._compat` import paths."""
-    page = PYTHON_API_PAGE.read_text(encoding="utf-8")
-    assert "`painbox._compat" not in page, (
-        f"{PYTHON_API_PAGE.relative_to(REPO_ROOT)} must not publish private "
-        "`painbox._compat` import paths"
-    )
+def test_published_docs_and_readme_never_reference_private_compat() -> None:
+    """Published docs pages and `README.md` never reference private `painbox._compat` paths."""
+    for path in (*published_doc_paths(), README):
+        page = path.read_text(encoding="utf-8")
+        assert "painbox._compat" not in page, (
+            f"{path.relative_to(REPO_ROOT)} must not reference private `painbox._compat` paths"
+        )
 
 
 def test_readme_what_ships_names_real_public_surface() -> None:
@@ -379,6 +422,7 @@ def test_readme_what_ships_names_real_public_surface() -> None:
         name for module in PUBLIC_HELPER_MODULES for name in module.__all__
     )
     public_identifiers = exported_fixtures | exported_helpers
+    public_callables = public_callable_targets()
     registered_markers = frozenset(
         description.split("(", 1)[0].split(":", 1)[0] for description in MARKER_DESCRIPTIONS
     )
@@ -389,7 +433,7 @@ def test_readme_what_ships_names_real_public_surface() -> None:
         | frozenset(inspect.signature(types.DagMaker.run).parameters)
         | frozenset(inspect.signature(types.DagMaker.run_ti).parameters)
         | frozenset(inspect.signature(types.RunDag.__call__).parameters)
-    )
+    ) - {"self"}
 
     seen_flags = 0
     seen_markers = 0
@@ -422,12 +466,17 @@ def test_readme_what_ships_names_real_public_surface() -> None:
         elif call_match := CALL_TOKEN_PATTERN.match(token):
             seen_identifiers += 1
             callee, raw_args = call_match.groups()
-            assert callee in public_identifiers, (
-                f"README `What ships` calls unknown public symbol `{callee}` in `{token}`"
+            assert callee in public_callables, (
+                f"README `What ships` calls unknown or non-callable public symbol "
+                f"`{callee}` in `{token}`"
             )
+            callee_kwargs = frozenset(inspect.signature(public_callables[callee]).parameters) - {
+                "self"
+            }
             for kwarg in KWARG_NAME_PATTERN.findall(raw_args):
-                assert kwarg in runner_kwargs, (
-                    f"README `What ships` passes unknown kwarg `{kwarg}` in `{token}`"
+                assert kwarg in callee_kwargs, (
+                    f"README `What ships` passes unknown kwarg `{kwarg}` to `{callee}` "
+                    f"in `{token}`"
                 )
         elif kwarg_match := KWARG_TOKEN_PATTERN.match(token):
             kwarg = kwarg_match.group(1)
@@ -455,7 +504,7 @@ def test_readme_what_ships_names_real_public_surface() -> None:
 
 
 def test_ci_guide_documents_every_action_input_and_output() -> None:
-    """Every input and output key in `action.yml` appears in backticks in `docs/guide/ci.md`."""
+    """Every `action.yml` input and output appears in its `docs/guide/ci.md` section."""
     metadata = yaml.safe_load(ACTION_METADATA.read_text(encoding="utf-8"))
     inputs = metadata.get("inputs", {})
     outputs = metadata.get("outputs", {})
@@ -463,9 +512,21 @@ def test_ci_guide_documents_every_action_input_and_output() -> None:
     assert outputs, "expected `action.yml` to declare outputs"
 
     page = CI_GUIDE_PAGE.read_text(encoding="utf-8")
-    missing_inputs = sorted(name for name in inputs if f"`{name}`" not in page)
-    missing_outputs = sorted(name for name in outputs if f"`{name}`" not in page)
-
     ci_guide = CI_GUIDE_PAGE.relative_to(REPO_ROOT)
-    assert not missing_inputs, f"action.yml inputs missing from {ci_guide}: {missing_inputs}"
-    assert not missing_outputs, f"action.yml outputs missing from {ci_guide}: {missing_outputs}"
+
+    inputs_match = CI_INPUTS_SECTION_PATTERN.search(page)
+    outputs_match = CI_OUTPUTS_SECTION_PATTERN.search(page)
+    assert inputs_match is not None, f"{ci_guide} is missing the `### Inputs` section"
+    assert outputs_match is not None, f"{ci_guide} is missing the `### Outputs` section"
+
+    inputs_section = inputs_match.group(1)
+    outputs_section = outputs_match.group(1)
+    missing_inputs = sorted(name for name in inputs if f"`{name}`" not in inputs_section)
+    missing_outputs = sorted(name for name in outputs if f"`{name}`" not in outputs_section)
+
+    assert not missing_inputs, (
+        f"action.yml inputs missing from {ci_guide} `### Inputs`: {missing_inputs}"
+    )
+    assert not missing_outputs, (
+        f"action.yml outputs missing from {ci_guide} `### Outputs`: {missing_outputs}"
+    )
