@@ -1,11 +1,10 @@
 # Airflow 2->3 Migration
 
-Move the suite in four passes, from static checks to a real cross-family comparison:
+Move the suite in three passes, from static checks to a real cross-family comparison:
 
 1. Find removed imports and symbols with Ruff.
 2. Turn executed Airflow 2 deprecations into failures.
 3. Record the passing 2.x contract and compare it on 3.x.
-4. Automate both environments with `airflow-migration-diff`.
 
 Keep both families green while you migrate. Remove the family gates, baseline artifacts, and
 migration-only assertions after cutover.
@@ -60,17 +59,31 @@ absent. Prefer Airflow 2.11 for this pass because it contains the final 2.x depr
 
 ## Diffing outcomes across the upgrade
 
-First record the current 2.x suite:
+Provision independent environments from the project root. This example uses Python 3.12,
+Airflow 2.11.2 and 3.3.0, `uv`, and this plugin's local checkout. Substitute your project's
+plugin dependency if the checkout is not the project under test. This example selects a
+small shared test module from the checkout; replace that path with your own cross-family
+suite and install its other dependencies in both environments.
 
 ```console
-pytest --airflow-record=baseline.json
+work_dir="$(mktemp -d)"
+uv venv --python 3.12 "$work_dir/airflow2"
+uv pip install --python "$work_dir/airflow2/bin/python" 'apache-airflow==2.11.2' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-2.11.2/constraints-3.12.txt'
+uv pip install --python "$work_dir/airflow2/bin/python" -e '.[airflow2]'
+uv venv --python 3.12 "$work_dir/airflow3"
+uv pip install --python "$work_dir/airflow3/bin/python" 'apache-airflow==3.3.0' --constraint 'https://raw.githubusercontent.com/apache/airflow/constraints-3.3.0/constraints-3.12.txt'
+uv pip install --python "$work_dir/airflow3/bin/python" -e '.[airflow3]'
+"$work_dir/airflow2/bin/python" -m pytest tests/enduser/test_migration_diff_compat.py --airflow-record="$work_dir/baseline.json"
+"$work_dir/airflow2/bin/python" -c 'from pathlib import Path; from pytest_airflow_in_a_box.artifact import load_artifact; import sys; sys.exit(0 if load_artifact(Path(sys.argv[1]))["complete"] else "Incomplete baseline")' "$work_dir/baseline.json" && \
+"$work_dir/airflow3/bin/python" -m pytest tests/enduser/test_migration_diff_compat.py --airflow-baseline="$work_dir/baseline.json" --airflow-record="$work_dir/live.json"
 ```
 
-Then run the same suite on 3.x, compare it with the baseline, and retain the new recording:
-
-```console
-pytest --airflow-baseline=baseline.json --airflow-record=live.json
-```
+The separate plugin install allows its pytest requirement to supersede Airflow's constraints.
+The fresh directory ensures neither artifact is left over from a previous run. Before comparing,
+verify that the baseline exists, is valid, and has `complete: true`, as the command above does;
+stop if that check fails. Run both pytest commands from the same directory with the same test
+selection. Pytest's exit status still reflects test failures; inspect the comparison summary
+and artifacts independently. Retain any artifacts you need before removing the temporary directory.
 
 The comparison distinguishes regressions from failures that already existed, fixes, family-
 gated tests, and added or missing node IDs. Node IDs match exactly, so give parametrized tests
@@ -86,49 +99,7 @@ recording by default: incomplete artifacts are rejected unless you opt in explic
 [migration artifact reference](../reference/migration.md) defines the file schema, comparison
 categories, selectors, and incomplete-artifact controls.
 
-## Driving both families in one run
-
-One environment cannot install both Airflow families. Use the console script to provision two
-disposable, constraints-correct environments and run the record/compare sequence:
-
-```console
-uv tool install pytest-airflow-in-a-box
-airflow-migration-diff --project-dir . -- -k "not slow"
-```
-
-Arguments after `--` reach both pytest runs. Tests marked `requires_airflow2` or
-`requires_airflow3` are classified as gated rather than regressions.
-
-Provisioning requires `uv`, network access, and two fresh Airflow installations. The script
-handles the mutually exclusive family extras, Airflow 2's two-pass pytest installation, and
-each 2.x release's Python ceiling. It exits `0` when no regressions remain, `1` when regressions
-exist, and `2` when provisioning, execution, or artifact loading fails. Ordinary test failures
-are comparison data, not orchestration failures.
-
-The default `--plugin-spec` is the plugin version that installed the script. For an unreleased
-checkout, pass a released version, VCS reference, or local path explicitly. See
-[orchestrator options](../reference/migration.md#orchestrator-options) to pin releases,
-interpreters, artifact paths, or the scratch directory.
-
-## Running both families in CI
-
-The bundled action provides `uv` and exposes `airflow-migration-diff` through `venv-path`:
-
-```yaml
-- uses: actions/checkout@v7
-- uses: nredd/pytest-airflow-in-a-box/action@v0
-  id: airflow-env
-  with:
-    airflow-version: "3.3.1"
-    python-version: "3.13"
-
-- run: ${{ steps.airflow-env.outputs.venv-path }}/bin/airflow-migration-diff --project-dir .
-```
-
-The action's Airflow version hosts the script; `--airflow2-version` and
-`--airflow3-version` select the two releases being compared. Without the action, install the
-tool with `uv` and run the same command.
-
-Run Ruff and migration-strict on every push. Schedule the two-family diff nightly or on demand,
-because it creates both environments from scratch. See
-[GitHub Actions and reports](ci/github-action.md) for action inputs and report artifacts.
+Tests marked `requires_airflow2` or `requires_airflow3` are classified as gated rather than
+regressions. In CI, provision one environment per job and pass the baseline artifact from the
+2.x job to the 3.x job. See [GitHub Actions and reports](ci/github-action.md) for action inputs
+and report artifacts.

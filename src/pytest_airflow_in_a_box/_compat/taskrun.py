@@ -40,9 +40,14 @@ from typing import TYPE_CHECKING, Any, Protocol
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
     TaskInstanceRunner,
+    TaskInstanceStorage,
     resolve_capabilities,
 )
-from pytest_airflow_in_a_box._compat.dag import expand_mapped_task_instances, task_is_mapped
+from pytest_airflow_in_a_box._compat.dag import (
+    _refresh_from_task,
+    expand_mapped_task_instances,
+    task_is_mapped,
+)
 from pytest_airflow_in_a_box._compat.registry import lookup_authoring_dag
 from pytest_airflow_in_a_box._process_state import isolated_process_state
 from pytest_airflow_in_a_box.results import DagRunResult, TaskResult, task_key
@@ -281,6 +286,7 @@ def _run_sdk_task_instance(
     # The in-process runner serves the Execution API through separate DB sessions.
     active_session.commit()
     previous_state = ti.state
+    fresh_successor = is_unstarted_successor(ti)
     should_run = ti.check_and_change_state_before_execution(
         ignore_depends_on_past=ignore_depends_on_past,
         ignore_task_deps=ignore_task_deps,
@@ -303,7 +309,7 @@ def _run_sdk_task_instance(
     # The scheduler normally advances this when scheduling a new attempt. This
     # runner bypasses scheduling, but resumed/deferred/already-scheduled work must
     # keep its existing attempt number.
-    if not ti.next_method and previous_state not in {
+    if not (ti.next_method or fresh_successor) and previous_state not in {
         TaskInstanceState.SCHEDULED,
         TaskInstanceState.QUEUED,
         TaskInstanceState.RUNNING,
@@ -397,7 +403,7 @@ def run_trigger(trigger: Any, *, timeout: float = DEFAULT_TRIGGER_TIMEOUT) -> An
             raise TriggerExecutionError(
                 f"Trigger '{type(trigger).__name__}' completed without an event"
             ) from error
-        except asyncio.TimeoutError as error:
+        except TimeoutError as error:
             raise TriggerExecutionError(
                 f"Trigger '{type(trigger).__name__}' yielded no event within '{timeout}' seconds"
             ) from error
@@ -451,6 +457,26 @@ def _resume_deferred_task_instance(
     Trigger.submit_event(trigger_id, event, session=session)
     session.commit()
     _refresh_task_instance(ti, session)
+
+
+def is_unstarted_successor(ti: Any) -> bool:
+    """Report whether an attempt already carries the number it will run under.
+
+    Under per-attempt storage a retry or clear yields a successor row with its
+    `try_number` assigned and no start, so it must not be advanced again.
+
+    Parameters:
+        ti: Any containing an ORM TaskInstance.
+
+    Returns:
+        bool marking a never-started successor attempt.
+    """
+
+    return (
+        resolve_capabilities().task_instance_storage is TaskInstanceStorage.PER_ATTEMPT
+        and ti.try_number > 0
+        and ti.start_date is None
+    )
 
 
 @isolated_process_state()
@@ -550,21 +576,6 @@ def ordered_task_instances(
             f"{missing_ids}"
         )
     return sorted(task_instances, key=lambda ti: (ranks[ti.task_id], ti.map_index))
-
-
-def _refresh_from_task(ti: Any, task: Any, dag_run: Any = None) -> None:
-    """Cross Airflow's authoring/scheduler operator typing boundary.
-
-    Parameters:
-        ti: Any containing an ORM TaskInstance.
-        task: Any containing an authoring or serialized operator.
-        dag_run: Any containing an optional DagRun for mutation hooks.
-    """
-
-    if dag_run is None:
-        ti.refresh_from_task(task)
-    else:
-        ti.refresh_from_task(task, dag_run=dag_run)
 
 
 def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:

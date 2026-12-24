@@ -15,8 +15,8 @@ from typing import Any
 import pytest
 from airflow.utils.state import TaskInstanceState
 
-from piab.components import check_component
-from piab.types import RunTask
+from painbox.components import check_component
+from painbox.types import RunTask
 
 pytestmark = pytest.mark.compat
 

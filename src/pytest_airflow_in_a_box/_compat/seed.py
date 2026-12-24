@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import resolve_capabilities
+from pytest_airflow_in_a_box._compat.database import open_raw_session
 
 if TYPE_CHECKING:
     from sqlalchemy.orm import Session
@@ -105,13 +106,7 @@ def open_seed_session(kind: str) -> Session:
 
     try:
         resolve_capabilities()
-        # Deferred because Airflow settings are bootstrap-sensitive.
-        from airflow import settings
-
-        session_factory = settings.Session
-        if session_factory is None:
-            raise RuntimeError("Airflow metadata session factory is not initialized")
-        return session_factory.session_factory()
+        return open_raw_session()
     except Exception as error:
         raise SeedPersistenceError(
             f"Could not open an Airflow metadata session to seed {kind}: {error}"

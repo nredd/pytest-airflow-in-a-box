@@ -12,16 +12,22 @@ the producer; Airflow queues events only for consumers already registered as sub
 
 ```python
 from airflow.providers.standard.operators.empty import EmptyOperator
-from airflow.sdk import Asset
+from airflow.sdk import Asset, BaseOperator
 from airflow.utils.state import DagRunState
 from airflow.utils.types import DagRunType
 
-from piab.assets import evaluate_asset_schedules
+from painbox.assets import evaluate_asset_schedules
+from painbox.taskinstance import execute_dag_run
+
+
+class EmitAssetOperator(BaseOperator):
+    def execute(self, context):
+        context["outlet_events"][self.outlets[0]].extra = {"rows": 3}
 
 
 def test_consumer_dagrun_is_created(dag_maker):
     asset = Asset(uri="asset://warehouse/answers")
-    with dag_maker(dag_id="consumer", schedule=[asset]):
+    with dag_maker(dag_id="consumer", schedule=[asset]) as consumer_dag:
         EmptyOperator(task_id="consume")
     with dag_maker(dag_id="producer"):
         EmitAssetOperator(task_id="emit", outlets=[asset])
@@ -32,6 +38,7 @@ def test_consumer_dagrun_is_created(dag_maker):
 
     assert consumer_run.run_type == DagRunType.ASSET_TRIGGERED
     assert consumer_run.state == DagRunState.QUEUED
+    assert execute_dag_run(consumer_run, consumer_dag, session=dag_maker.session).success
 ```
 
 The example uses Airflow 3 names. On Airflow 2.10 or newer, use `Dataset` and
@@ -42,8 +49,8 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 - Pass one `dag_id`, a collection, or `None`; `session=` is required.
 - It returns one unrun, queued `DagRun` per satisfied consumer, in evaluation order. An empty
   tuple means no named condition was satisfied.
-- Pass a returned run to
-  `pytest_airflow_in_a_box.taskinstance.execute_dag_run` to run the consumer too.
+- To run the consumer too, pass a returned run and its Dag:
+  `execute_dag_run(dag_run, dag, session=...)` from `painbox.taskinstance`.
 - `dag_ids=None` sweeps every pending consumer database-wide. That is serial-only
   for the same reason [`clear_db`](../internals/test-environments.md#the-disposable-metadata-database) is: another xdist worker's pending rows are
   indistinguishable from yours.
@@ -55,8 +62,7 @@ The evaluator follows the scheduler's asset-condition path without starting a sc
 Query an outlet event by its asset URI and complete task-instance identity. `AssetEvent` is a
 database-global, accumulating table (see
 [Seeded names are database-global](../internals/test-environments.md#seeding-variables-and-connections)), so an unscoped query can match a different
-test's event. Here, `EmitAssetOperator.execute` sets
-`context["outlet_events"][self.outlets[0]].extra = {"rows": 3}`:
+test's event. This reuses `EmitAssetOperator` from the previous recipe:
 
 ```python
 from airflow.models.asset import AssetEvent, AssetModel
@@ -171,15 +177,19 @@ operators that render from *inside* `execute()`.
 `run()` and `run_ti()` make one attempt. A retryable failure settles `up_for_retry`; they do not
 wait and requeue it. On Airflow 3, drive the next attempt against the same `DagRun`:
 
-1. Execute the first attempt and assert its failure, state, retry deadline, and callback.
+1. Execute the first attempt and assert its failure, state, callback, and retry deadline
+   (`ti.next_retry_datetime()`). On Airflow 3.4 `ti.end_date` is `None` at this point, because
+   the failed attempt's end date stays on its archived row.
 2. Call `run_ti(..., ignore_ti_state=True, ignore_task_deps=True)` to bypass the existing state
    and "Not In Retry Period" dependency.
 
 On Airflow 3, the runner advances `try_number` when a new attempt starts: the first execution
 sees `1`, a genuine retry advances the existing counter, and deferral/resumption or sensor
 rescheduling keeps the same attempt. Creating a DagRun alone leaves its instances at `0`.
-Do not increment counters manually. Already scheduled or queued instances retain the counter
-assigned by their scheduler. Airflow 2 keeps its native attempt bookkeeping.
+Airflow 3.4 stores each attempt
+as its own row, so after a failure with retries left the instance already reads the next
+`try_number`, with no `start_date` yet. Do not increment counters manually. Already scheduled or
+queued instances retain the counter assigned by their scheduler. Airflow 2 keeps its native attempt bookkeeping.
 
 ```python
 from datetime import timedelta
@@ -211,9 +221,7 @@ def test_flaky_task_retries_to_success(dag_maker, tmp_path):
         dag_maker.run_ti("flaky", dag_run)
 
     ti = dag_maker.create_ti("flaky", dag_run)
-    assert ti.try_number == 1
     assert ti.state == TaskInstanceState.UP_FOR_RETRY
-    assert ti.next_retry_datetime() == ti.end_date + timedelta(minutes=5)
     assert retried_marker.exists()  # the user's `on_retry_callback` ran
 
     ti = dag_maker.run_ti("flaky", dag_run, ignore_ti_state=True, ignore_task_deps=True)
@@ -229,7 +237,7 @@ DB-free [`run_task`](ladder.md#one-operator-no-database) fixture.
 ## A minimal serial executor
 
 Airflow 3 removed `SequentialExecutor` from core. This executor runs workloads serially across
-Airflow 3.1-3.3:
+Airflow 3.1-3.4:
 
 ```python
 from typing import Any
@@ -287,16 +295,14 @@ class SerialExecutor(BaseExecutor):
         """No workload is left to kill."""
 ```
 
-Key on `workload.ti.key`, not `workload.key`, for compatibility across Airflow 3.1-3.3. The
+Key on `workload.ti.key`, not `workload.key`, for compatibility across Airflow 3.1-3.4. The
 fallback calls the older Task SDK supervisor when `BaseExecutor.run_workload` is unavailable.
 Validate the class with [`check_component`](custom-components.md#execution-components), then
 exercise it through [`run_dag(..., executor=...)`](ladder.md#executor-driven-runs).
 
-## Elsewhere in this guide
+## Locating a test's own data files
 
-- Pinned-`Param` cases -- [Dag-file collection](smoke-tests.md#pinned-param-cases)
-- Deferred tasks -- [Deferred tasks](deferrable-operators.md)
-- Locating a test's own data files -- the plugin ships `airflow_home` and
-  `airflow_dags_folder` ([Where the run lives](../internals/test-environments.md#the-isolated-airflow_home)) and nothing for your repo's
-  `tests/` folder; use `request.path.parent`, or `pytestconfig.rootpath` /
-  `pytestconfig.inipath` for the repo-root and config-file cases
+The plugin ships `airflow_home` and `airflow_dags_folder`
+([Where the run lives](../internals/test-environments.md#the-isolated-airflow_home)) and nothing
+for your repo's `tests/` folder. Use `request.path.parent`, or `pytestconfig.rootpath` /
+`pytestconfig.inipath` for the repo-root and config-file cases.

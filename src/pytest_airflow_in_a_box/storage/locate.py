@@ -19,22 +19,8 @@ import tempfile
 import warnings
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from enum import Enum
+from enum import StrEnum
 from pathlib import Path
-
-
-class StrEnum(str, Enum):
-    """Provide stdlib-compatible ``StrEnum`` semantics on Python 3.10."""
-
-    def __str__(self) -> str:
-        """Return the string value.
-
-        Returns:
-            str containing the enum value.
-        """
-
-        return self.value
-
 
 DEFAULT_MINIMUM_SHARED_MEMORY_BYTES = 512 * 1024 * 1024
 RUN_DIRECTORY_PREFIX = "pytest-airflow-in-a-box-"
@@ -360,28 +346,6 @@ def _darwin_statfs(path: Path) -> DarwinFilesystem | None:
     )
 
 
-def _windows_path_is_network(path: Path) -> bool:
-    """Classify a Windows path without assuming unknown drives are local.
-
-    Parameters:
-        path: pathlib.Path to inspect.
-
-    Returns:
-        bool indicating a remote or conservatively unknown drive.
-    """
-
-    value = str(path)
-    if value.startswith(("\\\\", "//")):
-        return True
-    if os.name != "nt" or not path.drive:
-        return True
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:
-        return True
-    drive_type = int(windll.kernel32.GetDriveTypeW(f"{path.drive}\\"))
-    return drive_type not in {2, 3, 6}
-
-
 def _inspect_filesystem(
     path: Path,
     mounts: Sequence[Mount],
@@ -432,8 +396,6 @@ def _inspect_filesystem(
             darwin_classification = not darwin_info.local_flag
         return _FilesystemInfo(darwin_info.filesystem_type, None, darwin_classification)
 
-    if platform_name.startswith("win"):
-        return _FilesystemInfo(filesystem_type, None, _windows_path_is_network(resolved))
     return _FilesystemInfo(filesystem_type, None, True)
 
 
@@ -448,8 +410,8 @@ def is_network_filesystem(
     """Determine whether a path has network filesystem semantics.
 
     macOS classification uses the Darwin ``statfs(2)`` type name and ``MNT_LOCAL``
-    flag. Unprobeable macOS paths and unknown Windows drives are conservatively
-    treated as network-backed.
+    flag. Unprobeable macOS paths and unsupported platforms are conservatively
+    treated as network-backed when mount data does not establish the filesystem type.
 
     Parameters:
         path: pathlib.Path to inspect.

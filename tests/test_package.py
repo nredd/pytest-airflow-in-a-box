@@ -17,7 +17,6 @@ from pytest_airflow_in_a_box import (
     _compat,
     artifact,
     baseline,
-    collection,
     components,
     config,
     db,
@@ -27,6 +26,7 @@ from pytest_airflow_in_a_box import (
     logging,
     markers,
     matchers,
+    parse_secrets,
     plugin,
     record,
     reporting,
@@ -34,6 +34,28 @@ from pytest_airflow_in_a_box import (
     taskinstance,
     types,
 )
+
+
+@pytest.mark.parametrize(
+    ("member", "expected"),
+    [
+        (db.TableGroup.ASSETS, "TableGroup.ASSETS"),
+        (components.ComponentKind.TIMETABLE, "ComponentKind.TIMETABLE"),
+        (components.CertificationTier.CERTIFIED, "CertificationTier.CERTIFIED"),
+        (artifact.Outcome.PASSED, "Outcome.PASSED"),
+        (parse_secrets.ParseSecretsPolicy.OFF, "ParseSecretsPolicy.OFF"),
+    ],
+)
+def test_public_string_enums_preserve_string_representation(member: object, expected: str) -> None:
+    """Preserve the original Enum string representation for public string enums.
+
+    Parameters:
+        member: object containing the enum member to format.
+        expected: str containing its original string representation.
+    """
+
+    assert str(member) == expected
+    assert f"{member:>32}" == f"{expected:>32}"
 
 
 def test_version_matches_distribution_metadata() -> None:
@@ -67,18 +89,6 @@ def test_no_fixture_name_shadows_a_package_module() -> None:
 def test_public_surface_is_explicit() -> None:
     """Expose only the intentionally supported package symbols."""
     assert pytest_airflow_in_a_box.__all__ == ("__version__",)
-    assert collection.__all__ == (
-        "DagCasesDeclarationError",
-        "DagFile",
-        "DagFileImportError",
-        "DagImportItem",
-        "DagParamsCaseItem",
-        "collect_dag_file",
-        "collection_folder",
-        "format_import_errors",
-        "prune_duplicate_items",
-        "read_declared_cases",
-    )
     assert components.__all__ == (
         "CertificationTier",
         "ComponentContractError",
@@ -91,24 +101,17 @@ def test_public_surface_is_explicit() -> None:
     assert config.__all__ == (
         "ENV_VAR_PREFIX",
         "airflow_config",
-        "conf_vars",
         "env_var_name",
     )
     assert db.__all__ == ("DatabaseCleanupError", "TableGroup", "clear_db")
     assert defaults.__all__ == (
         "DEFAULT_FILTERWARNINGS",
         "DEFAULT_FILTERWARNINGS_KEY",
-        "FILTERWARNINGS",
-        "INI_DEFAULTS",
-        "OPTION_DEFAULTS",
-        "OptionDefault",
         "ParsedFilter",
         "apply_bootstrap_warning_filters",
         "apply_default_filterwarnings",
         "apply_filterwarnings",
-        "apply_option_defaults",
         "register_default_filterwarnings_option",
-        "register_ini_defaults",
     )
     assert fixtures.__all__ == (
         "airflow_components",
@@ -122,7 +125,6 @@ def test_public_surface_is_explicit() -> None:
         "api_client",
         "api_server_url",
         "cap_structlog",
-        "create_dummy_dag",
         "create_task_instance",
         "dag_bag",
         "dag_corpus",
@@ -132,16 +134,14 @@ def test_public_surface_is_explicit() -> None:
         "run_task",
         "session",
         "task_context",
-        "testing_dag_bundle",
     )
-    assert logging.__all__ == ("StructlogCapture", "TestContextFilter", "ensure_handlers")
+    assert logging.__all__ == ("StructlogCapture", "ensure_handlers")
     assert markers.__all__ == (
         "MarkedNode",
-        "apply_environment_gate",
         "apply_family_gate",
-        "environment_sentinels",
         "read_bool_marker",
         "register_markers",
+        "reject_removed_environment_marker",
         "would_family_gate",
     )
     assert artifact.__all__ == (
@@ -185,7 +185,6 @@ def test_public_surface_is_explicit() -> None:
         "api_client",
         "api_server_url",
         "cap_structlog",
-        "create_dummy_dag",
         "create_task_instance",
         "dag_bag",
         "dag_corpus",
@@ -196,10 +195,8 @@ def test_public_surface_is_explicit() -> None:
         "run_task",
         "session",
         "task_context",
-        "testing_dag_bundle",
     )
     assert reporting.__all__ == (
-        "configure_report_dir",
         "configure_reporting",
         "worker_coverage_file",
         "worker_suffixed_path",
@@ -252,7 +249,6 @@ def test_public_surface_is_explicit() -> None:
         "CorpusDag",
         "CorpusDagFileStat",
         "CorpusTask",
-        "CreateDummyDag",
         "CreateTaskInstance",
         "DagCorpus",
         "DagMaker",
@@ -273,26 +269,22 @@ def test_public_surface_is_explicit() -> None:
         "AirflowCompatibilityError",
         "DagBagConstructionError",
         "DagBagLocation",
-        "DagBagShardStat",
         "DatabaseCleanupError",
         "DatabaseInitializationError",
         "FakeSupervisorComms",
         "InProcessRunResult",
         "InProcessTaskContext",
-        "ParamsCaseError",
         "ParseTimeComms",
         "SeedCleanupError",
         "SeedPersistenceError",
         "SeedRecord",
         "TaskInstanceRunner",
         "build_dag_bag",
-        "build_partial_dag_bag",
         "cleanup_seeds",
         "clear_tables",
         "ensure_database",
         "implied_groups",
         "initialize_database",
-        "list_dag_file_paths",
         "open_seed_session",
         "parse_time_supervision",
         "render_task_in_process",
@@ -302,7 +294,6 @@ def test_public_surface_is_explicit() -> None:
         "seed_variables",
         "task_context_in_process",
         "validate_connections",
-        "validate_dag_params",
         "validate_variables",
     )
 
@@ -361,18 +352,18 @@ def test_component_helpers_do_not_import_airflow() -> None:
 
 
 def test_alias_resolves_public_submodules_lazily() -> None:
-    """Resolve `piab.<module>` on demand without breaking the inert bare import.
+    """Resolve `painbox.<module>` on demand without breaking the inert bare import.
 
     The bare `import pytest_airflow_in_a_box` must stay Airflow-free, and the first
     attribute access must import the submodule via the PEP 562 `__getattr__` -- the
     subprocess keeps both checks unpolluted by this test module's own imports.
     """
     script = (
-        "import sys; import pytest_airflow_in_a_box as piab; "
+        "import sys; import pytest_airflow_in_a_box as painbox; "
         "assert 'pytest_airflow_in_a_box.matchers' not in sys.modules; "
         "assert 'airflow' not in sys.modules; "
-        "assert piab.matchers.succeeded(21) is not None; "
-        "assert piab.matchers is sys.modules['pytest_airflow_in_a_box.matchers']"
+        "assert painbox.matchers.succeeded(21) is not None; "
+        "assert painbox.matchers is sys.modules['pytest_airflow_in_a_box.matchers']"
     )
 
     subprocess.check_output([sys.executable, "-c", script], text=True)
@@ -394,11 +385,11 @@ def test_alias_rejects_nonexistent_names() -> None:
         _ = pytest_airflow_in_a_box.nonexistent
 
 
-@pytest.mark.parametrize("package_name", ["pytest_airflow_in_a_box", "piab"])
+@pytest.mark.parametrize("package_name", ["pytest_airflow_in_a_box", "painbox"])
 def test_type_checking_reexports_match_public_modules(package_name: str) -> None:
     """Keep each package's `TYPE_CHECKING` re-export block synchronized with the source tree.
 
-    The block gives `piab.<module>` attribute access real static types; a public module
+    The block gives `painbox.<module>` attribute access real static types; a public module
     missing from it silently degrades to `Any` in consumer annotations, so the name set
     must equal the globbed public modules and subpackages, and every name must resolve
     at runtime through `__getattr__`.

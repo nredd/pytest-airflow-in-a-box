@@ -48,15 +48,25 @@ ModelSpec = tuple[str, str]
 Registry = tuple[tuple[str, tuple[ModelSpec, ...]], ...]
 
 _TABLE_REGISTRY: Registry = (
-    ("xcom", (("airflow.models.xcom", "XComModel"),)),
+    (
+        "xcom",
+        (
+            ("airflow.models.xcom", "XComModel"),
+            ("airflow.models.xcom", "XComModelV1"),
+            ("airflow.models.xcom", "XComModelV2"),
+        ),
+    ),
     (
         "task_instances",
         (
             ("airflow.models.renderedtifields", "RenderedTaskInstanceFields"),
+            ("airflow.models.renderedtifields", "LegacyRenderedTaskInstanceFields"),
             ("airflow.models.taskreschedule", "TaskReschedule"),
             ("airflow.models.taskmap", "TaskMap"),
             ("airflow.models.taskinstancehistory", "TaskInstanceHistory"),
+            ("airflow.models.taskinstance", "LegacyTaskDataOwner"),
             ("airflow.models.taskinstance", "TaskInstance"),
+            ("airflow.models.dynamic_region", "DynamicRegion"),
         ),
     ),
     ("deadlines", (("airflow.models.deadline", "Deadline"),)),
@@ -136,10 +146,21 @@ _IMPLIED: dict[str, tuple[str, ...]] = {
     "backfill": ("runs",),
 }
 
+_XCOM_UNION_SPEC: ModelSpec = ("airflow.models.xcom", "XComModel")
+
 # Present only on some certified releases; skipped where unresolvable and
-# pinned per release by the compat suite.
+# pinned per release by the compat suite. 3.4 replaced `TaskMap` and
+# `TaskInstanceHistory` with per-attempt storage (split XCom and rendered-field
+# tables, dynamic regions).
 _OPTIONAL_SPECS: frozenset[ModelSpec] = frozenset(
     {
+        ("airflow.models.xcom", "XComModelV1"),
+        ("airflow.models.xcom", "XComModelV2"),
+        ("airflow.models.renderedtifields", "LegacyRenderedTaskInstanceFields"),
+        ("airflow.models.taskmap", "TaskMap"),
+        ("airflow.models.taskinstancehistory", "TaskInstanceHistory"),
+        ("airflow.models.taskinstance", "LegacyTaskDataOwner"),
+        ("airflow.models.dynamic_region", "DynamicRegion"),
         ("airflow.models.asset", "AssetPartitionDagRun"),
         ("airflow.models.asset", "PartitionedAssetKeyLog"),
         ("airflow.models.asset", "asset_trigger_association_table"),
@@ -359,6 +380,7 @@ def clear_tables(groups: Collection[str]) -> None:
 
     # Deferred to preserve bootstrap safety and avoid Airflow's module import cost.
     from sqlalchemy import delete
+    from sqlalchemy.sql.selectable import Subquery
 
     requested = set(groups)
     registry, optional_specs = _active_registry()
@@ -381,7 +403,15 @@ def clear_tables(groups: Collection[str]) -> None:
                             continue
                     else:
                         target = _resolve_spec(spec)
-                    session.execute(delete(target))
+                    # 3.4's `XComModel` is a read-only union of the V1 and V2 tables.
+                    # Any other unmapped target must fail the cleanup.
+                    if spec == _XCOM_UNION_SPEC and isinstance(
+                        getattr(target, "__table__", None), Subquery
+                    ):
+                        continue
+                    # 3.4 hides archived TaskInstance attempts from ORM statements
+                    # unless asked; older releases ignore the option.
+                    session.execute(delete(target).execution_options(include_all_attempts=True))
             if "connections" in requested:
                 _restore_default_connections(session)
     except Exception as error:

@@ -1,23 +1,16 @@
-"""Zero-ini pytest defaults and narrowed third-party warning filters.
+"""Warning filters for the plugin's own Airflow stack.
 
-Every default applies only when the user has not chosen a value: options are
-rewritten only while they still equal pytest's own parser default, ini values
-only while absent, and warning filters are prepended so user-supplied ini
-lines, applied later, take precedence. A user explicitly passing pytest's own
-default (for example ``--tb=auto``) is indistinguishable from the parser
-default and is overridden; any other explicit value survives.
+The plugin overrides no pytest option or ini default. It only silences warnings
+verifiably sourced from the stack it boots: the metadata-database initialization
+alembic performs and traced third-party deprecations. Airflow's own deprecation
+warnings deliberately stay visible.
 
-Airflow's own deprecation warnings deliberately stay visible: the filters
-silence only traced third-party sources and promote pytest's own collection
-and unraisable warnings to errors.
-
-Warnings sourced from the plugin's own bootstrap stack (the metadata-database
-initialization alembic performs) live in the ``airflow_default_filterwarnings``
-ini option instead of ``FILTERWARNINGS``: the bootstrap runs inside its own
-reset warnings context that plain ``filterwarnings`` ini lines cannot reach, so
-the option's lines are both prepended into the ini list and replayed inside
-that context. Redefining the option -- even to an empty value -- replaces the
-default wholesale, which is the escape hatch for warnings-as-errors suites.
+The lines live in the ``airflow_default_filterwarnings`` ini option: the bootstrap
+runs inside its own reset warnings context that plain ``filterwarnings`` ini lines
+cannot reach, so the option's lines are both prepended into the ini list and
+replayed inside that context. Prepending keeps user-supplied ``filterwarnings``
+lines authoritative. Redefining the option -- even to an empty value -- replaces
+the default wholesale, which is the escape hatch for warnings-as-errors suites.
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#ini-options-ref
@@ -27,7 +20,6 @@ References:
 from __future__ import annotations
 
 import warnings
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,45 +28,14 @@ if TYPE_CHECKING:
     from warnings import _ActionKind
 
 
-@dataclass(frozen=True)
-class OptionDefault:
-    """One option rewritten only while it equals pytest's parser default.
-
-    Parameters:
-        attribute: str naming the ``config.option`` attribute.
-        parser_default: object containing pytest's own parser default.
-        plugin_default: object containing the plugin's replacement default.
-    """
-
-    attribute: str
-    parser_default: object
-    plugin_default: object
-
-
-OPTION_DEFAULTS: tuple[OptionDefault, ...] = (
-    OptionDefault("tbstyle", "auto", "short"),
-    OptionDefault("reportchars", "fE", "a"),
-    OptionDefault("durations", None, 20),
-)
-
-INI_DEFAULTS: tuple[tuple[str, str, str], ...] = (
-    ("tmp_path_retention_policy", "Which directories to keep pytest temporaries for.", "failed"),
-    ("tmp_path_retention_count", "How many pytest temporary directories to keep.", "3"),
-)
-
-FILTERWARNINGS: tuple[str, ...] = (
-    "ignore::DeprecationWarning:flask_appbuilder",
-    "ignore::DeprecationWarning:flask_sqlalchemy",
-    "ignore:.*HTTP_422_UNPROCESSABLE_ENTITY.*:DeprecationWarning:starlette",
-    "error::pytest.PytestCollectionWarning",
-    "error::pytest.PytestUnraisableExceptionWarning",
-)
-
 DEFAULT_FILTERWARNINGS: tuple[str, ...] = (
     # alembic warns with a stacklevel, so the attributed module is a caller frame
     # inside Airflow's migration utilities, never `alembic.config` -- the filter must
     # match on the message prefix alone. Inert on alembic versions predating it.
     "ignore:No path_separator found in configuration:DeprecationWarning",
+    "ignore::DeprecationWarning:flask_appbuilder",
+    "ignore::DeprecationWarning:flask_sqlalchemy",
+    "ignore:.*HTTP_422_UNPROCESSABLE_ENTITY.*:DeprecationWarning:starlette",
 )
 
 ParsedFilter = tuple["_ActionKind", str, type[Warning], str, int]
@@ -82,40 +43,12 @@ ParsedFilter = tuple["_ActionKind", str, type[Warning], str, int]
 DEFAULT_FILTERWARNINGS_KEY: pytest.StashKey[tuple[ParsedFilter, ...]] = pytest.StashKey()
 
 
-def register_ini_defaults(parser: pytest.Parser) -> None:
-    """Re-register selected builtin ini options with plugin defaults.
-
-    The last ``addini`` registration for a name wins, and the plugin's
-    ``pytest_addoption`` hook runs ``trylast`` so these land after pytest's
-    builtin registrations. User ini values always beat registered defaults.
-
-    Parameters:
-        parser: pytest.Parser receiving the replacement registrations.
-    """
-
-    for name, help_text, value in INI_DEFAULTS:
-        parser.addini(name, help_text, default=value)
-
-
-def apply_option_defaults(config: pytest.Config) -> None:
-    """Rewrite parsed options that still carry pytest's parser default.
-
-    Parameters:
-        config: pytest.Config containing parsed command-line options.
-    """
-
-    for default in OPTION_DEFAULTS:
-        if getattr(config.option, default.attribute) == default.parser_default:
-            setattr(config.option, default.attribute, default.plugin_default)
-
-
-def apply_filterwarnings(config: pytest.Config, lines: tuple[str, ...] = FILTERWARNINGS) -> None:
+def apply_filterwarnings(config: pytest.Config, lines: tuple[str, ...]) -> None:
     """Prepend the given warning filters below every user-supplied line.
 
     pytest applies ``filterwarnings`` ini lines in order and later lines win,
-    so prepending keeps user configuration authoritative. Defaults to the
-    plugin's own ``FILTERWARNINGS``; a caller such as ``migration_strict`` passes
-    a different filter set through the same insertion mechanism.
+    so prepending keeps user configuration authoritative. Shared by the
+    ``airflow_default_filterwarnings`` option and ``migration_strict``.
 
     Parameters:
         config: pytest.Config containing the ``filterwarnings`` ini value.
@@ -220,15 +153,9 @@ def apply_bootstrap_warning_filters(config: pytest.Config) -> None:
 __all__ = (
     "DEFAULT_FILTERWARNINGS",
     "DEFAULT_FILTERWARNINGS_KEY",
-    "FILTERWARNINGS",
-    "INI_DEFAULTS",
-    "OPTION_DEFAULTS",
-    "OptionDefault",
     "ParsedFilter",
     "apply_bootstrap_warning_filters",
     "apply_default_filterwarnings",
     "apply_filterwarnings",
-    "apply_option_defaults",
     "register_default_filterwarnings_option",
-    "register_ini_defaults",
 )

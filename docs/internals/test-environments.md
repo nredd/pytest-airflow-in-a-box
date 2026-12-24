@@ -34,7 +34,7 @@ creates, never the explicit base itself. It rejects an explicit network or unkno
 unless `--allow-network-airflow-home` acknowledges SQLite's locking risk.
 
 Retention defaults to `failed`: keep the run directory after any non-passing exit, including a
-crash. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
+crash, except a run that collects no tests, which counts as clean like a passing run. Choose `all` or `none` with `--airflow-home-retention`, and set the number of retained
 roots with `--airflow-home-retention-count` (default `3`). A retained directory is always
 reported. Postgres containers stop regardless of retention.
 
@@ -46,7 +46,9 @@ storage rung, and backend for its own diagnostic run.
 
 ## The disposable metadata database
 
-Database setup is lazy: tests that do not request a database-backed fixture never migrate one.
+Database setup is lazy: a run migrates one only when something needs it: a database-backed
+fixture, a `db_test` or `api_test` marker, or a Dag corpus build (`dag_corpus` or the smoke
+catalog) unless `--airflow-parse-secrets=off`.
 The default backend is one SQLite file for the run, tuned with WAL journaling,
 `synchronous = OFF`, and an in-memory temporary store. It is fast, but serializes writers and
 cannot reproduce row locks or concurrent-write behavior.
@@ -78,16 +80,16 @@ Choose the channel by required lifetime:
 - Use the **`airflow_config` ini option** for session constants and anything that must exist
   before consumer conftests or the first Dag parse. Bootstrap-owned settings such as the
   database URL and Dags folder are rejected in favor of their dedicated plugin options.
-- Use the **`airflow_config()` context manager or decorator** for one test. It validates the
-  complete batch before assignment and restores every name exactly. A `None` value removes the
-  variable so Airflow falls back to its normal source; `refresh_settings=True` also recomputes
-  cached `airflow.settings` globals.
+- Use the **`airflow_config()` context manager or decorator** for one test. It replaces
+  the removed `conf_vars` helper. It validates the complete batch before assignment and restores
+  every name exactly. A `None` value removes the variable so Airflow falls back to its normal
+  source; `refresh_settings=True` also recomputes cached `airflow.settings` globals.
 - Use the session-scoped **`airflow_configure` fixture** for values produced by fixtures, such
   as a temporary path, port, or credential. Its batches unwind in reverse order at teardown.
   It cannot change a Dag already parsed by an earlier session fixture.
 
 ```python
-from piab.config import airflow_config
+from painbox.config import airflow_config
 
 
 def test_with_overrides():

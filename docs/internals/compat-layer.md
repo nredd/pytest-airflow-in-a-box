@@ -13,8 +13,8 @@ error message.
 The plugin supports Apache Airflow 3.1 or newer below 4. Certification records the exact
 Airflow releases and Python combinations exercised by this repository.
 
-- The package supports CPython 3.10-3.14 and pytest 8 or newer.
-- Linux and macOS are supported. On Windows, use WSL2 or the devcontainer.
+- The package supports CPython 3.11-3.14 and pytest 8 or newer.
+- Linux and macOS are supported. On Windows, use WSL2.
 - Airflow 3 releases at or above 3.1.0 can resolve through the compatibility layer. Releases
   with a checked-in contract row are **certified**; other 3.x releases are **probed**.
 - Airflow 2 is a closed certification tier: only 2.7.3, 2.8.4, 2.9.3, 2.10.5, and 2.11.2
@@ -27,7 +27,7 @@ use. It reports the installed versions, certification tier, and resolved capabil
 
 The compatibility workflow uses representative pairs rather than every Cartesian combination:
 
-- Airflow 3.1-3.3 across CPython 3.10-3.14, including the pytest 8.0 floor;
+- Airflow 3.1-3.4 across CPython 3.11-3.14, including the pytest 8.0 floor;
 - Linux, macOS, ARM Linux, and Alpine/musl;
 - parallel runs under `-n auto --dist loadgroup`, plus one serial reference leg; and
 - SQLite throughout the matrix, with a separate real-Docker Postgres job.
@@ -135,7 +135,7 @@ on it still works.
 ## Adapted upstream code
 
 Some compatibility implementations follow upstream Airflow behavior closely enough to require
-an audit trail. [`PROVENANCE.md`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/PROVENANCE.md)
+an audit trail. [`PROVENANCE.md`](../PROVENANCE.md)
 records the upstream files and exact commits used by the adapted task-instance and asset-schedule
 code, along with the sources consulted for certified contracts.
 

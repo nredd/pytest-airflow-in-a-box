@@ -26,7 +26,7 @@ pytest --airflow-doctor
 If your project already pins Airflow, install the plugin without an Airflow extra. For Airflow
 2, Postgres, parallel testing, and common extra combinations, see
 [Dependencies and extras](reference/dependencies.md). Linux and macOS are supported; on
-Windows, use WSL2 or the devcontainer.
+Windows, use WSL2.
 
 ## Run a Dag from your repository
 
@@ -83,16 +83,27 @@ def test_dag(dag_maker):
 ```
 
 `run_dag()` and `dag_maker.run()` return the same inert `DagRunResult` snapshot. Outcome
-matchers keep whole-run assertions concise. `piab` is a supported alias package shipped in
+matchers keep whole-run assertions concise. `painbox` is a supported alias package shipped in
 the same wheel (the pattern `attrs` uses for `attr`/`attrs`): every public module of
-`pytest_airflow_in_a_box` is importable under the short name and resolves the same objects,
-and `import pytest_airflow_in_a_box as piab` attribute access works too:
+`pytest_airflow_in_a_box` is importable under the short name and resolves the same objects:
 
 ```python
-from piab.matchers import succeeded
+from painbox.matchers import succeeded
 
 assert result == {"produce": succeeded(21), "consume": succeeded(42)}
 ```
+
+`from painbox.x import y` works because the `painbox` mirror package exists.
+`import pytest_airflow_in_a_box as painbox` is different: it only creates a local name, so
+`painbox.matchers.succeeded` works but `from painbox.x import y` does not come from that line.
+
+Two limits of the mirror:
+
+- Point `monkeypatch` targets at `pytest_airflow_in_a_box`. The mirror holds its own name
+  bindings, so patching through it does not reach the real module.
+- `painbox.plugin` registers nothing with pytest. The plugin loads through its own entry
+  point, so `-p painbox.plugin` is not needed and does not enable anything. With
+  `PYTEST_DISABLE_PLUGIN_AUTOLOAD` set, pass `-p pytest_airflow_in_a_box.plugin`.
 
 ## Verify branching behavior
 
@@ -102,7 +113,7 @@ Airflow skips:
 ```python
 from airflow.sdk import task
 
-from piab.matchers import skipped
+from painbox.matchers import skipped
 
 
 def test_branch_skips_the_unselected_path(dag_maker):

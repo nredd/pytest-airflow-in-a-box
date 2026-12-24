@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import os
 import re
-import warnings
 from collections.abc import Generator, Mapping
 from contextlib import contextmanager
 
@@ -279,38 +278,4 @@ def airflow_config(
             _refresh_settings()
 
 
-@contextmanager
-def conf_vars(overrides: ConfigOverrides) -> Generator[None]:
-    """Override Airflow configuration options, deprecated in favor of ``airflow_config``.
-
-    Provided under the name public Airflow documentation teaches. It delegates to
-    ``airflow_config`` with default keyword arguments, so it carries this plugin's semantics
-    rather than reproducing upstream's behavior exactly: notably it does not recompute the
-    ``airflow.settings`` globals, which ``airflow_config(..., refresh_settings=True)`` does.
-
-    Parameters:
-        overrides: ConfigOverrides mapping ``(section, key)`` pairs to replacement values, where
-            ``None`` requests the option's absence.
-
-    Yields:
-        None after the configuration is in place.
-
-    Raises:
-        pytest.UsageError: An argument, name, or value is malformed.
-    """
-
-    # NOTE(redd): Reports the direct `with` site. Decorator use reports one frame inside
-    # `contextlib`, which no stacklevel can correct for both forms.
-    warnings.warn(
-        "`conf_vars` is deprecated; use "
-        "`pytest_airflow_in_a_box.config.airflow_config` instead, which also accepts plain "
-        "environment variables through `env=` and can recompute Airflow's settings globals "
-        "through `refresh_settings=True`.",
-        DeprecationWarning,
-        stacklevel=3,
-    )
-    with airflow_config(overrides):
-        yield
-
-
-__all__ = ("ENV_VAR_PREFIX", "airflow_config", "conf_vars", "env_var_name")
+__all__ = ("ENV_VAR_PREFIX", "airflow_config", "env_var_name")

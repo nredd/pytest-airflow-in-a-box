@@ -1,13 +1,12 @@
-"""Test the upstream ``tests_common`` parity fixtures against installed Airflow."""
+"""Test the upstream ``tests_common`` parity fixture against installed Airflow."""
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pytest_airflow_in_a_box.fixtures.upstream import TESTING_BUNDLE_NAME
-from pytest_airflow_in_a_box.types import CreateDummyDag, CreateTaskInstance, DagMaker
+from pytest_airflow_in_a_box.types import CreateTaskInstance, DagMaker
 
 pytestmark = pytest.mark.db_test
 
@@ -57,7 +56,7 @@ def test_create_task_instance_assigns_every_instance_attribute(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    heartbeat = datetime(2024, 5, 4, 3, 2, 1, tzinfo=timezone.utc)
+    heartbeat = datetime(2024, 5, 4, 3, 2, 1, tzinfo=UTC)
 
     ti = create_task_instance(
         dag_id="cti_attributes",
@@ -87,7 +86,7 @@ def test_create_task_instance_forwards_run_arguments(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    logical_date = datetime(2024, 2, 3, tzinfo=timezone.utc)
+    logical_date = datetime(2024, 2, 3, tzinfo=UTC)
     interval = (logical_date - timedelta(days=1), logical_date)
 
     ti = create_task_instance(
@@ -150,7 +149,7 @@ def test_create_task_instance_accepts_the_execution_date_spelling(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    execution_date = datetime(2018, 1, 1, tzinfo=timezone.utc)
+    execution_date = datetime(2018, 1, 1, tzinfo=UTC)
 
     with pytest.warns(DeprecationWarning, match="'execution_date' parameter is preserved"):
         ti = create_task_instance(dag_id="cti_execution_date", execution_date=execution_date)
@@ -185,7 +184,7 @@ def test_create_task_instance_rejects_both_date_spellings(
         create_task_instance: CreateTaskInstance under test.
     """
 
-    date = datetime(2018, 1, 1, tzinfo=timezone.utc)
+    date = datetime(2018, 1, 1, tzinfo=UTC)
 
     with pytest.raises(ValueError, match="Drop `execution_date`"):
         create_task_instance(
@@ -234,88 +233,3 @@ def test_create_task_instance_forwards_dag_kwargs_and_serialized(
     assert task.dag.max_active_runs == 1
     assert dag_maker.serialized_dag is not None
     assert "op1" in dag_maker.serialized_dag.task_ids
-
-
-def test_create_dummy_dag_returns_dag_and_operator_with_scheduled_run(
-    create_dummy_dag: CreateDummyDag,
-    dag_maker: DagMaker,
-) -> None:
-    """Author the single-operator Dag and create its default scheduled DagRun.
-
-    Parameters:
-        create_dummy_dag: CreateDummyDag under test.
-        dag_maker: DagMaker instance sharing the metadata session.
-    """
-
-    from airflow.models.dagrun import DagRun
-
-    dag, operator = create_dummy_dag(
-        dag_id="cdd_scheduled",
-        task_id="t1",
-        pool="default_pool",
-        email="redd@example.com",
-    )
-
-    assert dag.dag_id == "cdd_scheduled"
-    assert operator.task_id == "t1"
-    assert operator.email == "redd@example.com"
-    dag_run = dag_maker.session.query(DagRun).filter(DagRun.dag_id == "cdd_scheduled").one()
-    assert str(dag_run.run_type) == "scheduled"
-
-
-def test_create_dummy_dag_skips_the_run_when_type_is_none(
-    create_dummy_dag: CreateDummyDag,
-    dag_maker: DagMaker,
-) -> None:
-    """Create no DagRun at all for ``with_dagrun_type=None``.
-
-    Parameters:
-        create_dummy_dag: CreateDummyDag under test.
-        dag_maker: DagMaker instance sharing the metadata session.
-    """
-
-    from airflow.models.dagrun import DagRun
-
-    dag, operator = create_dummy_dag(dag_id="cdd_no_run", with_dagrun_type=None)
-
-    assert operator.task_id == "op1"
-    runs = dag_maker.session.query(DagRun).filter(DagRun.dag_id == "cdd_no_run").count()
-    assert runs == 0
-    assert dag.dag_id == "cdd_no_run"
-
-
-@pytest.mark.usefixtures("testing_dag_bundle")
-def test_testing_dag_bundle_registers_the_shared_row() -> None:
-    """Insert the shared ``testing`` bundle row upstream tests write against."""
-
-    from airflow.models.dagbundle import DagBundleModel
-    from airflow.utils.session import create_session
-
-    with create_session() as session:
-        assert session.get(DagBundleModel, TESTING_BUNDLE_NAME) is not None
-
-
-@pytest.mark.usefixtures("testing_dag_bundle")
-def test_testing_dag_bundle_satisfies_the_dag_model_foreign_key() -> None:
-    """Accept a ``DagModel`` write against ``bundle_name="testing"``.
-
-    The second consecutive test requesting the fixture also exercises its
-    idempotent already-present path against the run-shared metadata database.
-    """
-
-    from airflow.models.dag import DagModel
-    from airflow.utils.session import create_session
-
-    dag_id = "testing_bundle_fk_probe"
-    with create_session() as session:
-        session.add(DagModel(dag_id=dag_id, bundle_name=TESTING_BUNDLE_NAME))
-    try:
-        with create_session() as session:
-            written = session.get(DagModel, dag_id)
-            assert written is not None
-            assert written.bundle_name == TESTING_BUNDLE_NAME
-    finally:
-        with create_session() as session:
-            probe = session.get(DagModel, dag_id)
-            if probe is not None:
-                session.delete(probe)

@@ -22,42 +22,6 @@ def _record() -> logging.LogRecord:
     return logging.LogRecord("test", logging.INFO, __file__, 1, "message", (), None)
 
 
-@pytest.mark.parametrize(
-    ("current_test", "expected"),
-    [
-        ("tests/test_logging.py::test_case (call)", "tests/test_logging.py::test_case"),
-        ("tests/test_logging.py::test_case", "tests/test_logging.py::test_case"),
-        ("tests/test_logging.py::test_case (custom)", "tests/test_logging.py::test_case (custom)"),
-    ],
-)
-def test_context_filter_adds_worker_and_test_name(
-    monkeypatch: pytest.MonkeyPatch,
-    current_test: str,
-    expected: str,
-) -> None:
-    """Add worker identity and remove only a complete pytest stage suffix."""
-
-    monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw3")
-    monkeypatch.setenv("PYTEST_CURRENT_TEST", current_test)
-    record = _record()
-
-    assert logging_support.TestContextFilter().filter(record)
-    assert record.__dict__["worker_id"] == "gw3"
-    assert record.__dict__["test_name"] == expected
-
-
-def test_context_filter_uses_stable_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Use useful context when pytest environment variables are absent."""
-
-    monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
-    monkeypatch.delenv("PYTEST_CURRENT_TEST", raising=False)
-    record = _record()
-
-    assert logging_support.TestContextFilter().filter(record)
-    assert record.__dict__["worker_id"] == "master"
-    assert record.__dict__["test_name"] == "unknown"
-
-
 def test_structlog_capture_passes_events_through_unchanged() -> None:
     """Return the exact event object while recording an enriched copy."""
 
@@ -114,7 +78,7 @@ def test_structlog_capture_text_joins_event_names() -> None:
 
 
 def test_ensure_handlers_is_selective_and_idempotent() -> None:
-    """Attach one filter to pytest handlers without restoring application handlers."""
+    """Restore pytest handlers once without restoring application handlers."""
 
     root_logger = logging.getLogger()
     pytest_handler = LogCaptureHandler()
@@ -123,14 +87,8 @@ def test_ensure_handlers_is_selective_and_idempotent() -> None:
         logging_support.ensure_handlers((pytest_handler, application_handler))
         logging_support.ensure_handlers((pytest_handler, application_handler))
 
-        context_filters = [
-            item
-            for item in pytest_handler.filters
-            if isinstance(item, logging_support.TestContextFilter)
-        ]
         assert root_logger.handlers.count(pytest_handler) == 1
         assert application_handler not in root_logger.handlers
-        assert len(context_filters) == 1
     finally:
         root_logger.removeHandler(pytest_handler)
         pytest_handler.close()
@@ -298,7 +256,12 @@ def test_consumer_dict_config_keeps_caplog_capture(
     pytester: pytest.Pytester,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Preserve per-test caplog and pytest's log file through root replacement."""
+    """Preserve per-test caplog and pytest's log file through root replacement.
+
+    Parameters:
+        pytester: pytest.Pytester for an isolated consumer session.
+        monkeypatch: pytest.MonkeyPatch for removing inherited worker identity.
+    """
 
     # The serial child run must not inherit an outer xdist worker identity.
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
@@ -327,9 +290,7 @@ def test_consumer_dict_config_keeps_caplog_capture(
         def test_capture_survives(replace_root_logging, caplog):
             logging.getLogger("consumer").warning("survived")
 
-            record = next(record for record in caplog.records if record.message == "survived")
-            assert record.worker_id == "master"
-            assert record.test_name == "test_logging_guard.py::test_capture_survives"
+            assert any(record.message == "survived" for record in caplog.records)
         """
     )
 

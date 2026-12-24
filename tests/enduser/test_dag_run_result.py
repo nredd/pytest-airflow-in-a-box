@@ -19,7 +19,7 @@ import pytest
 from airflow.triggers.base import BaseTrigger, TriggerEvent
 from airflow.utils.state import DagRunState, TaskInstanceState
 
-from piab.matchers import (
+from painbox.matchers import (
     deferred,
     failed,
     not_run,
@@ -27,8 +27,8 @@ from piab.matchers import (
     succeeded,
     upstream_failed,
 )
-from piab.taskinstance import execute_dag_run
-from piab.types import DagMaker
+from painbox.taskinstance import execute_dag_run
+from painbox.types import DagMaker
 
 pytestmark = [pytest.mark.compat, pytest.mark.db_test]
 
@@ -519,14 +519,16 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
     the same persisted `TaskInstance` is what advances it past `up_for_retry`.
     `ignore_task_deps` bypasses Airflow's own "Not In Retry Period" dependency, which
     would otherwise hold the instance for the real `retry_delay` -- state math, not a
-    wall-clock wait. Bumping `try_number` before each `run_ti` call mirrors the same
-    scheduler-shaped step Airflow's own `Dag.test()` takes before every attempt
-    (`airflow.sdk.definitions.dag`), including the first, since a direct `run_ti` call
-    does not; skipping the first bump would leave `try_number` one behind Airflow's own
-    bookkeeping and understate how close a retry is to exhausting `max_tries`. Airflow
+    wall-clock wait. `run_ti` itself advances `try_number` for a new attempt, mirroring
+    the scheduler-shaped step Airflow's own `Dag.test()` takes before every attempt
+    (`airflow.sdk.definitions.dag`), so the caller never increments it by hand. Airflow
     2.x's pre-2.10 `try_number` is a read-only derived property rather than a plain
     column, so this recipe is 3.x-only -- matching the `airflow.sdk` import the doc
     example already requires.
+
+    Parameters:
+        dag_maker: DagMaker building the Dag and its run.
+        tmp_path: pathlib.Path holding the test files.
     """
 
     retried_marker = tmp_path / "retried"
@@ -551,9 +553,14 @@ def test_run_ti_retries_a_failed_task_instance_to_success(
         dag_maker.run_ti("flaky", dag_run)
 
     ti = dag_maker.create_ti("flaky", dag_run)
-    assert ti.try_number == 1
     assert ti.state == TaskInstanceState.UP_FOR_RETRY
-    assert ti.next_retry_datetime() == ti.end_date + timedelta(minutes=5)
+    if ti.end_date is None:
+        # 3.4 archives the failed attempt and hands the retry its own unstarted row.
+        assert ti.try_number == 2
+        assert ti.start_date is None
+    else:
+        assert ti.try_number == 1
+        assert ti.next_retry_datetime() == ti.end_date + timedelta(minutes=5)
     assert retried_marker.exists()
 
     ti = dag_maker.run_ti("flaky", dag_run, ignore_ti_state=True, ignore_task_deps=True)

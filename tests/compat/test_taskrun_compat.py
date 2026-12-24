@@ -12,7 +12,11 @@ import pytest
 from airflow.utils.state import TaskInstanceState
 
 from pytest_airflow_in_a_box._compat import taskrun
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, TaskInstanceRunner
+from pytest_airflow_in_a_box._compat.capabilities import (
+    AirflowFamily,
+    TaskInstanceRunner,
+    TaskInstanceStorage,
+)
 from pytest_airflow_in_a_box.taskinstance import (
     DEFAULT_TRIGGER_TIMEOUT,
     TaskResolutionError,
@@ -83,6 +87,7 @@ class _TaskInstance:
         self.state: Any = None
         self.try_number = 0
         self.next_method: str | None = None
+        self.start_date: Any = "previously started"
 
     def refresh_from_task(self, task: Any, **kwargs: Any) -> None:
         """Attach a task while accepting release-specific keywords."""
@@ -200,6 +205,7 @@ def _capabilities(
         family=(AirflowFamily.V2 if runner is TaskInstanceRunner.LEGACY_RUN else AirflowFamily.V3),
         task_instance_runner=runner,
         refresh_from_task_supports_dag_run=dag_run_refresh,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
     )
 
 
@@ -448,6 +454,30 @@ def test_continuing_attempt_preserves_its_counter(
     run_task_instance(ti, task, session=session)
 
     assert ti.try_number == 4
+
+
+def test_never_started_successor_keeps_its_attempt_number(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the number an Airflow 3.4 retry or clear already assigned to its new row.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing Airflow runner doubles.
+    """
+
+    ti: Any = _TaskInstance()
+    ti.try_number = 2
+    ti.start_date = None
+    session: Any = _Session()
+    _prepare_sdk_runner(monkeypatch, SimpleNamespace(error=None))
+    capabilities = _capabilities(TaskInstanceRunner.SDK_RUN_TASK)
+    capabilities.task_instance_storage = TaskInstanceStorage.PER_ATTEMPT
+    monkeypatch.setattr(taskrun, "resolve_capabilities", lambda: capabilities)
+
+    task: Any = object()
+    run_task_instance(ti, task, session=session)
+
+    assert ti.try_number == 2
 
 
 @pytest.mark.parametrize("raises", [False, True])

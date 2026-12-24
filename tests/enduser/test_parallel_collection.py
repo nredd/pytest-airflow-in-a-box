@@ -187,7 +187,7 @@ def test_smoke_items_share_one_parse_and_one_worker(
         "smoke",
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     import_records = [
         json.loads(path.read_text(encoding="utf-8")) for path in record_dir.glob("import-*.json")
     ]
@@ -195,7 +195,7 @@ def test_smoke_items_share_one_parse_and_one_worker(
         json.loads(path.read_text(encoding="utf-8")) for path in record_dir.glob("item-*.json")
     ]
     assert len(import_records) == 1
-    assert len(item_records) == 7
+    assert len(item_records) == 6
     assert len({record["worker"] for record in item_records}) == 1
 
 
@@ -227,6 +227,7 @@ _COLOCATION_DAG = """
 """
 
 _WORKER_REPORTING_CONFTEST = """
+    import hashlib
     import json
     import os
     from pathlib import Path
@@ -240,7 +241,7 @@ _WORKER_REPORTING_CONFTEST = """
         worker = os.environ.get("PYTEST_XDIST_WORKER")
         if report.when != "call" or worker is None:
             return
-        name = report.nodeid.replace("/", "_").replace("::", "-")
+        name = hashlib.sha256(report.nodeid.encode()).hexdigest()
         record = {{"worker": worker, "nodeid": report.nodeid}}
         (RECORD_DIR / f"{{worker}}-{{name}}.json").write_text(
             json.dumps(record), encoding="utf-8"
@@ -288,22 +289,25 @@ def test_smoke_catalog_and_dag_bag_consumer_share_one_worker_and_parse(
         str(dag_folder),
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     assert counter.read_text(encoding="utf-8").count("x") == 1
     records = [json.loads(path.read_text(encoding="utf-8")) for path in record_dir.iterdir()]
-    assert len(records) == 8
+    assert len(records) == 7
     assert len({record["worker"] for record in records}) == 1
 
 
 @pytest.mark.timeout(NESTED_RUN_TIMEOUT_SECONDS)
-def test_smoke_and_dag_folder_collection_are_xdist_consistent(
+def test_smoke_collection_is_xdist_consistent(
     pytester: pytest.Pytester,
 ) -> None:
-    """Collect identical synthetic smoke and Dag-import items on both workers.
+    """Collect identical synthetic smoke items on both workers.
 
-    The corpus deliberately bundles ``broken.py``, so its `dag-import` item and
-    the smoke integrity item fail by design; pinning the exact outcome counts is
-    what proves both workers collected and ran the same synthetic items.
+    The corpus deliberately bundles ``broken.py``, so the smoke integrity item fails by
+    design; pinning the exact outcome counts is what proves both workers collected and
+    ran the same synthetic items.
+
+    Parameters:
+        pytester: pytest.Pytester running the xdist session.
     """
 
     result = pytester.runpytest_subprocess(
@@ -312,13 +316,11 @@ def test_smoke_and_dag_folder_collection_are_xdist_consistent(
         "2",
         "--airflow-smoke",
         f"--dag-folder={CORPUS}",
-        f"--collect-dag-folder={CORPUS}",
         str(CORPUS),
     )
 
-    result.assert_outcomes(passed=14, failed=2)
+    result.assert_outcomes(passed=5, failed=1)
     assert "Different tests were collected" not in result.stdout.str()
-    result.stdout.fnmatch_lines(["*dag-import*"])
 
 
 @pytest.mark.timeout(NESTED_RUN_TIMEOUT_SECONDS)
@@ -382,7 +384,7 @@ def test_warns_that_loadgroup_would_colocate_the_catalog(pytester: pytest.Pytest
         "-q", "-n", "2", "--airflow-smoke", "--dag-folder", str(dag_folder)
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     output = result.stdout.str() + result.stderr.str()
     assert "SmokeColocationWarning" in output
     assert "Pass `--dist loadgroup` to avoid it" in output
@@ -417,7 +419,7 @@ def test_loadgroup_advice_is_silent_without_a_dag_bag_consumer(
         "-q", "-n", "2", "--airflow-smoke", "--dag-folder", str(dag_folder)
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     output = result.stdout.str() + result.stderr.str()
     assert "SmokeColocationWarning" not in output
 
@@ -460,7 +462,7 @@ def test_missing_anchor_warning_is_recorded_once_across_workers(
         str(dag_folder),
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     output = result.stdout.str() + result.stderr.str()
     assert "carries an explicit `xdist_group` marker" in output
     assert output.count("SmokeColocationWarning:") == 1
@@ -506,7 +508,7 @@ def test_missing_dag_corpus_anchor_warning_is_recorded_once_across_workers(
         str(dag_folder),
     )
 
-    result.assert_outcomes(passed=8)
+    result.assert_outcomes(passed=7)
     output = result.stdout.str() + result.stderr.str()
     assert "carries an explicit `xdist_group` marker" in output
     assert output.count("SmokeColocationWarning:") == 1

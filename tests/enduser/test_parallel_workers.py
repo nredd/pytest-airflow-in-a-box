@@ -20,7 +20,7 @@ from pathlib import Path
 
 import pytest
 
-from piab.storage.postgres import require_postgres_available
+from painbox.storage.postgres import require_postgres_available
 
 pytestmark = pytest.mark.compat
 

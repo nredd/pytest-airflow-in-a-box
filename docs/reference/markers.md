@@ -1,6 +1,6 @@
 # Markers
 
-The plugin registers ten markers. Three gate execution, two activate resources, one creates an
+The plugin registers nine markers. Two gate execution, two activate resources, one creates an
 isolated child process, three are selection labels, and one is an upstream-compatible no-op.
 Use `pytest --markers` for the short descriptions; this page records their costs and behavior.
 
@@ -8,25 +8,23 @@ Use `pytest --markers` for the short descriptions; this page records their costs
 | --- | --- | --- |
 | `requires_airflow2` | The test is valid only on Airflow 2 | Import-free family gate; skips on Airflow 3 or without Airflow. |
 | `requires_airflow3` | The test is valid only on Airflow 3 | Import-free family gate; skips on Airflow 2 or without Airflow. |
-| `environment(name)` | The test needs an external environment represented by a sentinel path | Skips when the configured sentinel is absent; malformed or unknown names are errors. |
 | `db_test` | Your code reaches the metadata database without requesting a database fixture | Triggers lazy database initialization. |
 | `api_test` | Your code discovers the REST API through Airflow configuration instead of an API fixture | Triggers the database and API server, then publishes `api.base_url` for that test. Airflow 3 only. |
 | `airflow_isolated(...)` | Airflow must discover synthetic entry points or read different `AIRFLOW__*` values before import | Runs the test in a one-shot child pytest process. |
 | `postgres` | The test belongs in a Postgres-selected run | Label only; it neither selects Postgres nor checks Docker. |
 | `compat` | The test exercises the public consumer contract across certified runtimes | Label only; used by this repository's compatibility matrix. |
 | `smoke` | The item is one of the plugin's generated corpus checks | Label added automatically; the smoke option controls collection. |
-| `need_serialized_dag([enabled])` | An upstream-derived test carries this compatibility marker | Validated no-op; every persisted Dag already serializes. |
+| `need_serialized_dag([enabled])` | An upstream-derived test carries this compatibility marker | No-op, validated only by `dag_maker`; every persisted Dag already serializes. |
 
 ## Gate order
 
 Before a marked test runs, the plugin applies gates in this order:
 
 1. `requires_airflow2` / `requires_airflow3`
-2. `environment(name)`
-3. the `airflow_isolated` refusal under xdist
-4. `db_test` / `api_test` database initialization
+2. the `airflow_isolated` refusal under xdist
+3. `db_test` / `api_test` database initialization
 
-Family and environment gates therefore skip before an Airflow import or database migration.
+Family gates therefore skip before an Airflow import or database migration.
 At the end of collection, the plugin makes the same prediction for database-using items; a
 serial run initializes no database when every such item will be gated out. Xdist workers
 initialize on their first surviving database test instead.
@@ -53,28 +51,6 @@ classify these skips as `gated` rather than regressions.
 
 Use these markers for a dual-family suite. Do not hand-roll a version check against only the
 `apache-airflow` distribution: a core-only Airflow 3 installation may not provide it.
-
-## Environment gate: `environment(name)`
-
-Declare sentinel paths in `airflow_environments`, then name exactly one:
-
-```ini
-[pytest]
-airflow_environments =
-    lab = /opt/lab/sentinel
-    warehouse = fixtures/warehouse/.ready
-```
-
-```python
-@pytest.mark.environment("lab")
-def test_reads_the_lab_share() -> None: ...
-```
-
-Relative paths resolve from pytest's root path. A missing sentinel skips the test; the
-sentinel may be a file, directory, or mount point because only existence is checked. A
-duplicate configuration name, unknown marker name, keyword argument, non-string name, or
-anything other than one positional name is a `pytest.UsageError`. See the
-[`airflow_environments` option](ini-options.md#core) for its exact grammar.
 
 ## Database gates: `db_test`, `api_test`
 
@@ -110,7 +86,7 @@ an error.
 | Keyword | Contract |
 | --- | --- |
 | `entry_points` | Mapping of group names to one string or a list/tuple of `name = module:attr` strings. The child sees a synthetic `0.0.0` distribution on `PYTHONPATH`. |
-| `environment` | Mapping of `AIRFLOW__*` names to string values. Bootstrap-owned names are rejected; use the corresponding plugin option instead. This keyword is unrelated to the `environment(name)` gate. |
+| `environment` | Mapping of `AIRFLOW__*` names to string values. Bootstrap-owned names and names declared in `airflow_config` are rejected; use the corresponding plugin option instead. |
 | `name` | Optional valid distribution name; normalized like a Python package name. A stable payload-derived name is used otherwise. |
 | `timeout` | Positive child-process timeout in seconds; default `300`. |
 
@@ -119,7 +95,7 @@ pytest invocation. Outcomes are replayed into the outer session. Malformed paylo
 session before tests begin.
 
 `airflow_isolated` is refused on an xdist worker because nested children would race on shared
-batch scratch paths. Run these tests serially. Family and environment gates still run first,
+batch scratch paths. Run these tests serially. Family gates still run first,
 so a gated isolated test skips instead of raising the xdist refusal. See
 [isolated entry-point discovery](../guide/custom-components-wiring.md#isolated-entry-point-discovery).
 
@@ -138,8 +114,9 @@ so a gated isolated test skips instead of raising the xdist refusal. See
 
 ## Upstream compatibility: `need_serialized_dag([enabled])`
 
-This marker accepts zero arguments or one positional boolean. Keyword, multiple, or non-boolean
-arguments are usage errors. It deliberately changes nothing: every Dag persisted by
+This marker accepts zero arguments or one positional boolean. Only `dag_maker` (including the
+factories built on it) reads it, so keyword, multiple, or non-boolean arguments are usage errors
+there and ignored on tests that do not use it. It deliberately changes nothing: every Dag persisted by
 `dag_maker` already serializes, so `dag_maker.serialized_dag` is always available. Keep it
 while porting upstream tests; omit it in new tests. See
 [`tests_common` parity](../internals/tests-common-parity.md#scheduler-side-handles).

@@ -1,5 +1,10 @@
 # Extract the Dag corpus builder from smoke.py into dagcorpus.py, fixing a serialization gap
 
+**Amendment (#406):** The sampling and smoke-only serialization elision described below are
+superseded: every corpus serializes every Dag, including dynamic fixture requests. Serial and
+sharded producers share the same projection. The import-timeout environment override is scoped
+to the parse and restored on failure; non-finite timeout values are rejected.
+
 ADR 0001 named `_build_smoke_corpus` and its collaborators (the corpus data model, the
 fan-out-eligible builder, the cross-worker JSON cache) as "out of this change's scope" for
 future reconsideration -- they were still private to `smoke.py`, with the bundled
@@ -96,3 +101,7 @@ fan-out payload codecs (`parallel_dagbag.py`'s `encode_shard`/`merge_shard_paylo
 5% of total fan-out wall-clock at every scale tested -- subprocess spawn and Airflow import
 plus DAG-file parsing dominate by a wide margin -- so the dependency add was not worth
 carrying.
+
+## Amendment (issue #416)
+
+Parse fan-out is removed: `parallel_dagbag.py`, its child script and their payload merge are gone, and the corpus is one in-process parse. The portable codec now lives in `dagcorpus.py`. `CorpusTask` no longer carries mapping fields and `DAG_CORPUS_VERSION` is 3. The extraction decision above still holds; read its fan-out references as historical.

@@ -173,7 +173,7 @@ def test_a_dag_outside_the_dag_folder_is_refused_before_any_metadata_is_written(
         import pytest
         from airflow.sdk import DAG, task
 
-        from piab.taskinstance import ExecutorRunError
+        from painbox.taskinstance import ExecutorRunError
 
 
         def _build_dag():
@@ -208,7 +208,7 @@ def test_a_sandbox_registered_alias_selects_the_executor(pytester: pytest.Pytest
 
     The sandbox registers an alias into `ExecutorLoader` for one test, and `run_dag`
     resolves aliases through that same registry. Before this, a sandbox-registered alias
-    had no configuration surface that could select it -- `airflow_executor` is resolved
+    had no configuration surface that could select it -- `core.executor` is resolved
     before the first Airflow import, when no alias exists yet.
 
     Parameters:

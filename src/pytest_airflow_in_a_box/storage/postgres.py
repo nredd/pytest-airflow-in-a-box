@@ -109,6 +109,10 @@ def _docker_is_available(
 ) -> bool:
     """Report whether a Docker client can reach a running daemon.
 
+    The probe is ``docker version``, not ``docker info``: both exit nonzero without a
+    daemon, but ``info`` first runs every installed CLI plugin for its metadata, which
+    can outlast the timeout on a cold host whose daemon is healthy.
+
     Parameters:
         which: Callable resolving the Docker executable name to a path or ``None``.
         run: DockerRunner executing a bounded Docker daemon probe.
@@ -121,11 +125,11 @@ def _docker_is_available(
         return False
     try:
         result = run(
-            ["docker", "info"],
+            ["docker", "version"],
             check=False,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=5,
+            timeout=30,
         )
     except (OSError, subprocess.TimeoutExpired):
         return False

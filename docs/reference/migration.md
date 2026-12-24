@@ -1,15 +1,13 @@
 # Migration artifacts
 
 The [Airflow 2->3 Migration guide](../guide/migration.md) covers the workflow. This page
-defines the recorded artifact, comparison rules, and `airflow-migration-diff` interface. See
+defines the recorded artifact and comparison rules. See
 the complete [pytest migration-option catalog](ini-options.md#migration-runs) for the flags
 used inside either environment.
 
 The source contracts are
 [`artifact.py`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/src/pytest_airflow_in_a_box/artifact.py),
-[`baseline.py`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/src/pytest_airflow_in_a_box/baseline.py),
-and the
-[`migration` package](https://github.com/nredd/pytest-airflow-in-a-box/tree/main/src/pytest_airflow_in_a_box/migration).
+and [`baseline.py`](https://github.com/nredd/pytest-airflow-in-a-box/blob/main/src/pytest_airflow_in_a_box/baseline.py).
 
 ## Categories
 
@@ -63,8 +61,7 @@ unknown outcomes, inconsistent error phases, and schema mismatches are usage err
 writer creates missing parent directories and emits indented, key-sorted JSON.
 
 `--airflow-baseline-allow-incomplete` accepts an incomplete baseline or prior-live artifact;
-without it, either is a usage error. The orchestrator instead has separate
-`--allow-incomplete-baseline` and `--allow-incomplete-live` switches.
+without it, either is a usage error.
 
 Schema consumers may import `ARTIFACT_SCHEMA_VERSION`, `Outcome`, `OutcomeEntry`, `Artifact`,
 `load_artifact`, and `write_artifact` from `pytest_airflow_in_a_box.artifact`, plus
@@ -93,33 +90,11 @@ override is enabled. Under xdist, workers apply selection and xfail marks during
 then forward reports; only the controller writes the artifact and renders the final comparison.
 Comparing two artifacts from the same Airflow family is allowed and emits a warning.
 
-## Orchestrator options
+Smoke catalog checks are recorded and compared as `smoke::<check>`, without the plugin's
+install path, so artifacts match across virtual environments.
 
-`airflow-migration-diff` owns these options; they are not pytest flags:
-
-| Option | Default and behavior |
-| --- | --- |
-| `--project-dir=PATH` | Current directory. Installs it editable with `--no-deps` for `pyproject.toml`/`setup.py`, installs `requirements.txt` when that is the only project file, or performs no project install |
-| `--work-dir=PATH` | A new temporary base. Every invocation creates a fresh `run-<id>` child inside the base |
-| `--keep-work-dir` | Off; retains the run child when enabled |
-| `--airflow2-version=VERSION` | Newest certified 2.x release |
-| `--airflow3-version=VERSION` | Newest certified 3.x release |
-| `--python-airflow2=X.Y` | Current interpreter, clamped to the requested 2.x release's Python bounds |
-| `--python-airflow3=X.Y` | Current interpreter when supported; otherwise Python 3.12 |
-| `--plugin-spec=SPEC` | Exact installed plugin version; pass a released version, VCS reference, or local path for another build |
-| `--uv-path=PATH` | `uv` resolved from `PATH` |
-| `--baseline-artifact=PATH` | `<run-dir>/baseline.json` |
-| `--live-artifact=PATH` | `<run-dir>/live.json` |
-| `--allow-incomplete-baseline` | Off; accepts `complete: false` for the 2.x artifact |
-| `--allow-incomplete-live` | Off; accepts `complete: false` for the 3.x artifact |
-
-Arguments after a literal `--` pass unchanged to both pytest invocations. The orchestrator
-adds `--airflow-record` to both and `--airflow-baseline` to the live run.
-
-Each environment is real and independent. The orchestrator fetches the selected release's
-Apache constraints, installs Airflow under them, then installs the matching plugin family
-extra unconstrained. It provisions both environments before running the 2.x baseline and 3.x
-live recordings. Missing `uv`, failed constraints downloads or installs, an unresolved plugin
-spec, a missing recording, or an invalid artifact exits `2`. Regressions exit `1`; no
-regressions exits `0`. Ordinary pytest failures are comparison data as long as the artifact
-was written.
+With the smoke catalog enabled, recording and comparing runs collect one
+`<dag file>::smoke::dag-import` item per Dag file. A newly broken file is its own regression
+even when `test_dag_bag_integrity` was already failing.
+Re-record baselines taken without these items: a newly broken file is otherwise classified as
+`new`, not as a regression.

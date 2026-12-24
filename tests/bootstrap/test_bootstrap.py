@@ -257,11 +257,16 @@ def test_malformed_inherited_state_fails_loudly(
 def test_stale_inherited_state_fails_loudly(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Reject inherited state whose controller artifacts no longer exist."""
+    """Reject inherited state whose controller artifacts no longer exist.
+
+    Parameters:
+        pytester: pytest.Pytester running the nested session.
+        monkeypatch: pytest.MonkeyPatch exporting the inherited worker state.
+    """
 
     missing = pytester.path / "missing-root"
     payload = {
-        "version": 5,
+        "version": 6,
         "owner_pid": 1,
         "root": str(missing),
         "dags_folder": str(missing / "dags"),
@@ -277,10 +282,6 @@ def test_stale_inherited_state_fails_loudly(
         "sql_alchemy_conn": sqlite_url(missing / "airflow.db"),
         "db_backend": "sqlite",
         "family": "apache-airflow-core",
-        "executor": "",
-        "xcom_backend": "",
-        "secrets_backend": "",
-        "secrets_backend_kwargs": "",
     }
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
     monkeypatch.setenv(STATE_ENVIRONMENT_VARIABLE, json.dumps(payload))
@@ -295,7 +296,12 @@ def test_stale_inherited_state_fails_loudly(
 def test_inherited_state_requires_derived_local_settings(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Reject inherited state missing its derivable local-settings artifact."""
+    """Reject inherited state missing its derivable local-settings artifact.
+
+    Parameters:
+        pytester: pytest.Pytester running the nested session.
+        monkeypatch: pytest.MonkeyPatch exporting the inherited worker state.
+    """
 
     root = pytester.path / "inherited-root"
     (root / "dags").mkdir(parents=True)
@@ -304,7 +310,7 @@ def test_inherited_state_requires_derived_local_settings(
     (root / "passwords.json").write_text("{}", encoding="utf-8")
     (root / "airflow.cfg").write_text("", encoding="utf-8")
     payload = {
-        "version": 5,
+        "version": 6,
         "owner_pid": 1,
         "root": str(root),
         "dags_folder": str(root / "dags"),
@@ -320,10 +326,6 @@ def test_inherited_state_requires_derived_local_settings(
         "sql_alchemy_conn": sqlite_url(root / "airflow.db"),
         "db_backend": "sqlite",
         "family": "apache-airflow-core",
-        "executor": "",
-        "xcom_backend": "",
-        "secrets_backend": "",
-        "secrets_backend_kwargs": "",
     }
     monkeypatch.setenv("PYTEST_XDIST_WORKER", "gw0")
     monkeypatch.setenv(STATE_ENVIRONMENT_VARIABLE, json.dumps(payload))

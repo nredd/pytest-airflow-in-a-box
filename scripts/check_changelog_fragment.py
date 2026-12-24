@@ -1,79 +1,112 @@
-"""Wrap `towncrier check` with exemptions for release-cutting and Dependabot commits.
-
-`towncrier check` can already tell that a commit doesn't need its own changelog.d
-fragment when that commit's diff includes `CHANGELOG.md` itself -- but a "Bump version to
-X.Y.Z" commit (`scripts/cut_release.py`'s first commit) never touches `CHANGELOG.md`, and
-on a feature/PR branch checked before the changelog-build commit exists, towncrier's own
-skip never engages. Skip the check outright for commits matching either of
-`cut_release.py`'s two release-commit message patterns; everything else defers to
-towncrier normally.
-
-Dependabot's dependency-bump commits hit the same gap from a different angle: towncrier
-flags any branch with no new fragment regardless of which files changed, so a
-workflow-file or lockfile-only bump fails a check meant to gate `src`/`tests` changes.
-Dependabot commits are authored by `dependabot[bot]` and never carry a fragment, so skip
-on author identity rather than trying to enumerate its commit-message formats.
-
-At the git `pre-commit` stage (this hook has no `stages:` override, so it also runs there,
-not just `pre-push`), `HEAD` still points at the commit *before* the one being made -- the
-exemption can miss on a local `git commit` for that reason. It reliably matches wherever
-this hook runs against a fully-formed commit, which is the case this exists to fix:
-`ci.yml`'s `check` job (`prek run --all-files`, run against the real pushed commit).
+"""Require a changelog fragment when the branch changes source or tests.
 
 References:
-    https://towncrier.readthedocs.io/en/latest/cli.html#towncrier-check
+    https://towncrier.readthedocs.io/en/latest/tutorial.html#creating-news-fragments
 """
 
 from __future__ import annotations
 
 import logging
+import os
 import re
 import subprocess
+import tomllib
+from pathlib import Path
 
 LOGGER = logging.getLogger(__name__)
-
-RELEASE_COMMIT_PATTERNS = (
-    r"^Bump version to \d+\.\d+\.\d+\Z",
-    r"^Update CHANGELOG\.md for v\d+\.\d+\.\d+\Z",
-)
+INIT_FILE = "src/pytest_airflow_in_a_box/__init__.py"
+VERSION = re.compile(r'^__version__ = "\d+\.\d+\.\d+"$', re.MULTILINE)
 
 
-def head_commit_subject_and_author() -> tuple[str, str]:
-    """Return the subject line and author name of the current `HEAD` commit.
+def is_fragment(path: str, types: set[str]) -> bool:
+    """Identify a fragment using the configured towncrier types.
+
+    Parameters:
+        path: str path relative to the repository root.
+        types: set[str] of configured towncrier fragment types.
 
     Returns:
-        tuple of (subject, author name).
+        bool True if the path is a valid fragment.
+    """
+    match = re.fullmatch(r"changelog\.d/[^/]+\.([^. /]+)\.md", path)
+    return bool(match and match.group(1) in types)
+
+
+def release_cut_only(base: str, changes: list[tuple[str, str]], types: set[str]) -> bool:
+    """Recognize the version and changelog changes made by the release cutter.
+
+    Parameters:
+        base: str containing the push's previous commit.
+        changes: list[tuple[str, str]] of Git statuses and paths.
+        types: set[str] of configured towncrier fragment types.
+
+    Returns:
+        bool True when only release-cut files changed and the source diff is version-only.
 
     Raises:
-        subprocess.CalledProcessError: `git log` failed.
+        subprocess.CalledProcessError: A version file cannot be read from Git.
     """
-    subject, author = subprocess.run(
-        ["git", "log", "-1", "--pretty=%s%n%an"],
-        capture_output=True,
-        text=True,
-        check=True,
-    ).stdout.splitlines()
-    return subject, author
+    required = {("M", INIT_FILE), ("M", "pyproject.toml"), ("M", "uv.lock")}
+    changes_set = set(changes)
+    if not required <= changes_set:
+        return False
+    rest = changes_set - required
+    fragments = {item for item in rest if item[0] == "D" and is_fragment(item[1], types)}
+    if rest != fragments | ({("M", "CHANGELOG.md")} if fragments else set()):
+        return False
+    versions = []
+    for revision in (base, "HEAD"):
+        text = subprocess.run(
+            ["git", "show", f"{revision}:{INIT_FILE}"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout
+        normalized, count = VERSION.subn('__version__ = "VERSION"', text)
+        if count != 1:
+            return False
+        versions.append((text, normalized))
+    return versions[0][0] != versions[1][0] and versions[0][1] == versions[1][1]
 
 
 def main() -> int:
-    """Skip the changelog-fragment check for release/Dependabot commits, else defer.
+    """Require an added towncrier fragment for source and test changes.
 
     Returns:
         int process exit status, zero when the check is skipped or passes.
+
+    Raises:
+        subprocess.CalledProcessError: The base cannot be resolved or Git fails.
     """
     logging.basicConfig(level=logging.INFO, format="%(message)s")
-    subject, author = head_commit_subject_and_author()
-    if author == "dependabot[bot]":
-        LOGGER.info(f"Checks SKIPPED: Dependabot commit ({subject!r}).")
+    base = os.environ.get("CHANGELOG_BASE", "origin/main")
+    if os.environ.get("CHANGELOG_PUSH") == "true":
+        subprocess.run(["git", "merge-base", "--is-ancestor", base, "HEAD"], check=True)
+    output = subprocess.run(
+        ["git", "diff", "--no-renames", "--name-status", "-z", f"{base}...HEAD"],
+        capture_output=True,
+        text=True,
+        errors="surrogateescape",
+        check=True,
+    ).stdout
+    fields = output.removesuffix("\0").split("\0") if output else []
+    changes = list(zip(fields[::2], fields[1::2], strict=True))
+    if not any(path.startswith(("src/", "tests/")) for _, path in changes):
+        LOGGER.info(f"Checks SKIPPED: no source or test changes against {base}.")
         return 0
-    for pattern in RELEASE_COMMIT_PATTERNS:
-        if re.match(pattern, subject):
-            LOGGER.info(f"Checks SKIPPED: release commit ({subject!r}).")
-            return 0
-    return subprocess.run(
-        ["uv", "run", "towncrier", "check", "--compare-with", "origin/main"]
-    ).returncode
+    with (Path(__file__).resolve().parents[1] / "pyproject.toml").open("rb") as config:
+        types = {item["directory"] for item in tomllib.load(config)["tool"]["towncrier"]["type"]}
+    if os.environ.get("CHANGELOG_PUSH") == "true" and release_cut_only(base, changes, types):
+        LOGGER.info("Checks SKIPPED: release cut changes only the package version.")
+        return 0
+    for status, path in changes:
+        if status == "A" and is_fragment(path, types):
+            return subprocess.run(
+                ["uv", "run", "towncrier", "build", "--draft", "--version", "0.0.0"],
+                check=False,
+            ).returncode
+    LOGGER.error("Source or test changes require an added changelog fragment.")
+    return 1
 
 
 if __name__ == "__main__":

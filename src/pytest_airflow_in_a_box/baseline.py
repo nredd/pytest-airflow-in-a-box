@@ -1,9 +1,7 @@
 """Select, xfail-mark, and compare against a `--airflow-baseline` migration artifact.
 
 `compute_categories` is the pure, importable seven-bucket comparison over two already
-loaded `Artifact` values -- the function a sibling migration-orchestrator plugin
-(issue #44) is expected to import directly, so it stays free of any pytest hook
-plumbing.
+loaded `Artifact` values, separate from pytest hook plumbing.
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#pytest.hookspec.pytest_collection_modifyitems
@@ -26,6 +24,7 @@ from pytest_airflow_in_a_box.artifact import (
     Artifact,
     Outcome,
     OutcomeEntry,
+    _stable_key,
     load_artifact,
 )
 from pytest_airflow_in_a_box.bootstrap import XdistWorkerConfig
@@ -444,7 +443,7 @@ def _apply_select(config: pytest.Config, items: list[pytest.Item]) -> None:
     if not selector:
         return
     baseline = _require_baseline(config, "--airflow-baseline-select")
-    kept = [item for item in items if _selected(item.nodeid, baseline, str(selector))]
+    kept = [item for item in items if _selected(_stable_key(item.nodeid), baseline, str(selector))]
     _deselect(config, items, kept)
 
 
@@ -482,7 +481,7 @@ def _apply_xfail(config: pytest.Config, items: list[pytest.Item]) -> None:
     )
     config.stash[_KNOWN_REGRESSIONS_KEY] = known_regressions
     for item in items:
-        if item.nodeid not in known_regressions:
+        if _stable_key(item.nodeid) not in known_regressions:
             continue
         if item.get_closest_marker("xfail") is not None:
             continue

@@ -1,11 +1,10 @@
-"""Test the runtime anti-pattern probes with fake patch targets and operator doubles."""
+"""Test the runtime anti-pattern probes with fake patch targets."""
 
 from __future__ import annotations
 
-import datetime
 import sys
 from pathlib import Path
-from types import ModuleType, SimpleNamespace
+from types import ModuleType
 from typing import Any, ClassVar
 
 import pytest
@@ -191,119 +190,3 @@ def test_lookup_key_extraction(
     """Prefer known keywords, fall back to the first string positional, then a marker."""
 
     assert introspection._lookup_key(args, kwargs) == expected
-
-
-def test_mapped_expansion_reports_unmapped_tasks() -> None:
-    """Report an operator without mapping as unmapped."""
-
-    assert introspection.mapped_expansion(SimpleNamespace(task_id="t")) == (False, False, None)
-
-
-def test_mapped_expansion_classifies_bounded_and_runtime_sources() -> None:
-    """Distinguish concrete expansion containers from runtime data in either input slot."""
-
-    literal = SimpleNamespace(
-        task_id="literal",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={"x": [1, "a", (True, None)], "y": {b"k": 1.5}}),
-        max_active_tis_per_dag=None,
-        partial_kwargs={},
-    )
-    rich_elements = SimpleNamespace(
-        task_id="rich_elements",
-        is_mapped=True,
-        expand_input=SimpleNamespace(
-            value={"x": [datetime.date(2024, 1, 1), datetime.date(2024, 1, 2)]}
-        ),
-        max_active_tis_per_dag=None,
-        partial_kwargs={},
-    )
-    runtime = SimpleNamespace(
-        task_id="runtime",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={}),
-        op_kwargs_expand_input=SimpleNamespace(value={"x": object()}),
-        max_active_tis_per_dag=None,
-        partial_kwargs={},
-    )
-    expand_kwargs_runtime = SimpleNamespace(
-        task_id="expand_kwargs_runtime",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value=object()),
-        max_active_tis_per_dag=None,
-        partial_kwargs={},
-    )
-
-    assert introspection.mapped_expansion(literal) == (True, False, None)
-    assert introspection.mapped_expansion(rich_elements) == (True, False, None)
-    assert introspection.mapped_expansion(runtime) == (True, True, None)
-    assert introspection.mapped_expansion(expand_kwargs_runtime) == (True, True, None)
-
-
-def test_mapped_expansion_reads_the_cap_from_either_home() -> None:
-    """Read the concurrency cap from the attribute or from `partial_kwargs`."""
-
-    direct = SimpleNamespace(
-        task_id="direct",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={}),
-        max_active_tis_per_dag=3,
-        partial_kwargs={},
-    )
-    partial = SimpleNamespace(
-        task_id="partial",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={}),
-        max_active_tis_per_dag=None,
-        partial_kwargs={"max_active_tis_per_dag": 7},
-    )
-    malformed = SimpleNamespace(
-        task_id="malformed",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={}),
-        max_active_tis_per_dag="three",
-        partial_kwargs=None,
-    )
-    capless = SimpleNamespace(
-        task_id="capless",
-        is_mapped=True,
-        expand_input=SimpleNamespace(value={}),
-        max_active_tis_per_dag=None,
-        partial_kwargs=None,
-    )
-
-    assert introspection.mapped_expansion(direct) == (True, False, 3)
-    assert introspection.mapped_expansion(partial) == (True, False, 7)
-    assert introspection.mapped_expansion(malformed) == (True, False, None)
-    assert introspection.mapped_expansion(capless) == (True, False, None)
-
-
-def test_mapped_expansion_downgrades_on_inspection_failure(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Report a task whose internals raise as unmapped, with a warning."""
-
-    class Explosive:
-        """Operator double whose expansion internals raise on access."""
-
-        task_id = "explosive"
-        is_mapped = True
-
-        @property
-        def expand_input(self) -> Any:
-            """Raise to simulate an Airflow release moving the attribute's contract.
-
-            Returns:
-                Any, never returned.
-
-            Raises:
-                RuntimeError: Always.
-            """
-
-            raise RuntimeError("moved in a future release")
-
-    with caplog.at_level("WARNING", logger=introspection.LOGGER.name):
-        result = introspection.mapped_expansion(Explosive())
-
-    assert result == (False, False, None)
-    assert "Could not inspect mapped expansion for task `explosive`" in caplog.text

@@ -12,15 +12,18 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
+    MappedExpansion,
+    TaskInstanceStorage,
     resolve_capabilities,
 )
 from pytest_airflow_in_a_box._compat.components import _is_timetable
+from pytest_airflow_in_a_box._compat.database import open_raw_session
 from pytest_airflow_in_a_box._compat.registry import (
     record_persisted_dag_id,
     register_authoring_dag,
@@ -34,7 +37,7 @@ LOGGER = logging.getLogger(__name__)
 # schedule (see `AirflowCapabilities.dag_requires_start_date`). The epoch is chosen so
 # it can never fall after a caller's `logical_date` and strand a task instance behind
 # its own task's start date.
-IMPLICIT_V2_START_DATE = datetime(1970, 1, 1, tzinfo=timezone.utc)
+IMPLICIT_V2_START_DATE = datetime(1970, 1, 1, tzinfo=UTC)
 # The scheduling keywords 2.x's `DAG.__init__` treats as interchangeable with
 # `schedule`, minus `schedule` itself, which `build_dag` pops before probing.
 _V2_SCHEDULING_KEYWORDS = ("schedule_interval", "timetable")
@@ -380,13 +383,7 @@ def open_dag_session(dag_id: str) -> Session:
         resolve_capabilities()
         if _is_v2():
             _register_v2_orm_models()
-        # Deferred because Airflow settings are bootstrap-sensitive.
-        from airflow import settings
-
-        session_factory = settings.Session
-        if session_factory is None:
-            raise RuntimeError("Airflow metadata session factory is not initialized")
-        return session_factory.session_factory()
+        return open_raw_session()
     except Exception as error:
         raise DagPersistenceError(
             f"Could not open an Airflow metadata session for Dag '{dag_id}': {error}"
@@ -626,49 +623,6 @@ def coerce_run_type(value: Any) -> Any:
     from airflow.utils.types import DagRunType
 
     return DagRunType(value)
-
-
-def ensure_shared_bundle(name: str) -> None:
-    """Create one shared Dag bundle row when absent, never deleting it afterward.
-
-    Unlike ``_ensure_bundle``, which owns an isolated per-Dag bundle row and cleans it
-    up, this row is deliberately shared across tests and xdist workers on one metadata
-    database and is left in place for the whole run: a conditional teardown delete
-    would race another worker's in-flight ``DagModel.bundle_name`` reference, the
-    plugin never reads the row back, and the metadata database is disposable per run
-    (the same reasoning that keeps 2.x ``dag_code`` rows in place, issue #157).
-
-    Parameters:
-        name: str identifying the shared bundle row.
-
-    Raises:
-        DagPersistenceError: Airflow cannot query or insert the bundle row.
-    """
-
-    # Deferred to preserve pre-bootstrap plugin import safety.
-    from sqlalchemy.exc import IntegrityError
-
-    session = open_dag_session(name)
-    try:
-        # Deferred private model access is isolated in the compatibility package.
-        from airflow.models.dagbundle import DagBundleModel
-
-        if session.get(DagBundleModel, name) is not None:
-            return
-        session.add(DagBundleModel(name=name))
-        try:
-            session.commit()
-        except IntegrityError:
-            # Two workers can both pass the absence check; the loser's UNIQUE
-            # violation means the row now exists, which is the goal state.
-            session.rollback()
-    except Exception as error:
-        session.rollback()
-        raise DagPersistenceError(
-            f"Could not ensure the shared Dag bundle '{name}': {error}"
-        ) from error
-    finally:
-        session.close()
 
 
 def _ensure_bundle(record: DagPersistenceRecord) -> None:
@@ -1410,7 +1364,13 @@ def task_is_mapped(task: Any) -> bool:
 
 
 def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> None:
-    """Expand a persisted mapped task for one DagRun when mapping applies."""
+    """Expand a persisted mapped task for one DagRun when mapping applies.
+
+    Parameters:
+        task: Any containing the mapped scheduler task.
+        run_id: str identifying the DagRun.
+        session: sqlalchemy.orm.Session committed after expansion.
+    """
 
     if not task_is_mapped(task):
         return
@@ -1421,9 +1381,24 @@ def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> No
         session.commit()
         return
 
-    from airflow.models.taskmap import TaskMap
+    if resolve_capabilities().mapped_expansion is MappedExpansion.TASK_INSTANCE:
+        # 3.4 moved expansion from `TaskMap` onto the task instance; the first
+        # live instance is the placeholder, or a sibling of the missing indexes.
+        from airflow.models.taskinstance import TaskInstance
+        from sqlalchemy import select
 
-    TaskMap.expand_mapped_task(task, run_id, session=session)
+        first = session.scalars(
+            select(TaskInstance)
+            .filter_by(dag_id=task.dag_id, task_id=task.task_id, run_id=run_id)
+            .order_by(TaskInstance.map_index)
+            .limit(1)
+        ).first()
+        if first is not None:
+            first.task = task
+            first.expand_mapped_task(session=session)
+    else:
+        task_map = import_module("airflow.models.taskmap").TaskMap
+        task_map.expand_mapped_task(task, run_id, session=session)
     session.commit()
 
 
@@ -1473,7 +1448,31 @@ def _delete_dag_run_rows(session: Session, run_ids: set[int], dag_id: str) -> No
         dag_run = session.get(DagRun, run_id)
         if dag_run is not None and str(dag_run.dag_id) == dag_id:
             session.delete(dag_run)
+            _delete_archived_attempts(session, dag_id, str(dag_run.run_id))
     session.flush()
+
+
+def _delete_archived_attempts(session: Session, dag_id: str, run_id: str) -> None:
+    """Delete one run's archived 3.4 attempts, which the run's cascade does not reach.
+
+    Left behind, they would seed the `try_number` of a later run reusing the ids.
+
+    Parameters:
+        session: sqlalchemy.orm.Session used for the delete; not committed here.
+        dag_id: str identifying the Dag.
+        run_id: str identifying the deleted run.
+    """
+
+    if resolve_capabilities().task_instance_storage is not TaskInstanceStorage.PER_ATTEMPT:
+        return
+    from airflow.models.taskinstance import TaskInstance
+    from sqlalchemy import delete
+
+    session.execute(
+        delete(TaskInstance)
+        .filter_by(dag_id=dag_id, run_id=run_id)
+        .execution_options(include_all_attempts=True)
+    )
 
 
 def _delete_dag_runs(session: Session, dag_id: str, owned_run_ids: set[int]) -> None:
@@ -1605,6 +1604,17 @@ def _cleanup_dag(record: DagPersistenceRecord) -> None:
     session.commit()
 
 
+def _close_owned_dag_session(record: DagPersistenceRecord) -> None:
+    """Close the cleanup session only when the fixture owns it.
+
+    Parameters:
+        record: DagPersistenceRecord identifying the session and its owner.
+    """
+
+    if record.session_owned:
+        record.session.close()
+
+
 def cleanup_dag(record: DagPersistenceRecord) -> None:
     """Remove one fixture-owned Dag, deregister its authoring Dag, and close its session.
 
@@ -1651,8 +1661,7 @@ def cleanup_dag(record: DagPersistenceRecord) -> None:
         ) from error
     finally:
         unregister_authoring_dag(record.dag_id)
-        if record.session_owned:
-            record.session.close()
+        _close_owned_dag_session(record)
 
 
 __all__ = (
@@ -1671,7 +1680,6 @@ __all__ = (
     "custom_schedule_timetables",
     "empty_operator_class",
     "ensure_dag_registrable",
-    "ensure_shared_bundle",
     "expand_mapped_task_instances",
     "get_dag_model",
     "is_custom_timetable_instance",

@@ -23,29 +23,20 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # `towncrier check` (the `changelog-fragment-required` hook below) diffs
-          # against `origin/main`; the default shallow, single-ref checkout never
-          # fetches that branch, so towncrier can't resolve it and aborts.
+          # The changelog hook compares against the event's base commit; a shallow
+          # checkout may not contain that commit or the merge base.
           fetch-depth: 0
-          # `.claude/skills/` and `.agents/skills/` symlink into skills/mattpocock/, a
-          # submodule; without this the broken-symlink hooks below fail on an empty dir.
-          submodules: true
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
       - name: Sync dependencies
         run: uv sync --locked
-      - name: Check lockfile
-        run: uv lock --check
-      - name: Check formatting
-        run: uv run ruff format --check .
-      - name: Lint
-        run: uv run ruff check .
-      - name: Type check
-        run: uv run ty check
       - name: Check repository hooks
+        env:
+          CHANGELOG_BASE: ${{ github.event_name == 'push' && github.event.before || github.event.pull_request.base.sha }}
+          CHANGELOG_PUSH: ${{ github.event_name == 'push' }}
         run: uv run prek run --all-files
       - name: Build distributions
         run: uv run python -m build --installer uv
@@ -60,7 +51,8 @@ jobs:
           mkdir -p /tmp/bare-suite
           printf 'def test_trivial() -> None:\n    assert True\n' > /tmp/bare-suite/test_trivial.py
           (cd /tmp/bare-suite && "$GITHUB_WORKSPACE/.venv-bare/bin/pytest" -q test_trivial.py \
-            --airflow-report-dir="$GITHUB_WORKSPACE/reports/bare")
+            --junit-xml="$GITHUB_WORKSPACE/reports/bare/pytest.xml" \
+            --log-file="$GITHUB_WORKSPACE/reports/bare/pytest.log" --log-file-level=DEBUG)
           (cd /tmp/bare-suite && "$GITHUB_WORKSPACE/.venv-bare/bin/pytest" -q --airflow-doctor | grep -F "No Airflow distribution is installed")
       - name: Smoke-test the wheel through the airflow3 extra
         # Every install snippet in the docs names the `airflow3` extra, yet the compat
@@ -74,7 +66,8 @@ jobs:
           mkdir -p /tmp/extra-suite
           printf 'import pytest\n\n\n@pytest.mark.db_test\ndef test_migrates() -> None:\n    assert True\n' > /tmp/extra-suite/test_extra.py
           (cd /tmp/extra-suite && "$GITHUB_WORKSPACE/.venv-extra/bin/pytest" -q test_extra.py \
-            --airflow-report-dir="$GITHUB_WORKSPACE/reports/extra")
+            --junit-xml="$GITHUB_WORKSPACE/reports/extra/pytest.xml" \
+            --log-file="$GITHUB_WORKSPACE/reports/extra/pytest.log" --log-file-level=DEBUG)
       - name: Upload wheel smoke reports
         # `always()` because a report from a failing run is the whole point;
         # `if-no-files-found: warn` because a run that died before configuration
@@ -92,8 +85,277 @@ jobs:
         run: uv run mkdocs build --strict
 
   compat:
-    name: Compat
-    uses: ./.github/workflows/compat.yml
+    name: >-
+      Compat / ${{ matrix.os || 'ubuntu-latest' }} /
+      Airflow ${{ matrix.airflow-version }} / Python ${{ matrix.python-version }}
+      ${{ matrix.dist != 'serial' && matrix.dist || '' }}${{ matrix.pytest-label }}${{ matrix.airflow-family == 'airflow2' && ' / consumer contract only' || '' }}
+    runs-on: ${{ matrix.os || 'ubuntu-latest' }}
+    timeout-minutes: 30
+    env:
+      PYTHON_VERSION: ${{ matrix.python-version }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - airflow-version: "3.1.0"
+            python-version: "3.11"
+          - airflow-version: "3.1.1"
+            python-version: "3.11"
+          - airflow-version: "3.1.2"
+            python-version: "3.11"
+          - airflow-version: "3.1.3"
+            python-version: "3.12"
+          - airflow-version: "3.1.5"
+            python-version: "3.13"
+          - airflow-version: "3.1.6"
+            python-version: "3.11"
+          - airflow-version: "3.1.7"
+            python-version: "3.11"
+          - airflow-version: "3.1.8"
+            python-version: "3.11"
+          - airflow-version: "3.1.8"
+            python-version: "3.12"
+          - airflow-version: "3.2.0"
+            python-version: "3.13"
+          - airflow-version: "3.2.1"
+            python-version: "3.13"
+          - airflow-version: "3.2.2"
+            python-version: "3.12"
+          - airflow-version: "3.3.0"
+            python-version: "3.12"
+          - airflow-version: "3.3.1"
+            python-version: "3.13"
+          - airflow-version: "3.3.2"
+            python-version: "3.13"
+          - airflow-version: "3.4.0"
+            python-version: "3.12"
+          - airflow-version: "3.4.1"
+            python-version: "3.14"
+          - airflow-version: "3.3.0"
+            python-version: "3.12"
+            pytest-spec: "pytest==8.0.0"
+            # Not cosmetic: this name is a required status check in the repo ruleset.
+            pytest-label: "/ pytest 8.0.0"
+          # The serial reference leg. `tests/test_db.py`'s `SERIAL_ONLY` tests and the
+          # `dag_ids=None` sweep in `tests/enduser/test_asset_scheduling.py` skip
+          # themselves on an xdist worker, so `clear_db`'s whole-database-reset paths
+          # reach the coverage union only from a serial run. the postgres job also
+          # runs them (`-m "compat or db_test or postgres"`, no `-n`) and uploads
+          # coverage, so this leg is not the sole contributor -- but it is the only one
+          # that does not need Docker, and it keeps an unburied serial signal for triaging
+          # a suspected parallelism artifact. Do not parallelize both.
+          - airflow-version: "3.3.0"
+            python-version: "3.14"
+            dist: serial
+          - airflow-version: "3.3.0"
+            python-version: "3.12"
+            os: macos-latest
+          - airflow-version: "3.3.0"
+            python-version: "3.12"
+            os: ubuntu-24.04-arm
+          # The Airflow 2.x tier (#25): certified releases per #41 and #139, on the
+          # Python each leg's constraints file targets. The ceiling is per release --
+          # 2.9+ reach 3.12, 2.7.3 and 2.8.4 cap at 3.11 and publish no 3.12 constraints
+          # file -- so the matrix is deliberately ragged. The legs run only
+          # `tests/enduser` -- the consumer
+          # contract, dual-family since #83 -- because the inner unit suite (`tests/`
+          # proper) exercises the plugin's own internals against 3.x-only modules at
+          # module scope and does not collect on 2.x; its 2.x branches are covered by
+          # fake probes on the 3.x legs, and the coverage job unions all of it.
+          - airflow-version: "2.11.2"
+            python-version: "3.12"
+            airflow-family: "airflow2"
+          # Same 2.11.2 leg under xdist (#43): gives the `ensure_database` warnings-context
+          # fix (unrelated to migration-strict mode, but found while spiking on it) live
+          # real-Airflow coverage on top of the mocked regression test in `test_plugin.py`.
+          # The 2.x tier is serial by default -- those legs finish in 1-2m, where a
+          # per-worker Airflow bootstrap costs more than xdist returns -- so this
+          # one asks for parallelism explicitly.
+          - airflow-version: "2.11.2"
+            python-version: "3.12"
+            airflow-family: "airflow2"
+            dist: "-n 2"
+          - airflow-version: "2.10.5"
+            python-version: "3.11"
+            airflow-family: "airflow2"
+          - airflow-version: "2.9.3"
+            python-version: "3.11"
+            airflow-family: "airflow2"
+          # The #139 reach-back legs: the last release of the 2.8 and 2.7 lines, both on
+          # 3.11 -- the highest interpreter either supports and what their constraints
+          # files target. Below 2.9 the FAB auth-manager models live in-tree at
+          # `airflow.auth.managers.fab.models`, so these legs are the only coverage of
+          # `_register_v2_orm_models`'s in-tree branch against real Airflow.
+          - airflow-version: "2.8.4"
+            python-version: "3.11"
+            airflow-family: "airflow2"
+          - airflow-version: "2.7.3"
+            python-version: "3.11"
+            airflow-family: "airflow2"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      # The one place a matrix entry turns into pytest arguments. A 3.x leg runs the whole
+      # outer suite under `-n auto --dist loadgroup`; `loadgroup` rather than xdist's
+      # default `load` because `pytest.mark.xdist_group` is inert under every other dist
+      # mode, and that marker is the mitigation `docs/internals/test-environments.md` and
+      # `docs/guide/ladder.md` hand contributors for same-`dag_id` and seeded-name contention.
+      # It is also what `plugin.py::_colocate_smoke_catalog_with_dag_bag` gates on. A 2.x leg
+      # runs the consumer contract serially, because
+      # those legs finish in 1-2m where a per-worker Airflow bootstrap costs more than the
+      # fan-out returns. `dist:` overrides that family default -- `serial` for no fan-out,
+      # or a literal flag like `-n 2`. Deriving here rather than restating per leg keeps a
+      # leg's entry down to the two axes that actually vary, and lets the run step and both
+      # artifact names read one set of outputs instead of re-deriving from `matrix.*`
+      # three times. Runs before anything that can fail so the `always()` report upload
+      # below always has a slug -- an empty one would collide across legs.
+      - name: Resolve leg arguments
+        id: leg
+        env:
+          AIRFLOW_FAMILY: ${{ matrix.airflow-family }}
+          DIST: ${{ matrix.dist }}
+          PYTEST_SPEC: ${{ matrix.pytest-spec }}
+          LEG_OS: ${{ matrix.os || 'ubuntu-latest' }}
+          AIRFLOW_VERSION: ${{ matrix.airflow-version }}
+        run: |
+          if [ "$AIRFLOW_FAMILY" = "airflow2" ]; then
+            paths="tests/enduser"
+            default_dist=""
+          else
+            paths=""
+            default_dist="-n auto --dist loadgroup"
+          fi
+          case "$DIST" in
+            "") args="$default_dist" ;;
+            serial) args="" ;;
+            *) args="$DIST" ;;
+          esac
+          slug="${LEG_OS}-${AIRFLOW_VERSION}-${PYTHON_VERSION}"
+          if [ -n "$DIST" ]; then
+            slug="${slug}-$(printf '%s' "$DIST" | tr -d ' -')"
+          fi
+          if [ -n "$PYTEST_SPEC" ]; then
+            slug="${slug}-pytest8"
+          fi
+          if [ -n "$paths" ]; then
+            slug="${slug}-enduser"
+          fi
+          {
+            printf 'pytest_args=%s\n' "$args"
+            printf 'pytest_paths=%s\n' "$paths"
+            printf 'slug=%s\n' "$slug"
+          } >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      # Shared by the three coverage legs: `musl` and `postgres` alias this script and
+      # differ only in `env`. POSIX `sh`, because the Alpine container has no bash.
+      - name: Create constrained environment
+        env:
+          AIRFLOW_VERSION: ${{ matrix.airflow-version }}
+          AIRFLOW_FAMILY: ${{ matrix.airflow-family }}
+          PYTEST_SPEC: ${{ matrix.pytest-spec }}
+          EXTRAS: xdist
+        run: &constrained-env |
+          uv venv --python "${BASE_PYTHON:-$PYTHON_VERSION}" .venv-ci
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+            "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
+            --output airflow-constraints.txt
+          if [ "${AIRFLOW_FAMILY:-}" = "airflow2" ]; then
+            # Two-pass install (#41): Airflow under its constraints first, then the
+            # plugin without them -- 2.x constraints pin pytest as low as 7.4.4,
+            # below the plugin's `pytest>=8` floor. pytest gets an explicit ceiling
+            # because no constraints file governs pass two; `pytest>=8,<9` is what
+            # certified the tier.
+            uv pip install --python .venv-ci/bin/python \
+              --constraint airflow-constraints.txt \
+              "apache-airflow==${AIRFLOW_VERSION}"
+            uv pip install --python .venv-ci/bin/python --editable ".[${EXTRAS}]" "pytest>=8,<9"
+          else
+            uv pip install --python .venv-ci/bin/python \
+              --constraint airflow-constraints.txt \
+              --editable ".[${EXTRAS}]" \
+              "apache-airflow-core==${AIRFLOW_VERSION}" \
+              "apache-airflow-providers-sqlite>=4.1,<5"
+          fi
+          if [ -n "${PYTEST_SPEC:-}" ]; then
+            uv pip install --python .venv-ci/bin/python "$PYTEST_SPEC"
+          fi
+          # The nested changelog tests exercise pytest-cov and towncrier.
+          uv export --locked --only-group dev --no-hashes | grep -E '^(coverage|pytest-cov|towncrier)==' > coverage-requirements.txt
+          uv pip install --python .venv-ci/bin/python -r coverage-requirements.txt
+      - name: Run tests
+        env:
+          COVERAGE_FILE: ${{ github.workspace }}/.coverage
+        run: >-
+          .venv-ci/bin/python -m coverage run -m pytest -v
+          --junit-xml="${{ github.workspace }}/reports/pytest.xml"
+          --log-file="${{ github.workspace }}/reports/pytest.log" --log-file-level=DEBUG
+          ${{ steps.leg.outputs.pytest_args }} ${{ steps.leg.outputs.pytest_paths }}
+      - name: Upload reports
+        # `always()` because a report from a failing leg is the whole point;
+        # `if-no-files-found: warn` because a leg that died before configuration
+        # leaves nothing behind, and a second red X would bury the real failure.
+        # Gated on the slug because `always()` also fires when checkout failed and
+        # `Resolve leg arguments` never ran -- an empty slug would collide across legs.
+        if: always() && steps.leg.outputs.slug
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-${{ steps.leg.outputs.slug }}
+          path: reports
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-${{ steps.leg.outputs.slug }}
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
+
+  musl:
+    name: Compat / alpine-musl / Airflow 3.3.0 / Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    container: python:3.12-alpine
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Install build prerequisites
+        run: apk add --no-cache build-base curl git libffi-dev
+      - name: Install uv
+        run: python -m pip install uv==0.14.0
+      - name: Create constrained environment
+        env:
+          AIRFLOW_VERSION: "3.3.0"
+          PYTHON_VERSION: "3.12"
+          # The container's own interpreter.
+          BASE_PYTHON: /usr/local/bin/python
+          EXTRAS: xdist
+        run: *constrained-env
+      - name: Run tests
+        env:
+          COVERAGE_FILE: ${{ github.workspace }}/.coverage
+        run: >-
+          .venv-ci/bin/python -m coverage run -m pytest -v
+          --junit-xml="${{ github.workspace }}/reports/pytest.xml"
+          --log-file="${{ github.workspace }}/reports/pytest.log" --log-file-level=DEBUG
+          -n auto --dist loadgroup
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-alpine-musl-3.3.0-3.12
+          path: reports
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Upload coverage data
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-alpine-musl-3.3.0-3.12
+          path: .coverage.*
+          include-hidden-files: true
+          if-no-files-found: error
 
   action-smoke:
     name: >-
@@ -125,15 +387,17 @@ jobs:
           python-version: ${{ matrix.python-version }}
           extra: ${{ matrix.extra }}
           working-directory: action/smoke-test
-          report-dir: ${{ github.workspace }}/reports
+          report-dir: ${{ github.workspace }}/reports/action's smoke
       - name: Run the smoke fixture through the provisioned interpreter
-        # No `--airflow-report-dir` here on purpose: the action's `report-dir`
+        # No report flags here on purpose: the action's `report-dir`
         # input already appended it to `PYTEST_ADDOPTS`, which is exactly the
-        # consumer path this job exists to prove. Until the release carrying the
-        # option is on PyPI, the action's own version probe skips the append and
-        # this job uploads nothing -- see the action's `report-dir` handling.
+        # consumer path this job exists to prove.
         working-directory: action/smoke-test
         run: ${{ steps.env.outputs.python-path }} -m pytest -v
+      - name: Verify action smoke reports
+        run: |
+          test -f "$GITHUB_WORKSPACE/reports/action's smoke/pytest.log"
+          test -f "$GITHUB_WORKSPACE/reports/action's smoke/pytest.xml"
       - name: Upload action smoke reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -156,23 +420,13 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
       - name: Create constrained environment
         env:
           AIRFLOW_VERSION: "3.3.0"
           PYTHON_VERSION: "3.12"
-        run: |
-          uv venv --python "$PYTHON_VERSION" .venv-ci
-          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
-            "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
-            --output airflow-constraints.txt
-          uv pip install --python .venv-ci/bin/python \
-            --constraint airflow-constraints.txt \
-            --editable ".[postgres,xdist]" \
-            "apache-airflow-core==${AIRFLOW_VERSION}" \
-            "apache-airflow-providers-sqlite>=4.1,<5"
-          uv pip install --python .venv-ci/bin/python coverage
-          .venv-ci/bin/python scripts/install_coverage_pth.py
+          EXTRAS: postgres,xdist
+        run: *constrained-env
       - name: Run tests
         # This leg buys real-integration confidence (FK-enforced `clear_db`
         # order, `dag_maker`/`run_ti`/`api_test` parity on a real server), not
@@ -182,12 +436,12 @@ jobs:
         # only this session's metadata database; the `runpytest_subprocess`
         # self-tests bootstrap their own inner sessions.
         env:
-          COVERAGE_PROCESS_START: ${{ github.workspace }}/pyproject.toml
           COVERAGE_FILE: ${{ github.workspace }}/.coverage
         run: >-
           .venv-ci/bin/python -m coverage run -m pytest -v
           --airflow-db-backend=postgres
-          --airflow-report-dir="${{ github.workspace }}/reports"
+          --junit-xml="${{ github.workspace }}/reports/pytest.xml"
+          --log-file="${{ github.workspace }}/reports/pytest.log" --log-file-level=DEBUG
           -m "compat or db_test or postgres"
       - name: Upload reports
         if: always()
@@ -209,7 +463,7 @@ jobs:
     name: Coverage
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    needs: [compat, postgres]
+    needs: [compat, musl, postgres]
     permissions:
       contents: write
       pull-requests: write
@@ -219,7 +473,7 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
       - name: Sync dependencies
         run: uv sync --locked
       - name: Download coverage data
@@ -228,7 +482,7 @@ jobs:
           pattern: coverage-*
           merge-multiple: true
       - name: Combine and report
-        # Every 3.x leg runs the full suite with fake-libc/windll probes; the three
+        # Every 3.x leg runs the full suite with fake-libc probes; the three
         # `airflow2` legs run only `tests/enduser` (the consumer contract -- labeled
         # `consumer contract only` in the checks list and `-enduser` in artifact
         # names), so the 100% bar holds as the UNION across legs, with the 2.x-only

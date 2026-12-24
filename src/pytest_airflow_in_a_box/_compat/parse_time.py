@@ -42,7 +42,7 @@ from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import resolve_capabilities
 from pytest_airflow_in_a_box._compat.database import ensure_database
-from pytest_airflow_in_a_box._compat.in_process import FakeSupervisorComms
+from pytest_airflow_in_a_box._compat.in_process import FakeSupervisorComms, _supervisor_comms
 from pytest_airflow_in_a_box._compat.seed import CONNECTION_FIELDS, open_seed_session
 
 if TYPE_CHECKING:
@@ -286,24 +286,6 @@ def _task_runner_module() -> Any:
     return task_runner
 
 
-def _reset_secret_cache() -> None:
-    """Empty Airflow's process-wide secrets cache, leaving it configured as before.
-
-    The cache is inert unless ``[secrets] use_cache`` is enabled, but a consumer who
-    enables it would otherwise carry one parse's resolved values into the next, which
-    is precisely the cross-test leak the seeding fixtures exist to prevent. ``reset``
-    alone sets the cache to None permanently, which would silently disable it for the
-    rest of the process -- including later task runs -- so ``init`` restores whatever
-    the configuration asks for. It is a no-op when the cache is off.
-    """
-
-    # Deferred to preserve bootstrap safety and avoid Airflow's module import cost.
-    from airflow.sdk.execution_time.cache import SecretCache
-
-    SecretCache.reset()
-    SecretCache.init()
-
-
 @contextmanager
 def parse_time_supervision(comms: ParseTimeComms | None) -> Generator[None]:
     """Answer Dag-parse-time Variable and Connection lookups for the enclosed block.
@@ -342,16 +324,10 @@ def parse_time_supervision(comms: ParseTimeComms | None) -> Generator[None]:
         yield
         return
 
-    _reset_secret_cache()
-    task_runner.SUPERVISOR_COMMS = comms
     try:
-        yield
+        with _supervisor_comms(task_runner, comms):
+            yield
     finally:
-        if previous_comms is absent:
-            del task_runner.SUPERVISOR_COMMS
-        else:
-            task_runner.SUPERVISOR_COMMS = previous_comms
-        _reset_secret_cache()
         # A read-only session failing to close is not worth losing a correctly parsed
         # DagBag over, and the caller wraps this whole block in its own construction
         # error, which would misreport a teardown failure as a parse failure.

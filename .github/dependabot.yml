@@ -1,19 +1,27 @@
 version: 2
 updates:
-  - package-ecosystem: pip
+  # `uv`, not `pip`: `pip` bumps `pyproject.toml` without `uv.lock`, so `uv sync --locked` fails.
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: weekly
     groups:
       python-development:
-        dependency-type: development
+        # `uv` does not support `dependency-type` here, so name the dev and docs tools.
+        patterns:
+          - "build"
+          - "mkdocs*"
+          - "prek"
+          - "pytest-cov"
+          - "pytest-xdist"
+          - "ruff"
+          - "towncrier"
+          - "ty"
+          - "uv"
+          - "uv-build"
     ignore:
       - dependency-name: "apache-airflow*"
   - package-ecosystem: github-actions
     directory: /
-    schedule:
-      interval: weekly
-  - package-ecosystem: docker
-    directory: /.devcontainer
     schedule:
       interval: weekly

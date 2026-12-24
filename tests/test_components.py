@@ -10,7 +10,6 @@ from airflow.executors.base_executor import BaseExecutor
 from airflow.listeners import hookimpl
 from airflow.plugins_manager import AirflowPlugin
 from airflow.policies import hookimpl as policy_hookimpl
-from airflow.providers.sqlite.get_provider_info import get_provider_info as _real_provider_info
 from airflow.sdk.bases.notifier import BaseNotifier
 from airflow.sdk.bases.xcom import BaseXCom
 from airflow.secrets.base_secrets import BaseSecretsBackend
@@ -520,56 +519,6 @@ def test_check_component_flags_a_plugin_missing_name() -> None:
     assert {problem.code for problem in report.problems} == {"plugin-name-missing"}
 
 
-def test_check_component_reports_no_problems_for_a_clean_provider() -> None:
-    """Accept the real, correctly configured `apache-airflow-providers-sqlite` provider.
-
-    Uses a real shipped provider rather than a local fixture: a fabricated
-    `get_provider_info` would need a `package-name` matching some real installed
-    distribution to pass `provider-package-name-mismatch`, and that distribution would
-    also need a real `apache_airflow_provider` entry point to pass
-    `provider-no-entry-point` -- properties only a real, already-published provider
-    package actually has.
-    """
-
-    report = check_component(_real_provider_info)
-
-    assert report.ok is True
-
-
-def test_check_component_names_a_provider_by_its_own_function_name() -> None:
-    """Name a provider report after the callable's own name, not `\"function\"`.
-
-    Regression test: `_as_type(component)` falls back to `type(component).__name__` for
-    a bare callable that is neither a class nor a built instance, which for every
-    real-world provider is the unhelpful, indistinguishable generic string `\"function\"`.
-    A class or instance is unaffected -- see `test_component_report_summary_lists_every_
-    problem` and the class-based tests above, none of which name-check `component_name`
-    because it was already correct for them.
-    """
-
-    report = check_component(_real_provider_info)
-
-    assert report.component_name == "get_provider_info"
-
-
-def test_check_component_flags_a_provider_info_schema_violation() -> None:
-    """Flag a `get_provider_info` callable missing schema-required fields.
-
-    Defined and called from this test module -- a sibling of `src/`, not a file the
-    editable install's own `.pth` root exposes -- so `_provider_owning_distribution`
-    cannot attribute it to any installed distribution, and the package-name-mismatch
-    and no-entry-point checks silently skip rather than firing on an unrelated,
-    incidental "distribution".
-    """
-
-    def get_provider_info() -> dict[str, Any]:
-        return {"package-name": "apache-airflow-providers-sqlite"}
-
-    report = check_component(get_provider_info, kind=ComponentKind.PROVIDER)
-
-    assert {problem.code for problem in report.problems} == {"provider-info-schema"}
-
-
 def test_check_component_classifies_by_kind_automatically() -> None:
     """Auto-detect a component's kind when none is given explicitly."""
 
@@ -582,7 +531,6 @@ def test_check_component_classifies_by_kind_automatically() -> None:
     assert check_component(_CleanSecretsBackend).ok is True
     assert check_component(_CleanPolicy).ok is True
     assert check_component(_CleanPlugin).ok is True
-    assert check_component(_real_provider_info).ok is True
 
 
 def test_check_component_forced_kind_overrides_classification() -> None:
@@ -675,4 +623,3 @@ def test_component_kind_values_are_stable_strings() -> None:
     assert ComponentKind.SECRETS_BACKEND.value == "secrets-backend"
     assert ComponentKind.POLICY.value == "policy"
     assert ComponentKind.PLUGIN.value == "plugin"
-    assert ComponentKind.PROVIDER.value == "provider"

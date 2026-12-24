@@ -510,7 +510,7 @@ def test_certified_core_cached_functions_table_matches_the_3_2_0_shape() -> None
     A real 3.2.0 install is not available in this environment; this fake reproduces
     the exact nine `@cache` functions read directly from the
     `apache-airflow-core==3.2.0` wheel's `airflow/plugins_manager.py` (see
-    PROVENANCE.md) -- the release whose missing `get_deadline_references_plugins` /
+    docs/PROVENANCE.md) -- the release whose missing `get_deadline_references_plugins` /
     `get_windows_plugins` previously hard-failed the strict symmetric-difference check.
     """
 
@@ -595,7 +595,7 @@ def test_verify_and_reset_module_globals_real_31_shape_matches_certified_table()
     """Verify the transcribed 3.1.0 certified names against a faithful fake of that shape.
 
     A real 3.1.x install is not available in this environment; this fake reproduces the
-    exact nineteen module-level globals `PROVENANCE.md` records reading directly from the
+    exact nineteen module-level globals `docs/PROVENANCE.md` records reading directly from the
     installed `apache-airflow-core==3.1.0` wheel, so the certified table itself -- not
     just this function's own mechanics -- gets exercised end to end.
     """
@@ -1183,7 +1183,7 @@ def test_live_plugin_list_module_globals_shape_loads_then_appends() -> None:
     """Resolve the 3.1.x `plugins` module global, loading it via `ensure_plugins_loaded`.
 
     The fake reproduces the 3.1.0 wheel's shape: `plugins` starts as None and
-    `ensure_plugins_loaded()` populates it (see PROVENANCE.md).
+    `ensure_plugins_loaded()` populates it (see docs/PROVENANCE.md).
     """
 
     module = _fake_globals_module({"plugins": None}, module_name="fake_31_plugins_manager")
@@ -1230,7 +1230,7 @@ def test_prepare_plugin_instance_copies_lists_shallowly_across_two_registrations
 
     from airflow.plugins_manager import AirflowPlugin
 
-    shared_view = {"url_route": "shared", "label": "shared"}
+    shared_view: Any = {"url_route": "shared", "label": "shared"}
 
     class _Plugin(AirflowPlugin):
         name = "sandbox_compat_test_plugin_shallow_copy"
@@ -1250,7 +1250,7 @@ def test_prepare_plugin_instance_copies_lists_shallowly_across_two_registrations
     assert prepared.external_views is not original_list
     assert prepared.external_views == [shared_view]
     assert prepared.external_views[0] is shared_view
-    prepared.external_views.remove(prepared.external_views[0])
+    prepared.external_views.pop(0)
     assert original_list == [shared_view]
 
     second = cast(_Plugin, compat_components._prepare_plugin_instance(_Plugin))
@@ -1465,7 +1465,7 @@ def _fake_executor_loader_module_v31() -> Any:
     """Build a fake module reproducing the flat 3.1.x `executor_loader.py` globals.
 
     Transcribed from the `apache-airflow-core==3.1.0`/`==3.1.8` wheels (identical
-    shape; see PROVENANCE.md): no `_per_team` suffixes, flat single-level dicts, and a
+    shape; see docs/PROVENANCE.md): no `_per_team` suffixes, flat single-level dicts, and a
     scalar-valued `_team_name_to_executors`.
 
     Returns:

@@ -18,11 +18,12 @@ from functools import partial
 from importlib import util as importlib_util
 from pathlib import Path
 from threading import Lock
+from typing import TYPE_CHECKING
 
 import pytest
-from sqlalchemy import create_engine, event
-from sqlalchemy.engine import Engine, make_url
-from sqlalchemy.exc import ArgumentError
+
+if TYPE_CHECKING:
+    from sqlalchemy.engine import Engine
 
 from pytest_airflow_in_a_box._compat.capabilities import sqlite_engine_override_reliable
 
@@ -223,6 +224,9 @@ def _configured_sqlite_path() -> Path | None:
         ValueError: The configured URL is missing, malformed, or not an absolute file URL.
     """
 
+    from sqlalchemy.engine import make_url
+    from sqlalchemy.exc import ArgumentError
+
     sql_alchemy_conn = os.environ.get(SQL_ALCHEMY_CONN_ENVIRONMENT_VARIABLE)
     if not sql_alchemy_conn:
         raise ValueError(
@@ -338,6 +342,9 @@ def install_legacy_sqlite_listener() -> None:
             configured_path=configured_path,
             statements=_pragma_statements(calculate_profile()),
         )
+        from sqlalchemy import event
+        from sqlalchemy.engine import Engine
+
         event.listen(Engine, "connect", listener)
         _LEGACY_SQLITE_LISTENER = listener
 
@@ -349,6 +356,9 @@ def _reset_legacy_sqlite_listener_for_testing() -> None:
     with _LEGACY_LISTENER_LOCK:
         if _LEGACY_SQLITE_LISTENER is None:
             return
+        from sqlalchemy import event
+        from sqlalchemy.engine import Engine
+
         event.remove(Engine, "connect", _LEGACY_SQLITE_LISTENER)
         _LEGACY_SQLITE_LISTENER = None
 
@@ -369,6 +379,9 @@ def create_metadata_engine(
     Returns:
         sqlalchemy.engine.Engine configured like Airflow's default engine.
     """
+
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.engine import make_url
 
     engine = create_engine(
         sql_alchemy_conn,

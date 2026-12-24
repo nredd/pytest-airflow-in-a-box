@@ -11,12 +11,13 @@ References:
 
 from __future__ import annotations
 
+import inspect
 import logging
 import os
 import re
 import sys
 from dataclasses import dataclass, fields
-from enum import Enum
+from enum import Enum, StrEnum
 from importlib import import_module, metadata
 from inspect import signature
 from typing import NoReturn
@@ -28,14 +29,14 @@ LOGGER = logging.getLogger(__name__)
 Release = tuple[int, int, int]
 
 
-class AirflowFamily(str, Enum):
+class AirflowFamily(StrEnum):
     """Closed set of Airflow distribution families, valued by distribution name."""
 
     V2 = "apache-airflow"
     V3 = "apache-airflow-core"
 
 
-class CertificationTier(str, Enum):
+class CertificationTier(StrEnum):
     """How the resolved capability contract was established.
 
     `CERTIFIED` means the installed release has a row in `_CERTIFIED_CAPABILITIES` and
@@ -45,6 +46,9 @@ class CertificationTier(str, Enum):
     no certified row exists to verify the observations against. See issue #212 for the
     probe-and-degrade contract.
     """
+
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
 
     CERTIFIED = "certified"
     PROBED = "probed"
@@ -84,6 +88,9 @@ SUPPORTED_RELEASES_BY_FAMILY: dict[AirflowFamily, tuple[Release, ...]] = {
         (3, 2, 2),
         (3, 3, 0),
         (3, 3, 1),
+        (3, 3, 2),
+        (3, 4, 0),
+        (3, 4, 1),
     ),
     AirflowFamily.V2: tuple(V2_MAX_PYTHON_BY_RELEASE),
 }
@@ -104,15 +111,15 @@ SUPPORTED_VERSIONS_V2 = tuple(
     for release in SUPPORTED_RELEASES_BY_FAMILY[AirflowFamily.V2]
 )
 # The floor of the Python range the 2.x family supports. 2.7.3 and 2.8.4 themselves
-# reach down to 3.8, but this package's own `requires-python` is `>=3.10`, so a running
+# reach down to 3.8, but this package's own `requires-python` is `>=3.11`, so a running
 # interpreter can never be below the floor and comparing against it would be dead code.
 # It is interpolated into the over-cap message so the reported range is the usable one.
 # The ceiling is per release -- see `V2_MAX_PYTHON_BY_RELEASE`.
-MIN_V2_PYTHON = (3, 10)
+MIN_V2_PYTHON = (3, 11)
 # This package's own supported CPython range for the Airflow 3.x family. Tied to
-# `pyproject.toml`: `requires-python = ">=3.10"` plus the 3.10-3.14 trove classifiers.
+# `pyproject.toml`: `requires-python = ">=3.11"` plus the 3.11-3.14 trove classifiers.
 # Bump these together with that metadata.
-MIN_V3_PYTHON = (3, 10)
+MIN_V3_PYTHON = (3, 11)
 MAX_V3_PYTHON = (3, 14)
 # The first Airflow 3.x release that applies the `create_metadata_engine` override from
 # `airflow_local_settings.py` reliably: 3.1.* and 3.2.0 import the module before
@@ -137,28 +144,44 @@ class AirflowCompatibilityError(RuntimeError):
     """Report an unsupported or structurally incompatible Airflow installation."""
 
 
-class DagBagLocation(str, Enum):
+class TaskInstanceStorage(Enum):
+    """How task-instance attempts are persisted."""
+
+    # One row per task instance, reused by every attempt.
+    SINGLE_ROW = "single-row"
+    # 3.4: a retry or clear archives the row and inserts a successor attempt.
+    PER_ATTEMPT = "per-attempt"
+
+
+class MappedExpansion(Enum):
+    """Airflow 3.x class owning scheduler-side mapped task expansion."""
+
+    TASK_MAP = "TaskMap.expand_mapped_task"
+    TASK_INSTANCE = "TaskInstance.expand_mapped_task"
+
+
+class DagBagLocation(StrEnum):
     """Closed set of certified canonical ``DagBag`` module locations."""
 
     MODELS = "airflow.models.dagbag"
     DAG_PROCESSING = "airflow.dag_processing.dagbag"
 
 
-class TaskInstanceRunner(str, Enum):
+class TaskInstanceRunner(StrEnum):
     """Closed set of certified task-instance execution entry points."""
 
     LEGACY_RUN = "TaskInstance.run"
     SDK_RUN_TASK = "airflow.sdk.definitions.dag._run_task"
 
 
-class _SerializedDagLocation(str, Enum):
+class _SerializedDagLocation(StrEnum):
     """Closed set of certified ``SerializedDAG`` module locations."""
 
     SERIALIZED_OBJECTS = "airflow.serialization.serialized_objects"
     DEFINITIONS = "airflow.serialization.definitions.dag"
 
 
-class AssetUniqueKeyLocation(str, Enum):
+class AssetUniqueKeyLocation(StrEnum):
     """Closed set of certified asset-condition unique-key module locations.
 
     3.1.x evaluates asset conditions against the SDK's own ``AssetUniqueKey``; 3.2
@@ -172,35 +195,28 @@ class AssetUniqueKeyLocation(str, Enum):
     SERIALIZATION = "airflow.serialization.definitions.assets"
 
 
-class DagRunInterface(str, Enum):
+class DagRunInterface(StrEnum):
     """Closed set of certified ``create_dagrun`` date-keyword interfaces."""
 
     EXECUTION_DATE = "execution_date"
     LOGICAL_DATE = "logical_date"
 
 
-class ApiSurface(str, Enum):
+class ApiSurface(StrEnum):
     """Closed set of certified REST API server entry points."""
 
     WEBSERVER = "airflow webserver"
     API_SERVER = "airflow api-server"
 
 
-class ParamsLocation(str, Enum):
-    """Closed set of certified params-validation module locations."""
-
-    MODELS = "airflow.models.param"
-    SDK = "airflow.sdk.definitions.param"
-
-
-class TimezoneLocation(str, Enum):
+class TimezoneLocation(StrEnum):
     """Closed set of certified timezone-helper module locations."""
 
     UTILS = "airflow.utils.timezone"
     SDK = "airflow.sdk.timezone"
 
 
-class SecretsResolution(str, Enum):
+class SecretsResolution(StrEnum):
     """Closed set of certified Variable and Connection resolution endpoints.
 
     Names how a lookup reaches storage when no supervisor process is running, which is
@@ -213,7 +229,7 @@ class SecretsResolution(str, Enum):
     SUPERVISOR_COMMS = "airflow.sdk.execution_time.task_runner.SUPERVISOR_COMMS"
 
 
-class ExecutorContract(str, Enum):
+class ExecutorContract(StrEnum):
     """Closed set of certified `BaseExecutor` attribute contracts.
 
     Names the certified attribute table `pytest_airflow_in_a_box.components.check_component`
@@ -228,7 +244,7 @@ class ExecutorContract(str, Enum):
     V3_3 = "3.3"
 
 
-class PluginsManagerShape(str, Enum):
+class PluginsManagerShape(StrEnum):
     """Closed set of certified `airflow.plugins_manager` cache mechanisms.
 
     Names the total 3.1 -> 3.2 API break in which the module-global cache Airflow's
@@ -247,7 +263,7 @@ class PluginsManagerShape(str, Enum):
     CACHED_FUNCTIONS = "cached-functions"
 
 
-class SharedModuleLoading(str, Enum):
+class SharedModuleLoading(StrEnum):
     """Closed set of certified `_get_grouped_entry_points` vendoring shapes.
 
     Names the 3.2+ double-vendoring of Airflow's entry-point discovery cache. Through
@@ -284,7 +300,6 @@ class AirflowCapabilities:
         has_dag_versioning: bool indicating DAG bundle/version models exist.
         dagrun_interface: DagRunInterface selecting the ``create_dagrun`` date keyword.
         api_surface: ApiSurface naming the REST API server entry point.
-        params_location: ParamsLocation naming the params-validation module.
         timezone_location: TimezoneLocation naming the timezone-helper module.
         secrets_resolution: SecretsResolution naming how a supervisor-free Variable or
             Connection lookup reaches storage.
@@ -318,6 +333,9 @@ class AirflowCapabilities:
             way `sdk_listener_manager_available` does, so a future release silently
             reverting the parameter is caught at `resolve_capabilities()` time rather
             than only inside a user's own conformance check output.
+        task_instance_storage: TaskInstanceStorage naming how attempts persist.
+        mapped_expansion: MappedExpansion | None naming the class that expands mapped
+            tasks; None on 2.x, where the operator expands itself.
         plugins_manager: PluginsManagerShape | None naming the certified
             `airflow.plugins_manager` cache mechanism; None on 2.x. Derived from
             `release` alone (the 3.1 -> 3.2 break applies uniformly), not independently
@@ -350,7 +368,6 @@ class AirflowCapabilities:
     has_dag_versioning: bool
     dagrun_interface: DagRunInterface
     api_surface: ApiSurface
-    params_location: ParamsLocation
     timezone_location: TimezoneLocation
     secrets_resolution: SecretsResolution
     max_python: tuple[int, int] | None
@@ -359,6 +376,8 @@ class AirflowCapabilities:
     executor_contract: ExecutorContract | None
     sdk_listener_manager_available: bool
     task_instance_mutation_hook_supports_dag_run: bool
+    task_instance_storage: TaskInstanceStorage
+    mapped_expansion: MappedExpansion | None
     plugins_manager: PluginsManagerShape | None
     shared_module_loading: SharedModuleLoading | None
     certification: CertificationTier = CertificationTier.CERTIFIED
@@ -436,6 +455,40 @@ def _shared_module_loading(release: Release) -> SharedModuleLoading:
     return SharedModuleLoading.DUPLICATED
 
 
+# 3.4 replaced one-row-per-instance storage, taking mapped expansion with it.
+PER_ATTEMPT_STORAGE_BREAK: Release = (3, 4, 0)
+
+
+def _task_instance_storage(release: Release) -> TaskInstanceStorage:
+    """Derive the certified attempt storage for one 3.x release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the certified base release.
+
+    Returns:
+        TaskInstanceStorage naming how attempts persist.
+    """
+
+    if release < PER_ATTEMPT_STORAGE_BREAK:
+        return TaskInstanceStorage.SINGLE_ROW
+    return TaskInstanceStorage.PER_ATTEMPT
+
+
+def _mapped_expansion(release: Release) -> MappedExpansion:
+    """Derive the certified mapped-expansion owner for one 3.x release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the certified base release.
+
+    Returns:
+        MappedExpansion naming the expanding class.
+    """
+
+    if release < PER_ATTEMPT_STORAGE_BREAK:
+        return MappedExpansion.TASK_MAP
+    return MappedExpansion.TASK_INSTANCE
+
+
 def _certify_v3(
     release: Release,
     *,
@@ -492,7 +545,6 @@ def _certify_v3(
         has_dag_versioning=True,
         dagrun_interface=DagRunInterface.LOGICAL_DATE,
         api_surface=ApiSurface.API_SERVER,
-        params_location=ParamsLocation.SDK,
         timezone_location=TimezoneLocation.SDK,
         secrets_resolution=SecretsResolution.SUPERVISOR_COMMS,
         max_python=None,
@@ -503,6 +555,8 @@ def _certify_v3(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
+        task_instance_storage=_task_instance_storage(release),
+        mapped_expansion=_mapped_expansion(release),
         plugins_manager=_plugins_manager_shape(release),
         shared_module_loading=_shared_module_loading(release),
     )
@@ -540,7 +594,6 @@ def _certify_v2(release: Release) -> AirflowCapabilities:
         has_dag_versioning=False,
         dagrun_interface=DagRunInterface.EXECUTION_DATE,
         api_surface=ApiSurface.WEBSERVER,
-        params_location=ParamsLocation.MODELS,
         timezone_location=TimezoneLocation.UTILS,
         secrets_resolution=SecretsResolution.METASTORE,
         max_python=V2_MAX_PYTHON_BY_RELEASE[release],
@@ -549,6 +602,8 @@ def _certify_v2(release: Release) -> AirflowCapabilities:
         executor_contract=None,
         sdk_listener_manager_available=False,
         task_instance_mutation_hook_supports_dag_run=False,
+        task_instance_storage=TaskInstanceStorage.SINGLE_ROW,
+        mapped_expansion=None,
         plugins_manager=None,
         shared_module_loading=None,
     )
@@ -639,6 +694,45 @@ _CERTIFIED_CAPABILITIES = (
             sdk_listener_manager_available=True,
             task_instance_mutation_hook_supports_dag_run=True,
         ),
+        (3, 3, 2): _certify_v3(
+            (3, 3, 2),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
+        (3, 4, 0): _certify_v3(
+            (3, 4, 0),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
+        (3, 4, 1): _certify_v3(
+            (3, 4, 1),
+            dag_bag_location=DagBagLocation.DAG_PROCESSING,
+            dag_bag_supports_include_examples=False,
+            task_instance_runner=TaskInstanceRunner.SDK_RUN_TASK,
+            refresh_from_task_supports_dag_run=True,
+            startup_details_supports_sentry=True,
+            runtime_task_instance_supports_queue=True,
+            asset_unique_key_location=AssetUniqueKeyLocation.SERIALIZATION,
+            executor_contract=ExecutorContract.V3_3,
+            sdk_listener_manager_available=True,
+            task_instance_mutation_hook_supports_dag_run=True,
+        ),
     }
 )
 _CERTIFIED_SERIALIZED_DAG_LOCATIONS = {
@@ -660,6 +754,9 @@ _CERTIFIED_SERIALIZED_DAG_LOCATIONS = {
     (3, 2, 2): _SerializedDagLocation.DEFINITIONS,
     (3, 3, 0): _SerializedDagLocation.DEFINITIONS,
     (3, 3, 1): _SerializedDagLocation.DEFINITIONS,
+    (3, 3, 2): _SerializedDagLocation.DEFINITIONS,
+    (3, 4, 0): _SerializedDagLocation.DEFINITIONS,
+    (3, 4, 1): _SerializedDagLocation.DEFINITIONS,
 }
 
 
@@ -705,7 +802,7 @@ class CertifiedCaches:
 # fixed, hand-verified fact about a release line Airflow will never again modify (3.1.x
 # is fully released and closed), transcribed by reading the installed
 # `apache-airflow-core==3.1.0` wheel's `airflow/plugins_manager.py` directly (see
-# PROVENANCE.md) -- `airflow.sdk.plugins_manager` does not exist at all on 3.1.x (the
+# docs/PROVENANCE.md) -- `airflow.sdk.plugins_manager` does not exist at all on 3.1.x (the
 # paired `apache-airflow-task-sdk==1.1.0` wheel ships no `plugins_manager.py`), hence the
 # empty SDK-side set. Verification for this row is PRESENCE-only (every certified name
 # must exist), not symmetric-difference: there is no future 3.1.x release that could add
@@ -739,7 +836,7 @@ CERTIFIED_CORE_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches
     PluginsManagerShape.CACHED_FUNCTIONS: CertifiedCaches(
         # The nine names present on every CACHED_FUNCTIONS release, transcribed from the
         # `apache-airflow-core==3.2.0` wheel's `airflow/plugins_manager.py` and
-        # re-verified against the installed 3.3.0; see PROVENANCE.md.
+        # re-verified against the installed 3.3.0; see docs/PROVENANCE.md.
         required=frozenset(
             {
                 "_get_plugins",
@@ -759,6 +856,10 @@ CERTIFIED_CORE_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches
             {
                 "get_deadline_references_plugins",  # added in 3.2.2
                 "get_windows_plugins",  # added in 3.3.0
+                "_applies_to_root_models",  # added in 3.4.0
+                "_get_extra_link_class_teams",  # added in 3.4.0
+                "get_scheduling_class_teams",  # added in 3.4.0
+                "get_ui_translations",  # added in 3.4.0
             }
         ),
     ),
@@ -767,11 +868,12 @@ CERTIFIED_SDK_PLUGINS_MANAGER_CACHES: dict[PluginsManagerShape, CertifiedCaches]
     PluginsManagerShape.MODULE_GLOBALS: CertifiedCaches(required=frozenset()),
     # All three names are present from `apache-airflow-task-sdk==1.2.0` (the wheel
     # paired with core 3.2.0, the first CACHED_FUNCTIONS release) onward; verified by
-    # reading that wheel's `airflow/sdk/plugins_manager.py` directly. See PROVENANCE.md.
+    # reading that wheel's `airflow/sdk/plugins_manager.py` directly. See docs/PROVENANCE.md.
     PluginsManagerShape.CACHED_FUNCTIONS: CertifiedCaches(
         required=frozenset(
             {"_get_plugins", "integrate_macros_plugins", "get_hook_lineage_readers_plugins"}
-        )
+        ),
+        optional=frozenset({"get_macro_plugin_teams"}),  # added in task-sdk 1.4.0
     ),
 }
 # `_get_grouped_entry_points` itself is byte-for-byte identical on every certified
@@ -799,14 +901,13 @@ _COMMON_REQUIRED_SYMBOLS = (
 )
 _V3_REQUIRED_SYMBOLS = (
     ("airflow.sdk", "DAG"),
-    ("airflow.sdk.definitions.param", "ParamsDict"),
     ("airflow.sdk.timezone", "utcnow"),
     ("airflow.models.dag_version", "DagVersion"),
     ("airflow.models.dagbundle", "DagBundleModel"),
     ("airflow.serialization.serialized_objects", "LazyDeserializedDAG"),
     # Defined in `serialized_objects` itself on 3.1.x and re-exported there from
     # `airflow.serialization.encoders`/`decoders` on 3.2+, so this one location is
-    # stable across every certified 3.x release; see PROVENANCE.md.
+    # stable across every certified 3.x release; see docs/PROVENANCE.md.
     ("airflow.serialization.serialized_objects", "encode_timetable"),
     ("airflow.serialization.serialized_objects", "decode_timetable"),
     ("airflow.sdk.execution_time.task_runner", "RuntimeTaskInstance"),
@@ -839,8 +940,6 @@ _V3_REQUIRED_SYMBOLS = (
 # (2026-08-14, #139); the surface Phase 2's fixture branches consume.
 _V2_REQUIRED_SYMBOLS = (
     ("airflow.models.dag", "DAG"),
-    ("airflow.models.param", "ParamsDict"),
-    ("airflow.exceptions", "ParamValidationError"),
     ("airflow.exceptions", "RemovedInAirflow3Warning"),
     ("airflow.exceptions", "AirflowProviderDeprecationWarning"),
     ("airflow.utils.timezone", "utcnow"),
@@ -855,6 +954,8 @@ _REQUIRED_SYMBOLS_BY_FAMILY = {
     AirflowFamily.V2: _COMMON_REQUIRED_SYMBOLS + _V2_REQUIRED_SYMBOLS,
     AirflowFamily.V3: _COMMON_REQUIRED_SYMBOLS + _V3_REQUIRED_SYMBOLS,
 }
+
+_FILE_LOAD_STAT_FIELDS = ("file", "duration", "dag_num", "task_num")
 
 _CAPABILITIES: AirflowCapabilities | None = None
 # `installed_certification()`'s process-lifetime cache; the flag distinguishes a cached
@@ -1227,34 +1328,6 @@ def _running_python() -> tuple[int, int]:
     return sys.version_info[:2]
 
 
-def max_v2_python(version: str) -> tuple[int, int]:
-    """Report the Python ceiling for one Airflow 2.x version string.
-
-    An uncertified or unparseable version falls back to the lowest ceiling any certified
-    release declares, which every certified release supports: the caller (the
-    `airflow-migration-diff` CLI) accepts an arbitrary `--airflow2-version`, and the
-    provisioned environment's own `resolve_capabilities()` is the authority that rejects
-    it. Guessing high would reintroduce exactly the failure this mapping exists to stop.
-
-    Parameters:
-        version: str containing an Airflow 2.x version, certified or not.
-
-    Returns:
-        tuple[int, int] containing the highest CPython `(major, minor)` that version
-        supports.
-    """
-
-    match = VERSION_PATTERN.fullmatch(version)
-    if match is None:
-        return min(V2_MAX_PYTHON_BY_RELEASE.values())
-    release = (
-        int(match.group("major")),
-        int(match.group("minor")),
-        int(match.group("patch")),
-    )
-    return V2_MAX_PYTHON_BY_RELEASE.get(release, min(V2_MAX_PYTHON_BY_RELEASE.values()))
-
-
 def _installed_v2_release(
     error: metadata.PackageNotFoundError,
 ) -> tuple[str, Release, AirflowFamily, CertificationTier]:
@@ -1485,6 +1558,56 @@ def _probe_dag_bag(version: str) -> tuple[DagBagLocation, object]:
     return DagBagLocation.DAG_PROCESSING, dag_bag
 
 
+def _probe_mapped_expansion(task_instance: object, version: str) -> MappedExpansion:
+    """Resolve the 3.x callable that expands mapped tasks.
+
+    Parameters:
+        task_instance: object containing the ORM TaskInstance class.
+        version: str reported by package metadata.
+
+    Returns:
+        MappedExpansion naming the class whose `expand_mapped_task` is callable.
+
+    Raises:
+        AirflowCompatibilityError: The selected callable is missing or unusable.
+    """
+
+    if hasattr(task_instance, "expand_mapped_task"):
+        expansion, owner = MappedExpansion.TASK_INSTANCE, task_instance
+    else:
+        expansion = MappedExpansion.TASK_MAP
+        owner = _resolve_symbol("airflow.models.taskmap", "TaskMap", version)
+    if not callable(getattr(owner, "expand_mapped_task", None)):
+        error = TypeError("resolved symbol is not callable")
+        _raise_compatibility_error(
+            version, "validating callable Airflow symbol", expansion.value, error
+        )
+    return expansion
+
+
+def _probe_file_load_stat(location: DagBagLocation, version: str) -> None:
+    """Require the ``FileLoadStat`` fields that `_compat.dagbag.file_load_stats` reads.
+
+    The shape is uniform across supported releases, so there is nothing to select between:
+    an installation missing any field is unsupported.
+
+    Parameters:
+        location: DagBagLocation naming the module that also declares ``FileLoadStat``.
+        version: str reported by package metadata.
+
+    Raises:
+        AirflowCompatibilityError: ``FileLoadStat`` is missing or lacks a required field.
+    """
+
+    stat = _resolve_symbol(location.value, "FileLoadStat", version)
+    missing = sorted(set(_FILE_LOAD_STAT_FIELDS) - set(getattr(stat, "_fields", ())))
+    if missing:
+        error = TypeError(f"missing fields {missing}")
+        _raise_compatibility_error(
+            version, "probing fields on", f"{location.value}.FileLoadStat", error
+        )
+
+
 def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
     """Resolve the canonical SerializedDAG location by capability.
 
@@ -1574,7 +1697,8 @@ def _probe_executor_contract(version: str) -> ExecutorContract:
             "airflow.executors.base_executor.BaseExecutor.sentry_integration",
             error,
         )
-    if hasattr(base_executor, "supports_connection_test"):
+    # Static lookup: 3.4 turned the flag into a descriptor that warns on access.
+    if inspect.getattr_static(base_executor, "supports_connection_test", None) is not None:
         return ExecutorContract.V3_3
     return ExecutorContract.V3_2
 
@@ -1713,6 +1837,8 @@ _PROBED_FIELD_LABELS: dict[str, str] = {
     "executor_contract": "BaseExecutor attribute contract",
     "sdk_listener_manager_available": "airflow.sdk.listener manager",
     "task_instance_mutation_hook_supports_dag_run": "task_instance_mutation_hook.dag_run",
+    "task_instance_storage": "TaskInstance attempt storage",
+    "mapped_expansion": "mapped task expansion",
 }
 
 
@@ -1729,8 +1855,7 @@ def _verify_contract(
     serialized-Dag location) are real runtime observations that can contradict the
     certified row. The family-derived fields (`family`, `has_task_sdk`,
     `uses_structlog`, `has_dag_versioning`, `dagrun_interface`, `api_surface`,
-    `params_location`, `timezone_location`, `secrets_resolution`) are computed from the
-    same family on both
+    `timezone_location`, `secrets_resolution`) are computed from the same family on both
     sides, so their comparison is a self-consistency guard, not a probe. `max_python`
     and `dag_requires_start_date` are release-derived rather than family-derived, but
     both sides read them from the same declaration (`V2_MAX_PYTHON_BY_RELEASE` and
@@ -1803,6 +1928,7 @@ def _resolve_uncached(
 
     is_v3 = family is AirflowFamily.V3
     dag_bag_location, dag_bag = _probe_dag_bag(installed_version)
+    _probe_file_load_stat(dag_bag_location, installed_version)
     task_instance = _resolve_symbol(
         "airflow.models.taskinstance", "TaskInstance", installed_version
     )
@@ -1838,6 +1964,12 @@ def _resolve_uncached(
             _probe_task_instance_mutation_hook_supports_dag_run(installed_version)
         )
     serialized_dag_location = _probe_serialized_dag(installed_version)
+    task_instance_storage = TaskInstanceStorage.SINGLE_ROW
+    mapped_expansion: MappedExpansion | None = None
+    if is_v3:
+        if hasattr(task_instance, "working_set"):
+            task_instance_storage = TaskInstanceStorage.PER_ATTEMPT
+        mapped_expansion = _probe_mapped_expansion(task_instance, installed_version)
 
     observed = AirflowCapabilities(
         release=release,
@@ -1862,7 +1994,6 @@ def _resolve_uncached(
             DagRunInterface.LOGICAL_DATE if is_v3 else DagRunInterface.EXECUTION_DATE
         ),
         api_surface=ApiSurface.API_SERVER if is_v3 else ApiSurface.WEBSERVER,
-        params_location=ParamsLocation.SDK if is_v3 else ParamsLocation.MODELS,
         timezone_location=TimezoneLocation.SDK if is_v3 else TimezoneLocation.UTILS,
         secrets_resolution=(
             SecretsResolution.SUPERVISOR_COMMS if is_v3 else SecretsResolution.METASTORE
@@ -1875,6 +2006,8 @@ def _resolve_uncached(
         task_instance_mutation_hook_supports_dag_run=(
             task_instance_mutation_hook_supports_dag_run
         ),
+        task_instance_storage=task_instance_storage,
+        mapped_expansion=mapped_expansion,
         plugins_manager=_plugins_manager_shape(release) if is_v3 else None,
         shared_module_loading=_shared_module_loading(release) if is_v3 else None,
         certification=tier,
@@ -1927,7 +2060,6 @@ __all__ = (
     "DagBagLocation",
     "DagRunInterface",
     "ExecutorContract",
-    "ParamsLocation",
     "PluginsManagerShape",
     "SecretsResolution",
     "SharedModuleLoading",

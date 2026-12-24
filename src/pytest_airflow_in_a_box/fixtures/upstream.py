@@ -1,10 +1,9 @@
-"""Upstream ``tests_common`` parity fixtures composed over ``dag_maker``.
+"""Upstream ``tests_common`` parity fixture composed over ``dag_maker``.
 
-Upstream Airflow's core unit tests request ``create_task_instance``,
-``create_dummy_dag``, and ``testing_dag_bundle`` by name; these fixtures mirror the
-upstream names, parameters, and defaults so such tests call them the same way
-(documented deviations live in the task-execution guide), and double as one-call
-conveniences for plugin users. Everything here is composition over
+Upstream Airflow's core unit tests request ``create_task_instance``
+by name; this fixture mirrors the upstream name, parameters, and defaults so such
+tests call it the same way (documented deviations live in the task-execution guide),
+and doubles as a one-call convenience for plugin users. It is composition over
 ``dag_maker`` and the compatibility layer -- no new persistence machinery.
 
 References:
@@ -20,16 +19,12 @@ from typing import TYPE_CHECKING, Any
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import ensure_database
-from pytest_airflow_in_a_box._compat.capabilities import require_v3
 from pytest_airflow_in_a_box._compat.dag import (
     UNSET,
     UnsetType,
     coerce_run_type,
     empty_operator_class,
-    ensure_shared_bundle,
 )
-from pytest_airflow_in_a_box.bootstrap import get_bootstrap_state
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -43,13 +38,9 @@ if TYPE_CHECKING:
     # runs `fixtures/__init__.py`, pulling in `fixtures/dag.py` and (transitively) this
     # module. Safe under `from __future__ import annotations`: every use below is a type
     # annotation, never evaluated at runtime.
-    from pytest_airflow_in_a_box.types import CreateDummyDag, CreateTaskInstance, DagMaker
+    from pytest_airflow_in_a_box.types import CreateTaskInstance, DagMaker
 
 LOGGER = logging.getLogger(__name__)
-
-# Upstream's shared bundle row: core unit tests bulk-write Dag metadata against this
-# exact name, and `DagModel.bundle_name` is a foreign key onto it.
-TESTING_BUNDLE_NAME = "testing"
 
 
 def _author_single_operator_dag(
@@ -97,71 +88,6 @@ def _author_single_operator_dag(
         for attr_name, attr_value in operator_attrs.items():
             setattr(operator, attr_name, attr_value)
     return dag, operator
-
-
-@pytest.fixture
-def create_dummy_dag(dag_maker: DagMaker) -> CreateDummyDag:
-    """Return an upstream-parity factory for one-``EmptyOperator`` Dags.
-
-    Parameters:
-        dag_maker: DagMaker owning persistence and cleanup for every authored Dag.
-
-    Returns:
-        pytest_airflow_in_a_box.types.CreateDummyDag authoring single-operator Dags.
-    """
-
-    def factory(
-        dag_id: str = "dag",
-        task_id: str = "op1",
-        task_display_name: str | None = None,
-        max_active_tis_per_dag: int = 16,
-        max_active_tis_per_dagrun: int | None = None,
-        pool: str = "default_pool",
-        executor_config: dict[str, Any] | None = None,
-        trigger_rule: str = "all_done",
-        on_success_callback: Callable[..., object] | None = None,
-        on_execute_callback: Callable[..., object] | None = None,
-        on_failure_callback: Callable[..., object] | None = None,
-        on_retry_callback: Callable[..., object] | None = None,
-        email: str | None = None,
-        with_dagrun_type: str | None = "scheduled",
-        **dag_kwargs: Any,
-    ) -> tuple[DAG, Any]:
-        """Author the Dag, persist it, and create its DagRun when requested.
-
-        Parameters mirror ``pytest_airflow_in_a_box.types.CreateDummyDag.__call__``.
-
-        Returns:
-            tuple[airflow.sdk.DAG, Any] containing the persisted authoring Dag and its
-            single ``EmptyOperator``.
-        """
-
-        dag, operator = _author_single_operator_dag(
-            dag_maker,
-            dag_id,
-            task_id,
-            operator_kwargs={
-                "task_display_name": task_display_name,
-                "max_active_tis_per_dag": max_active_tis_per_dag,
-                "max_active_tis_per_dagrun": max_active_tis_per_dagrun,
-                "pool": pool,
-                "executor_config": executor_config,
-                "trigger_rule": trigger_rule,
-                "on_success_callback": on_success_callback,
-                "on_execute_callback": on_execute_callback,
-                "on_failure_callback": on_failure_callback,
-                "on_retry_callback": on_retry_callback,
-                "email": email,
-            },
-            task=None,
-            operator_attrs={},
-            dag_kwargs=dag_kwargs,
-        )
-        if with_dagrun_type is not None:
-            dag_maker.create_dagrun(run_type=coerce_run_type(with_dagrun_type))
-        return dag, operator
-
-    return factory
 
 
 @pytest.fixture
@@ -298,29 +224,4 @@ def create_task_instance(dag_maker: DagMaker) -> CreateTaskInstance:
     return factory
 
 
-@pytest.fixture
-def testing_dag_bundle(request: pytest.FixtureRequest) -> None:
-    """Register the shared ``testing`` Dag bundle row upstream tests write against.
-
-    Idempotent and shared: the row is created once per metadata database and
-    deliberately never deleted afterward -- a conditional teardown delete would race
-    another ``pytest-xdist`` worker's in-flight ``DagModel.bundle_name`` reference,
-    and the database is disposable per run. Upstream's fixture of the same name
-    performs a refcount-guarded delete instead; the deviation is documented in the
-    fixture reference.
-
-    Parameters:
-        request: pytest.FixtureRequest containing bootstrap state.
-    """
-
-    require_v3(
-        "testing_dag_bundle",
-        "Airflow 2.x has no Dag bundle models, so there is no `dag_bundle` row to "
-        "register and no `DagModel.bundle_name` foreign key to satisfy. Drop the "
-        "fixture on the 2.x family.",
-    )
-    ensure_database(get_bootstrap_state(request.config).root)
-    ensure_shared_bundle(TESTING_BUNDLE_NAME)
-
-
-__all__ = ("create_dummy_dag", "create_task_instance", "testing_dag_bundle")
+__all__ = ("create_task_instance",)

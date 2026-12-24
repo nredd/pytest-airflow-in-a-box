@@ -7,7 +7,6 @@ its records through structlog where plain ``caplog`` cannot see them.
 References:
     https://docs.python.org/3/library/logging.config.html#logging.config.dictConfig
     https://docs.pytest.org/en/stable/how-to/logging.html
-    https://docs.pytest.org/en/stable/reference/reference.html#envvar-PYTEST_CURRENT_TEST
     https://www.structlog.org/en/stable/processors.html
 """
 
@@ -15,8 +14,6 @@ from __future__ import annotations
 
 import logging as stdlib_logging
 import logging.config as logging_config
-import os
-import re
 import threading
 from collections.abc import Callable, Iterable, MutableMapping
 from typing import Any, Protocol, cast
@@ -35,27 +32,6 @@ _LOGGING_CONFIG = cast(_LoggingConfigModule, logging_config)
 _LOCK = threading.RLock()
 _REAL_DICT_CONFIG: _DictConfig = _LOGGING_CONFIG.dictConfig
 _INSTALLED = False
-_CURRENT_TEST_STAGE_PATTERN = re.compile(r" \((?:setup|call|teardown)\)$")
-
-
-class TestContextFilter(stdlib_logging.Filter):
-    """Add the active pytest worker and test node ID to a log record."""
-
-    def filter(self, record: stdlib_logging.LogRecord) -> bool:
-        """Add pytest context to one log record.
-
-        Parameters:
-            record: logging.LogRecord receiving pytest context fields.
-
-        Returns:
-            bool indicating that the record should be emitted.
-        """
-
-        current_test = os.environ.get("PYTEST_CURRENT_TEST", "unknown")
-        test_name = _CURRENT_TEST_STAGE_PATTERN.sub("", current_test)
-        record.__dict__["worker_id"] = os.environ.get("PYTEST_XDIST_WORKER", "master")
-        record.__dict__["test_name"] = test_name
-        return True
 
 
 class StructlogCapture:
@@ -130,18 +106,6 @@ def _is_pytest_handler(handler: stdlib_logging.Handler) -> bool:
     return any(cls.__module__ == "_pytest.logging" for cls in type(handler).__mro__)
 
 
-def _ensure_context_filter(handler: stdlib_logging.Handler) -> None:
-    """Attach exactly one test-context filter to a pytest handler.
-
-    Parameters:
-        handler: logging.Handler receiving context fields.
-    """
-
-    if any(isinstance(item, TestContextFilter) for item in handler.filters):
-        return
-    handler.addFilter(TestContextFilter())
-
-
 def _reopen_file_handler(handler: stdlib_logging.Handler) -> None:
     """Reopen a pytest file handler closed by stdlib dictConfig.
 
@@ -171,7 +135,7 @@ def _reopen_file_handler(handler: stdlib_logging.Handler) -> None:
 
 
 def ensure_handlers(handlers: Iterable[stdlib_logging.Handler]) -> None:
-    """Idempotently attach active pytest handlers and their context filter.
+    """Idempotently attach active pytest handlers.
 
     Parameters:
         handlers: Iterable[logging.Handler] containing candidate root handlers.
@@ -182,7 +146,6 @@ def ensure_handlers(handlers: Iterable[stdlib_logging.Handler]) -> None:
         for handler in handlers:
             if not _is_pytest_handler(handler):
                 continue
-            _ensure_context_filter(handler)
             _reopen_file_handler(handler)
             if handler not in root_logger.handlers:
                 root_logger.addHandler(handler)
@@ -361,4 +324,4 @@ def _uninstall_structlog_capture_interceptor(capture: StructlogCapture) -> None:
         _REMOVE_STRUCTLOG_CAPTURE(capture)
 
 
-__all__ = ("StructlogCapture", "TestContextFilter", "ensure_handlers")
+__all__ = ("StructlogCapture", "ensure_handlers")

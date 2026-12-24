@@ -68,7 +68,6 @@ field under `Versions and capabilities`.
 
 ## Dag coverage
 - Dag folder: `/tmp/repo/dags`
-- Collection folder: not configured (`--collect-dag-folder` / `airflow_collect_dags_folder`)
 - NOT COVERED: the Dag folder sits outside every configured `--cov` source, so Dag files are silently missing from the report. Add it: `pytest --cov=/tmp/repo/dags --cov-report=term-missing`
 
 ## Per-test selection
@@ -84,12 +83,12 @@ field under `Versions and capabilities`.
 | --- | --- | --- |
 | **Storage** | The selected [storage-ladder](../internals/test-environments.md#the-isolated-airflow_home) rung and whether its filesystem is network-backed. `True` is expected only when an explicit network location was allowed or the writable fallback was unavoidable. | Pin a local base with `--airflow-home` when SQLite safety or retained logs matter. |
 | **`AIRFLOW_HOME` and database** | The exact disposable run root, selected `sqlite` or `postgres` tier, and database URL scheme. Credentials are never printed. | Check [database backend requirements](../internals/test-environments.md#the-disposable-metadata-database) when the tier is unexpected. |
-| **Airflow config overrides** | Every early `airflow_config` declaration, sorted by section and key. Credential-shaped keys containing `password`, `secret`, `key`, `token`, `conn`, or `url` show only the value length. | Compare the declarations with the [configuration grammar and ownership rules](ini-options.md#airflow_config). Runtime `airflow_config()` contexts and `airflow_configure` batches do not exist in this pre-test invocation. |
+| **Airflow config overrides** | Every early `airflow_config` declaration, sorted by section and key. Credential-shaped keys containing `password`, `secret`, `key`, `token`, `conn`, `url`, or `kwargs` show only the value length. | Compare the declarations with the [configuration grammar and ownership rules](ini-options.md#airflow_config). Runtime `airflow_config()` contexts and `airflow_configure` batches do not exist in this pre-test invocation. |
 | **Versions and capabilities** | Installed plugin, pytest, Python, and Airflow versions, followed by every resolved compatibility field. `unprobed on this family` means the capability does not apply to that Airflow family. | Interpret the fields through [Compatibility and certification](../internals/compat-layer.md#how-a-probe-works). |
 | **Executor** | The effective `core.executor`, including consumer overrides. For a comma-separated executor list, compatibility is judged from the first entry. | Use [session configuration](../guide/custom-components-wiring.md#session-configuration) to change the executor or select [Postgres](../internals/test-environments.md#the-disposable-metadata-database). |
 | **Migration-strict** | Whether Airflow 2-to-3 warning promotion is disabled, enabled on Airflow 2, or enabled where it is a no-op. | See [migration-strict mode](../guide/migration.md#migration-strict-mode). |
 | **Worker environment drift** | Whether an xdist worker or isolated child rejects inherited bootstrap-variable drift (`error`) or reinstalls the controller's values and warns (`repair`). | Keep `error` unless a foreign conftest or plugin cannot be changed; `repair` does not prevent a later mutation. See [environment ownership](../internals/test-environments.md#pytest-xdist-and-environment-ownership). |
-| **Dag coverage** | The resolved Dag folder, the independent per-file collection folder, pytest-cov activation, and whether an active source contains the Dag folder. | Use the verdict table below and the [Dag coverage guide](../guide/smoke-tests.md#dag-coverage). |
+| **Dag coverage** | The resolved Dag folder, pytest-cov activation, and whether an active source contains the Dag folder. | Use the verdict table below and the [Dag coverage guide](../guide/smoke-tests.md#dag-coverage). |
 | **Per-test selection** | Whether a testmon mode was requested and cached fixtures can invalidate dependency attribution. | Keep corpus consumers out of testmon runs; see [cached fixtures](fixtures.md#per-test-selection-and-cached-fixtures). |
 | **API server** | Always `Not started`: Doctor exits before a fixture can activate the lazy server. | Use the [REST API fixtures](../guide/rest-api.md) in a real test when server behavior is the subject. |
 
@@ -119,10 +118,6 @@ Doctor evaluates these outcomes in order:
 | `NOT MEASURABLE` | The resolved folder is the disposable bootstrap `dags/` fallback because no repository Dag folder was configured. | Set `--dag-folder` or `airflow_dags_folder`, then cover that path. Never cover the fallback. |
 | `NOT COVERED` | Coverage is active, but every source sits outside the resolved Dag folder. | Add the absolute path printed in the copy-pasteable command. |
 | `Dag folder covered by --cov=...` | A bare `--cov` or one configured source contains the Dag folder. | Coverage can measure Dag files; this does not prove that tests executed every line. |
-
-The collection-folder line is informational because per-file collection and coverage are
-separate mechanisms. A missing or invalid configured collection directory is rendered as
-`MISCONFIGURED` while the coverage diagnosis continues.
 
 ## Per-test selection
 

@@ -1,0 +1,206 @@
+name: Airflow canary
+
+on:
+  schedule:
+    - cron: "17 9 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: airflow-canary
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.12"
+
+jobs:
+  compat:
+    name: Latest Airflow / Python 3.12
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      airflow-version: ${{ steps.resolution.outputs.airflow-version }}
+      failure-stage: ${{ steps.classify.outputs.failure-stage }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        id: workflow-infrastructure
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      - name: Resolve newest supported Airflow release
+        id: resolution
+        run: |
+          set -euo pipefail
+          uv venv --python "$PYTHON_VERSION" .venv-resolve
+          uv pip install --python .venv-resolve/bin/python --no-deps \
+            "apache-airflow-core>=3.1,<4"
+          airflow_version=$(
+            .venv-resolve/bin/python -c \
+              'from importlib.metadata import version; print(version("apache-airflow-core"))'
+          )
+          printf 'airflow-version=%s\n' "$airflow_version" >> "$GITHUB_OUTPUT"
+      - name: Download matching Airflow constraints
+        id: constraints-download
+        env:
+          AIRFLOW_VERSION: ${{ steps.resolution.outputs.airflow-version }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --silent --show-error --retry 5 --retry-all-errors \
+            "https://github.com/apache/airflow/raw/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt" \
+            --output airflow-constraints.txt
+          # Airflow's constraints pin transitive dependencies but not core itself.
+          printf '\napache-airflow-core==%s\n' "$AIRFLOW_VERSION" >> airflow-constraints.txt
+      - name: Create constrained environment
+        id: installation
+        run: |
+          set -euo pipefail
+          uv venv --python "$PYTHON_VERSION" .venv-ci
+          uv pip install --python .venv-ci/bin/python \
+            --constraint airflow-constraints.txt \
+            --editable ".[xdist]" \
+            apache-airflow-core \
+            "apache-airflow-providers-sqlite>=4.1,<5"
+      - name: Record resolved package set
+        id: environment-capture
+        run: |
+          uv pip freeze --python .venv-ci/bin/python > resolved-packages.txt
+      - name: Upload resolved package set
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: airflow-canary-environment
+          path: resolved-packages.txt
+          retention-days: 7
+          if-no-files-found: error
+      - name: Run compatibility suite
+        id: compatibility-suite
+        run: |
+          .venv-ci/bin/python -m pytest -v -m compat \
+            --junit-xml="${GITHUB_WORKSPACE}/reports/pytest.xml" \
+            --log-file="${GITHUB_WORKSPACE}/reports/pytest.log" --log-file-level=DEBUG
+      - name: Probe certification tier and cache-name drift
+        id: certification-probe
+        # Deliberately red on every uncertified upstream release: since #212 users on
+        # a new release degrade gracefully instead of failing, so this probe -- not
+        # the compat suite -- is what turns "new Airflow shipped" into a filed issue
+        # before any user hits the degraded tier. Do not soften it. Runs AFTER the
+        # compat suite on purpose: a new release is uncertified by definition, and
+        # aborting before the suite would file an issue that says nothing about what
+        # the release actually broke.
+        run: |
+          .venv-ci/bin/python -c '
+          from pytest_airflow_in_a_box.certification import certification_probe_report
+          text, code = certification_probe_report()
+          print(text)
+          raise SystemExit(code)
+          '
+      - name: Upload compatibility suite reports
+        # The canary's whole job is telling us what a new Airflow broke, so the
+        # `pytest.log`/`pytest.xml` pair matters most on the failing run.
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: airflow-canary-reports
+          path: reports
+          retention-days: 7
+          if-no-files-found: warn
+      - name: Classify the failed stage
+        # Stage step ids are the stage names; a failure outside them is infrastructure.
+        id: classify
+        if: always()
+        env:
+          STEPS: ${{ toJSON(steps) }}
+        run: |
+          set -euo pipefail
+          failure_stage=$(jq --null-input --raw-output \
+            '[env.STEPS | fromjson | to_entries[] | select(.value.outcome == "failure" or .value.outcome == "cancelled") | .key][0] // "workflow-infrastructure"')
+          printf 'failure-stage=%s\n' "$failure_stage" >> "$GITHUB_OUTPUT"
+
+  report:
+    name: Report failure
+    if: ${{ always() && needs.compat.result == 'failure' }}
+    needs: compat
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Download resolved package set
+        id: download
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: airflow-canary-environment
+      - name: Record diagnostics
+        env:
+          AIRFLOW_VERSION: ${{ needs.compat.outputs.airflow-version || 'unresolved' }}
+          FAILURE_STAGE: ${{ needs.compat.outputs.failure-stage || 'workflow-infrastructure' }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}/attempts/${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          if [ ! -f resolved-packages.txt ]; then
+            printf '%s\n' 'No environment was available.' > resolved-packages.txt
+          fi
+
+          {
+            cat <<EOF
+          Airflow canary failed during \`${FAILURE_STAGE}\`.
+
+          - Airflow core: \`${AIRFLOW_VERSION}\`
+          - Python: \`${PYTHON_VERSION}\`
+          - Runner: \`${RUNNER_OS}\` / \`${RUNNER_ARCH}\`
+          - Workflow run: ${RUN_URL}
+
+          Resolved package set:
+          \`\`\`text
+          EOF
+            cat resolved-packages.txt
+            printf '%s\n' '```'
+          } > canary-report.md
+      - name: Upload failure diagnostics
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: airflow-canary-${{ needs.compat.outputs.airflow-version || 'unresolved' }}-python-${{ env.PYTHON_VERSION }}
+          path: |
+            canary-report.md
+            resolved-packages.txt
+          if-no-files-found: error
+      - name: File compatibility issue
+        env:
+          AIRFLOW_VERSION: ${{ needs.compat.outputs.airflow-version || 'unresolved' }}
+          FAILURE_STAGE: ${{ needs.compat.outputs.failure-stage || 'workflow-infrastructure' }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          marker="<!-- airflow-canary:${AIRFLOW_VERSION}:python-${PYTHON_VERSION} -->"
+          issue_title="Airflow canary failed: ${AIRFLOW_VERSION} / Python ${PYTHON_VERSION} (${FAILURE_STAGE})"
+          {
+            printf '%s\n\n' "$marker"
+            cat canary-report.md
+            printf '\nThis issue was created automatically by the weekly Airflow canary.\n'
+          } > issue-body.md
+
+          existing_issue=$(
+            gh api --paginate "repos/${GITHUB_REPOSITORY}/issues?state=open&per_page=100" |
+              jq --raw-output --slurp --arg marker "$marker" \
+                '[.[][] | select(.pull_request == null) | select(.body != null and (.body | contains($marker)))][0].number // empty'
+          )
+          if [ -n "$existing_issue" ]; then
+            gh issue edit "$existing_issue" --repo "$GITHUB_REPOSITORY" \
+              --title "$issue_title" --body-file issue-body.md
+            printf 'Updated open canary issue: #%s\n' "$existing_issue"
+            exit 0
+          fi
+
+          gh issue create \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "$issue_title" \
+            --body-file issue-body.md \
+            --label ci

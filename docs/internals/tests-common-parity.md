@@ -139,11 +139,11 @@ attributes such as `_time_restriction` are outside the plugin contract.
 [#261](https://github.com/nredd/pytest-airflow-in-a-box/issues/261) until consumer demand
 justifies its version-specific run-info handling.
 
-## Upstream one-call factories
+## Upstream one-call factory
 
-`create_task_instance` and `create_dummy_dag` match the parameters and defaults of the same
-fixtures in `tests_common.pytest_plugin`. Upstream-style calls therefore work unchanged. They
-are also the shortest path to a task instance when Dag content is irrelevant:
+`create_task_instance` matches the parameters and defaults of the same fixture in
+`tests_common.pytest_plugin`. Upstream-style calls therefore work unchanged. It is also the
+shortest path to a task instance when Dag content is irrelevant:
 
 ```python
 def test_one_call(create_task_instance):
@@ -153,10 +153,52 @@ def test_one_call(create_task_instance):
     assert ti.pool == "default_pool"
 ```
 
-Both compose `dag_maker`, which owns and cleans up their Dag, `DagRun`, and task-instance rows.
-They pass `**dag_kwargs`, including `serialized=`, through unchanged. On Airflow 3,
-`testing_dag_bundle` registers the shared `testing` bundle row used by upstream bulk metadata
-writes.
+It composes `dag_maker`, which owns and cleans up its Dag, `DagRun`, and task-instance rows,
+and passes `**dag_kwargs`, including `serialized=`, through unchanged.
+
+There is no `create_dummy_dag` fixture. Rewrite it onto `dag_maker`:
+
+```python
+def test_single_operator(dag_maker):
+    try:
+        from airflow.providers.standard.operators.empty import EmptyOperator
+    except ModuleNotFoundError:  # Airflow 2 without the standard provider
+        from airflow.operators.empty import EmptyOperator
+
+    with dag_maker("dag") as dag:
+        operator = EmptyOperator(task_id="op1")
+    dag_maker.create_dagrun(run_type="scheduled")
+
+    assert operator.task_id in dag.task_ids
+```
+
+Omit `create_dagrun` where upstream passed `with_dagrun_type=None`. Pass Dag arguments
+(`**dag_kwargs` upstream, such as `schedule=` or `serialized=`) to `dag_maker(...)`, and operator
+arguments to `EmptyOperator`. `create_dummy_dag` set two non-default operator values, so pass them
+if a test relies on them: `trigger_rule="all_done"` and `max_active_tis_per_dag=16`.
+
+There is no `testing_dag_bundle` fixture either. `dag_maker` registers its own bundle row.
+An Airflow 3 test writing metadata by hand against the `testing` bundle adds the row itself.
+The row is shared across xdist workers, so a lost insert race is success and nothing deletes it:
+
+```python
+import pytest
+
+
+@pytest.mark.requires_airflow3
+def test_testing_bundle(session):
+    from airflow.models.dagbundle import DagBundleModel
+    from sqlalchemy.exc import IntegrityError
+
+    if session.get(DagBundleModel, "testing") is None:
+        session.add(DagBundleModel(name="testing"))
+        try:
+            session.commit()
+        except IntegrityError:  # another worker inserted it first
+            session.rollback()
+
+    assert session.get(DagBundleModel, "testing") is not None
+```
 
 ## Deliberate deviations
 
@@ -164,9 +206,6 @@ These differences come from the plugin's persistence and xdist guarantees:
 
 - `create_task_instance` returns a plain ORM `TaskInstance`; `ti.task` is the authoring
   operator. It adds no `ti.run()` wrapper. Execute with `dag_maker.run_ti` or `run_task`.
-- `testing_dag_bundle` never deletes the shared row at teardown: a conditional delete would
-  race another `pytest-xdist` worker's in-flight `DagModel.bundle_name` reference, and the
-  per-run metadata database is disposable anyway.
 - `dag_maker(start_date=None)` disables the default start date. Upstream replaces `None` with
   `DEFAULT_DATE`.
 - For a non-manual run with `schedule=None`, the default `logical_date` falls back to the Dag's

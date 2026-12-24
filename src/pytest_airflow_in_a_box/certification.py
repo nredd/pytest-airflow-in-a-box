@@ -3,7 +3,7 @@
 The probe-and-degrade contract (issue #212) lets an uncertified Airflow 3.x release
 resolve by pure probing instead of hard-failing. This module is the surfacing half:
 `warn_if_airflow_uncertified` fires the once-per-session configure-time warning, and
-`certification_probe_report` builds the report the weekly `airflow-canary.yml` workflow
+`certification_probe_report` builds the report the weekly `canary.yml` workflow
 runs against the newest upstream release so certification work is filed before users
 ever hit the degraded tier.
 

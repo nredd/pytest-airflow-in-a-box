@@ -396,65 +396,6 @@ class DagMaker(Protocol):
         """
 
 
-class CreateDummyDag(Protocol):
-    """Author one single-``EmptyOperator`` Dag and, by default, a scheduled DagRun.
-
-    Mirrors upstream Airflow's ``tests_common.pytest_plugin.create_dummy_dag`` fixture
-    -- same name, parameters, and defaults -- so upstream-style tests call it the same
-    way (documented deviations live in the task-execution guide).
-    Composition over ``dag_maker``: the Dag, DagModel, and DagRun rows are owned and
-    cleaned up exactly as ``dag_maker``'s are. Use ``dag_maker`` directly when the
-    DagRun or the Dag's task graph needs to be anything but this single operator.
-    """
-
-    def __call__(
-        self,
-        dag_id: str = "dag",
-        task_id: str = "op1",
-        task_display_name: str | None = None,
-        max_active_tis_per_dag: int = 16,
-        max_active_tis_per_dagrun: int | None = None,
-        pool: str = "default_pool",
-        executor_config: dict[str, Any] | None = None,
-        trigger_rule: str = "all_done",
-        on_success_callback: Callable[..., object] | None = None,
-        on_execute_callback: Callable[..., object] | None = None,
-        on_failure_callback: Callable[..., object] | None = None,
-        on_retry_callback: Callable[..., object] | None = None,
-        email: str | None = None,
-        with_dagrun_type: str | None = "scheduled",
-        **dag_kwargs: Any,
-    ) -> tuple[DAG, Any]:
-        """Author the Dag, persist it, and create its DagRun when requested.
-
-        Parameters:
-            dag_id: str identifying the Dag. The upstream-parity default ``"dag"``
-                contends across concurrent tests on one metadata database exactly like
-                any repeated ``dag_id`` -- keep such tests on one ``pytest-xdist``
-                worker (``pytest.mark.xdist_group``) or pass explicit identifiers.
-            task_id: str identifying the single ``EmptyOperator``.
-            task_display_name: str | None containing the operator's display name.
-            max_active_tis_per_dag: int limiting concurrent instances per Dag.
-            max_active_tis_per_dagrun: int | None limiting concurrent instances per run.
-            pool: str naming the operator's pool.
-            executor_config: dict[str, Any] | None forwarded to the operator.
-            trigger_rule: str selecting the operator's trigger rule.
-            on_success_callback: Callable[..., object] | None operator success callback.
-            on_execute_callback: Callable[..., object] | None operator execute callback.
-            on_failure_callback: Callable[..., object] | None operator failure callback.
-            on_retry_callback: Callable[..., object] | None operator retry callback.
-            email: str | None containing the operator's notification address.
-            with_dagrun_type: str | None selecting the created DagRun's run type, or
-                ``None`` to skip DagRun creation entirely.
-            dag_kwargs: Any forwarded to the authoring ``DAG`` constructor -- operator
-                arguments beyond the ones above go through ``default_args``.
-
-        Returns:
-            tuple[airflow.sdk.DAG, Any] containing the persisted authoring Dag and its
-            single ``EmptyOperator``.
-        """
-
-
 class CreateTaskInstance(Protocol):
     """Create one TaskInstance, with its Dag and DagRun rows, in a single call.
 
@@ -507,10 +448,11 @@ class CreateTaskInstance(Protocol):
         """Author, persist, run-create, and return one refreshed task instance.
 
         Parameters:
-            logical_date: datetime.datetime | UnsetType | None overriding the DagRun's
-                current UTC logical date. An explicit ``None`` requests a run with no
-                logical date at all -- Airflow 3.x only; the 2.x family raises
-                ``ValueError``.
+            logical_date: datetime.datetime | UnsetType | None. Omission defaults to the
+                Dag's start date for manual runs, or the timetable's first date for
+                automated runs, falling back to the start date then current UTC. An
+                explicit ``None`` requests a run with no logical date on Airflow 3.x;
+                the 2.x family raises ``ValueError``.
             execution_date: datetime.datetime | UnsetType | None accepted as the
                 Airflow 2 spelling of ``logical_date``, exactly as upstream
                 ``tests_common`` preserves it: the value becomes the DagRun's
@@ -524,8 +466,9 @@ class CreateTaskInstance(Protocol):
                 when ``None`` exactly as upstream does -- Airflow then leaves its
                 column default (``queued``).
             state: str | None assigned to the task instance's state.
-            run_id: str | None containing an explicit run identifier, or ``None`` for
-                a derived collision-safe one.
+            run_id: str | None containing an explicit run identifier. ``None`` uses
+                ``test`` when ``run_type`` is omitted, or a timetable-generated id when
+                it is supplied.
             run_type: str | None overriding the DagRun's run type; ``None`` keeps the
                 fixture default (``manual``).
             data_interval: Any | None containing an explicit DagRun data interval.
@@ -1038,7 +981,6 @@ __all__ = (
     "CorpusDag",
     "CorpusDagFileStat",
     "CorpusTask",
-    "CreateDummyDag",
     "CreateTaskInstance",
     "DagCorpus",
     "DagMaker",

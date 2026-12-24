@@ -6,27 +6,23 @@ Airflow can find the component.
 
 | Production channel | Test with | Scope |
 | --- | --- | --- |
-| Airflow configuration | The matching pytest ini option | Session |
+| Airflow configuration | The `airflow_config` pytest ini option | Session |
 | Airflow plugins folder | `airflow_plugins_folder` | Session |
 | Installed distribution metadata | The installed package, or `airflow_isolated` while developing it | Isolated process |
 | Temporary registry entry | `airflow_components` | One test; not a production-discovery test |
 
 ## Session configuration
 
-Configure components that production selects through `airflow.cfg` before Airflow's first
-import:
-
-| Option | Production setting |
-| --- | --- |
-| `airflow_executor` | `[core] executor` |
-| `airflow_xcom_backend` | `[core] xcom_backend` |
-| `airflow_secrets_backend` | `[secrets] backend` |
-| `airflow_secrets_backend_kwargs` | `[secrets] backend_kwargs` |
+Declare components that production selects through `airflow.cfg` in
+[`airflow_config`](../reference/ini-options.md#airflow_config):
 
 ```ini
 [pytest]
-airflow_executor = tests.support.executors.FakeExecutor
-airflow_xcom_backend = tests.support.xcom.RecordingXCom
+airflow_config =
+    core.executor = tests.support.executors.FakeExecutor
+    core.xcom_backend = tests.support.xcom.RecordingXCom
+    secrets.backend = tests.support.secrets.FakeSecretsBackend
+    secrets.backend_kwargs = {"prefix": "test"}
 ```
 
 These settings must precede Airflow's first import. XCom backends are especially strict: the
@@ -82,8 +78,7 @@ surfaces, warns once, and still restores them after the test.
 Session configuration and plugins-folder discovery form the baseline. `airflow_components`
 adds a test overlay, then restores that baseline -- not an empty registry.
 
-`airflow_config` changes `conf.get()` but not live registries. If it and `airflow_executor`
-both set `core.executor`, the environment-backed `airflow_config` value wins. Prefer one.
+`airflow_config` changes `conf.get()` but not registries Airflow has already built.
 
 Configuration cannot select an alias registered later in one test. Pass the alias from
 `airflow_components.executor()` to
@@ -95,7 +90,9 @@ Install a real package into the test environment and assert that Airflow's manag
 Only this path verifies the entry points in the built package.
 
 Before packaging -- or for mutually exclusive distributions -- use `airflow_isolated` to create
-synthetic distribution metadata in a one-shot child:
+synthetic distribution metadata in a one-shot child. The returned provider information must
+use the marker's PEP 503-normalized `name` as its `package-name` (for example,
+`My_Provider` becomes `my-provider`):
 
 ```python
 import pytest

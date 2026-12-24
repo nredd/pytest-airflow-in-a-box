@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import sys
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy.exc import IntegrityError
@@ -20,6 +21,7 @@ from pytest_airflow_in_a_box._compat import dag as dag_module
 from pytest_airflow_in_a_box._compat.capabilities import (
     _CERTIFIED_CAPABILITIES,
     AirflowFamily,
+    TaskInstanceStorage,
     TimezoneLocation,
 )
 
@@ -129,11 +131,11 @@ def test_build_dag_supplies_a_start_date_below_2_8(monkeypatch: pytest.MonkeyPat
         ((2, 7, 3), None, {"schedule_interval": "@daily"}, False),
         ((2, 7, 3), None, {"timetable": object()}, False),
         ((2, 7, 3), None, {"schedule_interval": None, "timetable": None}, True),
-        ((2, 7, 3), None, {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}, False),
+        ((2, 7, 3), None, {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}, False),
         (
             (2, 7, 3),
             None,
-            {"default_args": {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}},
+            {"default_args": {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}},
             False,
         ),
         ((2, 7, 3), None, {"default_args": {}}, True),
@@ -588,7 +590,7 @@ def test_create_dag_run_v2_defaults_run_id_and_logical_date(
 
     fixed_now = object()
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
-    default_date = datetime(2016, 1, 1, tzinfo=timezone.utc)
+    default_date = datetime(2016, 1, 1, tzinfo=UTC)
 
     dag_run_stub = SimpleNamespace(id=81, task_instances=())
 
@@ -645,7 +647,7 @@ def test_create_dag_run_v2_derives_non_manual_defaults_from_the_timetable(
 
     fixed_now = object()
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
-    automated_date = datetime(2016, 2, 3, tzinfo=timezone.utc)
+    automated_date = datetime(2016, 2, 3, tzinfo=UTC)
 
     dag_run_stub = SimpleNamespace(id=82, task_instances=())
 
@@ -713,7 +715,7 @@ def test_create_dag_run_v2_non_manual_falls_back_to_now_without_a_schedule(
         monkeypatch: pytest.MonkeyPatch replacing the 2.x timezone module.
     """
 
-    fixed_now = datetime(2026, 8, 24, tzinfo=timezone.utc)
+    fixed_now = datetime(2026, 8, 24, tzinfo=UTC)
     created, record = _run_creation_fakes(monkeypatch, fixed_now)
 
     dag_run_stub = SimpleNamespace(id=83, task_instances=())
@@ -762,7 +764,7 @@ def test_create_dag_run_rejects_run_after_on_v2() -> None:
             record,
             run_id="run-1",
             logical_date=None,
-            run_after=datetime(2021, 5, 5, tzinfo=timezone.utc),
+            run_after=datetime(2021, 5, 5, tzinfo=UTC),
             start_date=None,
             dag_run_kwargs={},
         )
@@ -886,9 +888,19 @@ class _FakeV2CleanupSession:
         return None
 
     def get(self, model: Any, key: Any) -> Any:
+        """Return the fake row for one key.
+
+        Parameters:
+            model: object whose class name determines the fake row.
+            key: object naming the row.
+
+        Returns:
+            object standing in for the row.
+        """
+
         name = getattr(model, "__name__", str(model))
         if name == "DagRun":
-            return SimpleNamespace(kind=f"{name}:{key}", dag_id=self.run_dag_id)
+            return SimpleNamespace(kind=f"{name}:{key}", dag_id=self.run_dag_id, run_id="run")
         return SimpleNamespace(kind=f"{name}:{key}")
 
     def delete(self, row: Any) -> None:
@@ -902,6 +914,36 @@ class _FakeV2CleanupSession:
 
     def commit(self) -> None:
         self.committed = True
+
+
+@pytest.mark.parametrize("per_attempt_rows", [False, True])
+def test_archived_attempts_are_deleted_with_their_run(
+    monkeypatch: pytest.MonkeyPatch, per_attempt_rows: bool
+) -> None:
+    """Delete Airflow 3.4's archived attempts, which no run cascade reaches.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the model doubles.
+        per_attempt_rows: bool selecting the 3.4 `TaskInstance` shape.
+    """
+
+    storage = (
+        TaskInstanceStorage.PER_ATTEMPT if per_attempt_rows else TaskInstanceStorage.SINGLE_ROW
+    )
+    monkeypatch.setattr(
+        dag_module,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(task_instance_storage=storage),
+    )
+    delete = MagicMock()
+    monkeypatch.setattr("sqlalchemy.delete", delete)
+    session = MagicMock()
+
+    dag_module._delete_archived_attempts(session, "dag", "run")
+
+    assert session.execute.call_count == int(per_attempt_rows)
+    if per_attempt_rows:
+        delete.return_value.filter_by.assert_called_once_with(dag_id="dag", run_id="run")
 
 
 @pytest.mark.usefixtures("v2_capabilities")

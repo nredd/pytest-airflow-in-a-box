@@ -1,9 +1,9 @@
 """Collect an opt-in catalog of zero-boilerplate Dag smoke checks.
 
-Every item is synthesized directly on the pytest ``Session`` rather than anchored to a real file
-on disk, so the catalog carries no collection dependency on the user's project layout. Off unless
-``airflow_smoke``/``--airflow-smoke`` is enabled; collection cost is zero when disabled. Explicit
-file or node-ID positionals scope the run to those tests and drop the catalog; directory
+Every item is synthesized directly on the pytest ``Session`` and anchored to this module's
+source file, so the catalog carries no collection dependency on the user's project layout.
+Off unless ``airflow_smoke``/``--airflow-smoke`` is enabled; collection cost is zero when disabled.
+Explicit file or node-ID positionals scope the run to those tests and drop the catalog; directory
 positionals and arg-less runs keep it. An explicit ``-m`` expression that mentions ``smoke``
 and would select a real smoke item overrides that positional scoping.
 
@@ -15,10 +15,10 @@ References:
 
 from __future__ import annotations
 
+import argparse
 import copy
-import difflib
-import json
 import logging
+import os
 import re
 import time
 import warnings
@@ -41,12 +41,10 @@ from pytest_airflow_in_a_box.dagcorpus import (
     CorpusDag,
     DagCorpus,
     _parse_timeout,
-    _select_serialization_sample,
-    _serialization_sample_size,
     get_dag_corpus,
 )
 from pytest_airflow_in_a_box.fixtures.dagbag import _dag_folder
-from pytest_airflow_in_a_box.versioninflation import find_runtime_varying_dag_args
+from pytest_airflow_in_a_box.record import _is_recording_active
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
@@ -57,11 +55,48 @@ LOGGER = logging.getLogger(__name__)
 
 SMOKE_ENABLED_KEY = pytest.StashKey[bool]()
 SERIALIZED_DAG_CACHE_KEY = pytest.StashKey[dict[str, "SerializedDagEntry"]]()
-DEFAULT_OWNER = "airflow"
-RUN_DEPENDENT_SERIALIZED_DAG_KEYS = frozenset(
-    {"_processor_dags_folder", "fileloc", "relative_fileloc"}
-)
 SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
+
+# TODO(redd): Delete these and `reject_removed_options` after one release,
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/406
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/415
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/421
+_REPLACED_INI_OPTIONS: Final[dict[str, str]] = {
+    "airflow_executor": "declare `core.executor` in `airflow_config`",
+    "airflow_xcom_backend": "declare `core.xcom_backend` in `airflow_config`",
+    "airflow_secrets_backend": "declare `secrets.backend` in `airflow_config`",
+    "airflow_secrets_backend_kwargs": "declare `secrets.backend_kwargs` in `airflow_config`",
+    "airflow_environments": "use `pytest.mark.skipif`",
+    "airflow_collect_dags_folder": "run `--airflow-smoke --dag-folder=PATH`",
+}
+_REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
+    "airflow_dag_snapshot_dir",
+    "airflow_dag_id_pattern",
+    "airflow_required_dag_tags",
+    "airflow_forbid_default_owner",
+    "airflow_forbid_unbounded_expand",
+    "airflow_forbid_runtime_varying_dag_args",
+    "airflow_dag_bag_fanout",
+    "airflow_dag_bag_fanout_workers",
+    "airflow_dag_bag_fanout_min_files",
+    "airflow_dag_bag_fanout_timeout",
+    "airflow_serialization_sample_size",
+    "airflow_serialization_sample_seed",
+)
+_UNSET: Final[object] = object()
+_REMOVED_FLAGS: Final[tuple[str, ...]] = (
+    "--airflow-smoke-update",
+    "--airflow-dag-bag-fanout",
+)
+_REMOVED_SMOKE_ITEMS: Final[tuple[str, ...]] = (
+    "test_dag_serialization_snapshot",
+    "test_dag_id_pattern",
+    "test_required_dag_tags",
+    "test_forbid_default_owner",
+    "test_no_unbounded_expand",
+    "test_no_runtime_varying_dag_args",
+)
 
 
 @dataclass(frozen=True)
@@ -75,19 +110,6 @@ class PoolSeed:
 
     name: str
     slots: int
-
-
-@dataclass(frozen=True)
-class _SnapshotPayload:
-    """Resolved `test_dag_serialization_snapshot` configuration.
-
-    Parameters:
-        snapshot_dir: pathlib.Path containing the committed snapshot directory.
-        update: bool indicating whether to regenerate rather than diff snapshots.
-    """
-
-    snapshot_dir: Path
-    update: bool
 
 
 class SlowDagParseWarning(RuntimeWarning):
@@ -205,49 +227,10 @@ def register_options(parser: pytest.Parser) -> None:
         default="0.75",
     )
     parser.addini(
-        "airflow_dag_id_pattern",
-        "Regex every collected dag_id must match, checked by the smoke catalog.",
-        default="",
-    )
-    parser.addini(
-        "airflow_required_dag_tags",
-        "Tags every collected Dag must carry, checked by the smoke catalog.",
-        type="linelist",
-        default=[],
-    )
-    parser.addini(
         "airflow_smoke_disable",
         "Bundled smoke item names to drop from the catalog (e.g. `test_schedule_sanity`).",
         type="linelist",
         default=[],
-    )
-    parser.addini(
-        "airflow_forbid_default_owner",
-        "Fail Dags whose tasks are owned by the stock `airflow` owner.",
-        type="bool",
-        default=False,
-    )
-    group.addoption(
-        "--airflow-smoke-update",
-        action="store_true",
-        default=None,
-        dest="airflow_smoke_update",
-        help="Regenerate committed Dag serialization snapshots instead of diffing them.",
-    )
-    parser.addini(
-        "airflow_dag_snapshot_dir",
-        "Directory of committed Dag serialization snapshots, checked by the smoke catalog.",
-        default="",
-    )
-    parser.addini(
-        "airflow_serialization_sample_size",
-        "Number of Dags the serialization smoke checks cover; 0 covers every Dag.",
-        default="0",
-    )
-    parser.addini(
-        "airflow_serialization_sample_seed",
-        "Seed for deterministic selection of the serialization smoke sample.",
-        default="0",
     )
     parser.addini(
         "airflow_forbid_top_level_variable_access",
@@ -258,13 +241,6 @@ def register_options(parser: pytest.Parser) -> None:
     parser.addini(
         "airflow_forbid_top_level_io",
         "Fail Dag files that call into known I/O modules at import time.",
-        type="bool",
-        default=True,
-    )
-    parser.addini(
-        "airflow_forbid_runtime_varying_dag_args",
-        "Fail Dag files passing runtime-varying values (datetime.now, uuid4, ...) to Dag or "
-        "task constructors.",
         type="bool",
         default=True,
     )
@@ -280,40 +256,76 @@ def register_options(parser: pytest.Parser) -> None:
         type="bool",
         default=False,
     )
-    parser.addini(
-        "airflow_forbid_unbounded_expand",
-        "Fail mapped tasks expanding over runtime data without max_active_tis_per_dag.",
-        type="bool",
-        default=False,
-    )
-    group.addoption(
-        "--airflow-dag-bag-fanout",
-        action="store_true",
-        default=None,
-        dest="airflow_dag_bag_fanout",
-        help="Fan the smoke corpus's Dag parse out across subprocess workers.",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout",
-        "Fan the smoke corpus's Dag parse out across subprocess workers for large corpora.",
-        type="bool",
-        default=False,
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_workers",
-        "Subprocess worker count for Dag bag fan-out; 0 auto-selects a CPU-based default.",
-        default="0",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_min_files",
-        "Minimum discovered Dag file count below which fan-out is skipped even when enabled.",
-        default="200",
-    )
-    parser.addini(
-        "airflow_dag_bag_fanout_timeout",
-        "Seconds the whole Dag bag fan-out may take before falling back to a serial parse.",
-        default="600",
-    )
+    # Registered so pytest reads them from ini files and `-o` alike; see
+    # `reject_removed_options`.
+    for name in (*_REMOVED_INI_OPTIONS, *_REPLACED_INI_OPTIONS):
+        parser.addini(name, "Removed; setting it is an error.", default=_UNSET)
+    for flag in _REMOVED_FLAGS:
+        group.addoption(flag, action="store_true", help=argparse.SUPPRESS)
+
+
+def _ini_is_set(config: pytest.Config, name: str) -> bool:
+    """Report whether a removed ini option is configured anywhere.
+
+    Parameters:
+        config: pytest.Config containing the parsed command line and ini files.
+        name: str naming an ini option registered with the `_UNSET` default.
+
+    Returns:
+        bool indicating whether an ini file or `-o` sets the option.
+    """
+
+    try:
+        return config.getini(name) is not _UNSET
+    except (pytest.UsageError, TypeError):
+        # A native TOML value of another type fails conversion, so it is set;
+        # pytest 9.0 raises a bare `TypeError` there.
+        return True
+
+
+def reject_removed_options(config: pytest.Config) -> None:
+    """Fail loudly on leftover configuration of a removed option.
+
+    Runs whether or not the catalog is enabled, so a stale setting never silently stops
+    enforcing what it used to.
+
+    Parameters:
+        config: pytest.Config containing the parsed command line and ini files.
+
+    Raises:
+        pytest.UsageError: A removed ini key, flag, or `airflow_smoke_disable` name is set.
+
+    References:
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/406
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/415
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/421
+    """
+
+    leftovers = [
+        f"ini option `{name}`" for name in _REMOVED_INI_OPTIONS if _ini_is_set(config, name)
+    ]
+    leftovers += [
+        f"flag `{flag}`"
+        for flag in _REMOVED_FLAGS
+        if config.getoption(flag.lstrip("-").replace("-", "_"))
+    ]
+    leftovers += [
+        f"ini option `{name}` ({replacement})"
+        for name, replacement in _REPLACED_INI_OPTIONS.items()
+        if _ini_is_set(config, name)
+    ]
+    disabled = config.getini("airflow_smoke_disable")
+    leftovers += [
+        f"`airflow_smoke_disable` name `{name}`"
+        for name in _REMOVED_SMOKE_ITEMS
+        if name in disabled
+    ]
+    if leftovers:
+        raise pytest.UsageError(
+            f"Delete removed configuration: {', '.join(leftovers)}; see the changelog for "
+            "replacements"
+        )
 
 
 def _smoke_enabled(config: pytest.Config) -> bool:
@@ -467,51 +479,6 @@ def _slowpoke_ratio(config: pytest.Config) -> float:
     return ratio
 
 
-def _dag_id_pattern(config: pytest.Config) -> re.Pattern[str] | None:
-    """Read and compile the required ``dag_id`` naming pattern.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_id_pattern`` ini value.
-
-    Returns:
-        re.Pattern[str] | None containing the compiled pattern, or ``None`` when unset.
-
-    Raises:
-        pytest.UsageError: The ini value is not a string or is not a valid regex.
-    """
-
-    value: object = config.getini("airflow_dag_id_pattern")
-    if not isinstance(value, str):
-        raise pytest.UsageError("Ini option `airflow_dag_id_pattern` must be a string")
-    if not value:
-        return None
-    try:
-        return re.compile(value)
-    except re.error as error:
-        raise pytest.UsageError(
-            f"Ini option `airflow_dag_id_pattern` must be a valid regex: '{value}': {error}"
-        ) from error
-
-
-def _required_dag_tags(config: pytest.Config) -> frozenset[str]:
-    """Read the tags every collected Dag must carry.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_required_dag_tags`` ini value.
-
-    Returns:
-        frozenset[str] containing the required tags; empty when the policy is off.
-
-    Raises:
-        pytest.UsageError: The ini value is not a list of strings.
-    """
-
-    lines: object = config.getini("airflow_required_dag_tags")
-    if not isinstance(lines, list) or any(not isinstance(line, str) for line in lines):
-        raise pytest.UsageError("Ini option `airflow_required_dag_tags` must be a list of tags")
-    return frozenset(lines)
-
-
 def _disabled_smoke_items(config: pytest.Config) -> frozenset[str]:
     """Read the bundled smoke item names dropped from the catalog.
 
@@ -537,25 +504,6 @@ def _disabled_smoke_items(config: pytest.Config) -> frozenset[str]:
             f"{sorted(unknown)}; must be a subset of {sorted(_SMOKE_ITEM_NAMES)}"
         )
     return disabled
-
-
-def _smoke_serialization_needed(config: pytest.Config) -> bool:
-    """Report whether any still-collected item requires a serialized Dag.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_smoke_disable`` and
-            ``airflow_dag_snapshot_dir`` ini values.
-
-    Returns:
-        bool indicating whether the corpus builder must call the Airflow DAG serializer.
-    """
-
-    disabled = _disabled_smoke_items(config)
-    if "test_dag_serialization_roundtrip" not in disabled:
-        return True
-    if "test_schedule_sanity" not in disabled:
-        return True
-    return _snapshot_dir(config) is not None and "test_dag_serialization_snapshot" not in disabled
 
 
 def _pool_seeds(config: pytest.Config) -> tuple[PoolSeed, ...]:
@@ -618,22 +566,6 @@ def _bool_ini(config: pytest.Config, name: str) -> bool:
     return value
 
 
-def _forbid_default_owner(config: pytest.Config) -> bool:
-    """Read whether tasks owned by Airflow's stock default owner should fail.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_default_owner`` ini value.
-
-    Returns:
-        bool indicating whether the policy is active.
-
-    Raises:
-        pytest.UsageError: The ini value is not a boolean.
-    """
-
-    return _bool_ini(config, "airflow_forbid_default_owner")
-
-
 def _forbid_top_level_variable_access(config: pytest.Config) -> bool:
     """Read whether import-time Variable and Connection lookups should fail.
 
@@ -665,23 +597,6 @@ def _forbid_top_level_io(config: pytest.Config) -> bool:
     """
 
     return _bool_ini(config, "airflow_forbid_top_level_io")
-
-
-def _forbid_runtime_varying_dag_args(config: pytest.Config) -> bool:
-    """Read whether runtime-varying Dag/task constructor arguments should fail.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_runtime_varying_dag_args``
-            ini value.
-
-    Returns:
-        bool indicating whether the check is active.
-
-    Raises:
-        pytest.UsageError: The ini value is not a boolean.
-    """
-
-    return _bool_ini(config, "airflow_forbid_runtime_varying_dag_args")
 
 
 def _top_level_io_modules(config: pytest.Config) -> tuple[str, ...]:
@@ -729,88 +644,26 @@ def _forbid_catchup(config: pytest.Config) -> bool:
     return _bool_ini(config, "airflow_forbid_catchup")
 
 
-def _forbid_unbounded_expand(config: pytest.Config) -> bool:
-    """Read whether uncapped runtime-data ``expand()`` tasks should fail.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_unbounded_expand`` ini value.
-
-    Returns:
-        bool indicating whether the check is active.
-
-    Raises:
-        pytest.UsageError: The ini value is not a boolean.
-    """
-
-    return _bool_ini(config, "airflow_forbid_unbounded_expand")
-
-
-def _snapshot_dir(config: pytest.Config) -> Path | None:
-    """Resolve the committed Dag serialization snapshot directory.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_snapshot_dir`` ini value.
-
-    Returns:
-        pathlib.Path | None containing the resolved directory, or ``None`` when unset.
-
-    Raises:
-        pytest.UsageError: The ini value is not a string.
-    """
-
-    value: object = config.getini("airflow_dag_snapshot_dir")
-    if not isinstance(value, str):
-        raise pytest.UsageError("Ini option `airflow_dag_snapshot_dir` must be a path string")
-    if not value:
-        return None
-    path = Path(value)
-    return path if path.is_absolute() else config.rootpath / path
-
-
-def _smoke_update(config: pytest.Config) -> bool:
-    """Read whether the snapshot policy should regenerate rather than diff.
-
-    Parameters:
-        config: pytest.Config containing the ``--airflow-smoke-update`` option value.
-
-    Returns:
-        bool indicating whether committed snapshots should be overwritten.
-    """
-
-    return bool(config.getoption("airflow_smoke_update"))
-
-
-def _normalize_serialized_dag(encoded: dict[str, Any]) -> dict[str, Any]:
-    """Strip run-dependent, checkout-path-sensitive keys from a serialized Dag.
-
-    Parameters:
-        encoded: dict[str, Any] returned by ``serialize_dag``.
-
-    Returns:
-        dict[str, Any] with every run-dependent key removed.
-    """
-
-    return {
-        key: value
-        for key, value in encoded.items()
-        if key not in RUN_DEPENDENT_SERIALIZED_DAG_KEYS
-    }
+_CORPUS_TIMEOUT_KEY = pytest.StashKey[float]()
 
 
 def _corpus_timeout(config: pytest.Config) -> float:
     """Scale the per-file parse timeout by the Dag folder's file count.
 
     Parameters:
-        config: pytest.Config containing plugin options and ini values.
+        config: pytest.Config containing plugin options and ini values, and caching
+            the result so the Dag folder is walked once per session.
 
     Returns:
         float containing the corpus-wide item timeout in seconds.
     """
 
-    timeout = _parse_timeout(config)
-    folder = _dag_folder(config)
-    file_count = max(1, len(list(folder.rglob("*.py")))) if folder.is_dir() else 1
-    return timeout * file_count
+    if _CORPUS_TIMEOUT_KEY not in config.stash:
+        timeout = _parse_timeout(config)
+        folder = _dag_folder(config)
+        file_count = max(1, len(list(folder.rglob("*.py")))) if folder.is_dir() else 1
+        config.stash[_CORPUS_TIMEOUT_KEY] = timeout * file_count
+    return config.stash[_CORPUS_TIMEOUT_KEY]
 
 
 def _serialization_timeout(config: pytest.Config) -> float:
@@ -846,87 +699,32 @@ def _smoke_item_timeout(config: pytest.Config) -> float:
 def _serialized_dag_cache(
     session: pytest.Session, config: pytest.Config
 ) -> dict[str, SerializedDagEntry]:
-    """Expose the producer's sampled serialization results to every smoke item.
+    """Expose the producer's serialization results to every smoke item.
 
-    Portable Dags were serialized by the process that published the shared corpus. Authoring Dag
-    test doubles are serialized here so this helper remains independently testable.
+    The producer of the shared corpus serialized every Dag when it published it.
 
     Parameters:
         session: pytest.Session used to cache the serialized corpus.
         config: pytest.Config containing plugin options and ini values.
 
     Returns:
-        dict[str, SerializedDagEntry] mapping each selected ``dag_id`` to its outcome.
+        dict[str, SerializedDagEntry] mapping each ``dag_id`` to its outcome.
     """
 
     if SERIALIZED_DAG_CACHE_KEY in session.stash:
         return session.stash[SERIALIZED_DAG_CACHE_KEY]
 
-    dag_bag = get_dag_corpus(session, config)
-    selected = _select_serialization_sample(config, dag_bag.dags)
-
-    serialized_dag_class: Any | None = None
-    entries: dict[str, SerializedDagEntry] = {}
-    total = len(selected)
-    for index, dag_id in enumerate(selected, start=1):
-        dag = dag_bag.dags[dag_id]
-        if isinstance(dag, CorpusDag):
-            entries[dag_id] = SerializedDagEntry(
-                encoded=dag.serialized,
-                error=dag.serialization_error,
-                seconds=dag.serialization_seconds,
-            )
-            continue
-        if serialized_dag_class is None:
-            serialized_dag_class = _get_dag_serializer()
-        started = time.perf_counter()
-        try:
-            encoded = serialized_dag_class.serialize_dag(dag)
-        except Exception as error:
-            seconds = time.perf_counter() - started
-            LOGGER.warning(
-                f"Dag `{dag_id}` failed to serialize after {seconds:.3f}s "
-                f"({index}/{total}): {error}"
-            )
-            entries[dag_id] = SerializedDagEntry(encoded=None, error=str(error), seconds=seconds)
-            continue
-        seconds = time.perf_counter() - started
-        LOGGER.info(f"Serialized Dag `{dag_id}` in {seconds:.3f}s ({index}/{total})")
-        entries[dag_id] = SerializedDagEntry(encoded=encoded, error=None, seconds=seconds)
+    entries = {
+        dag_id: SerializedDagEntry(
+            encoded=dag.serialized,
+            error=dag.serialization_error,
+            seconds=dag.serialization_seconds,
+        )
+        for dag_id, dag in sorted(get_dag_corpus(session, config).dags.items())
+    }
 
     session.stash[SERIALIZED_DAG_CACHE_KEY] = entries
     return entries
-
-
-def _validate_smoke_options(config: pytest.Config) -> None:
-    """Reject smoke option combinations that would silently narrow coverage.
-
-    Runs unconditionally, before `_smoke_in_scope` decides whether the catalog is even
-    collected this invocation, so a malformed `airflow_smoke_disable` is always reported --
-    a file/node-ID-scoped run that never reaches `SmokeCollector.collect()` would otherwise
-    let a typo'd item name pass through silently.
-
-    Parameters:
-        config: pytest.Config containing plugin options and ini values.
-
-    Raises:
-        pytest.UsageError: `airflow_smoke_disable` is malformed or names an unknown item, or
-            snapshot update mode is combined with serialization sampling, which would
-            regenerate only a subset of the committed snapshots.
-    """
-
-    disabled = _disabled_smoke_items(config)
-    if (
-        _smoke_update(config)
-        and _snapshot_dir(config) is not None
-        and "test_dag_serialization_snapshot" not in disabled
-        and _serialization_sample_size(config) > 0
-    ):
-        raise pytest.UsageError(
-            "`--airflow-smoke-update` cannot be combined with "
-            "`airflow_serialization_sample_size`; regenerating snapshots from a sample would "
-            "silently drop the unsampled Dags"
-        )
 
 
 def _render_table(headers: Sequence[str], rows: Sequence[Mapping[str, str]]) -> str:
@@ -1083,6 +881,27 @@ def _run_dag_bag_integrity(context: SmokeContext, _enabled: bool) -> None:
         raise SmokeCheckFailure("\n\n".join(failures) + f"\n\n{table}")
 
 
+def _run_dag_file_import(context: SmokeContext, path: Path) -> None:
+    """Fail when one Dag file has an import error in the shared corpus.
+
+    Parameters:
+        context: SmokeContext bundling the session and config this check runs against.
+        path: pathlib.Path containing the resolved Dag file or zip archive.
+
+    Raises:
+        SmokeCheckFailure: The file, or a member of the archive, failed to import.
+    """
+
+    folder = context.dag_folder.resolve()
+    failures: list[str] = []
+    for key, message in sorted(context.corpus.import_errors.items()):
+        candidate = (folder / key).resolve()
+        if candidate == path or path in candidate.parents:
+            failures.append(f"Dag file import check failed: '{key}'\n{message.rstrip()}")
+    if failures:
+        raise SmokeCheckFailure("\n\n".join(failures))
+
+
 def _run_dag_serialization_roundtrip(context: SmokeContext, _enabled: bool) -> None:
     """Round-trip every cached serialized Dag and log a slowest-first timing table.
 
@@ -1128,9 +947,8 @@ def _run_dag_serialization_roundtrip(context: SmokeContext, _enabled: bool) -> N
 def _run_schedule_sanity(context: SmokeContext, _enabled: bool) -> None:
     """Compute the next scheduled run for every scheduled Dag in the serialized cache.
 
-    Dags missing from a sampled cache are skipped. Serialization failures normally belong
-    to ``test_dag_serialization_roundtrip``; when that item is disabled via
-    ``airflow_smoke_disable``, this check reports them itself instead, so a Dag the
+    Serialization failures normally belong to ``test_dag_serialization_roundtrip``; when that
+    item is disabled via ``airflow_smoke_disable``, this check reports them itself, so a Dag the
     scheduler cannot serialize does not silently pass just because its usual reporter
     is gone.
 
@@ -1238,173 +1056,6 @@ def _run_pool_references_exist(context: SmokeContext, pools: tuple[PoolSeed, ...
         raise SmokeCheckFailure("\n\n".join(failures))
 
 
-def _run_dag_id_pattern(context: SmokeContext, pattern: re.Pattern[str]) -> None:
-    """Match every ``dag_id`` against the configured pattern.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        pattern: re.Pattern[str] every ``dag_id`` must match.
-
-    Raises:
-        SmokeCheckFailure: A ``dag_id`` does not match the configured pattern.
-    """
-
-    dag_bag = context.corpus
-    failures = [
-        f"Dag id `{dag_id}` does not match pattern `{pattern.pattern}`"
-        for dag_id in sorted(dag_bag.dags)
-        if not pattern.search(dag_id)
-    ]
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_required_dag_tags(config: pytest.Config) -> frozenset[str] | None:
-    """Resolve the required-tags check's payload, or report it disabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_required_dag_tags`` ini value.
-
-    Returns:
-        frozenset[str] | None containing the required tags, or ``None`` when the set is empty.
-    """
-
-    tags = _required_dag_tags(config)
-    return tags if tags else None
-
-
-def _run_required_dag_tags(context: SmokeContext, tags: frozenset[str]) -> None:
-    """Check every Dag's tags for the required set.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        tags: frozenset[str] every Dag must carry.
-
-    Raises:
-        SmokeCheckFailure: A Dag is missing one or more required tags.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        missing = tags - dag.tags
-        if missing:
-            failures.append(f"Dag `{dag_id}` is missing required tags: {sorted(missing)}")
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_forbid_default_owner(config: pytest.Config) -> bool | None:
-    """Report whether the default-owner check is enabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_default_owner`` ini value.
-
-    Returns:
-        bool | None containing ``True`` when the policy is active, else ``None``.
-    """
-
-    return True if _forbid_default_owner(config) else None
-
-
-def _run_forbid_default_owner(context: SmokeContext, _enabled: bool) -> None:
-    """Check every task's owner against Airflow's stock default.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        _enabled: bool, unused; `test_forbid_default_owner` takes no payload.
-
-    Raises:
-        SmokeCheckFailure: A task is owned by the stock `airflow` owner.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        for task in dag.tasks:
-            if task.owner == DEFAULT_OWNER:
-                failures.append(
-                    f"Dag `{dag_id}` task `{task.task_id}` is owned by the stock "
-                    f"`{DEFAULT_OWNER}` owner"
-                )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_dag_serialization_snapshot(config: pytest.Config) -> _SnapshotPayload | None:
-    """Resolve the snapshot check's payload, or report it disabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_dag_snapshot_dir`` and
-            ``--airflow-smoke-update`` values.
-
-    Returns:
-        _SnapshotPayload | None containing the resolved snapshot directory and update flag,
-        or ``None`` when no snapshot directory is configured.
-    """
-
-    snapshot_dir = _snapshot_dir(config)
-    if snapshot_dir is None:
-        return None
-    return _SnapshotPayload(snapshot_dir=snapshot_dir, update=_smoke_update(config))
-
-
-def _run_dag_serialization_snapshot(context: SmokeContext, payload: _SnapshotPayload) -> None:
-    """Diff, or regenerate, every cached serialized Dag's normalized snapshot.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        payload: _SnapshotPayload containing the committed snapshot directory and update flag.
-
-    Raises:
-        SmokeCheckFailure: A Dag failed to serialize, has no committed snapshot, or its
-            serialized structure drifted from the committed snapshot.
-    """
-
-    entries = context.serialized_cache
-    failures: list[str] = []
-    for dag_id, entry in sorted(entries.items()):
-        if entry.error is not None:
-            failures.append(f"Dag `{dag_id}` failed to serialize: {entry.error}")
-            continue
-        current = (
-            json.dumps(
-                _normalize_serialized_dag(entry.payload()),
-                indent=2,
-                sort_keys=True,
-            )
-            + "\n"
-        )
-
-        snapshot_path = payload.snapshot_dir / f"{dag_id}.json"
-        if payload.update:
-            payload.snapshot_dir.mkdir(parents=True, exist_ok=True)
-            snapshot_path.write_text(current, encoding="utf-8")
-            continue
-
-        if not snapshot_path.is_file():
-            failures.append(
-                f"Dag `{dag_id}` has no committed snapshot at '{snapshot_path}'; "
-                "regenerate with `--airflow-smoke-update`"
-            )
-            continue
-
-        committed = snapshot_path.read_text(encoding="utf-8")
-        if committed != current:
-            diff = "".join(
-                difflib.unified_diff(
-                    committed.splitlines(keepends=True),
-                    current.splitlines(keepends=True),
-                    fromfile=f"{dag_id}.json (committed)",
-                    tofile=f"{dag_id}.json (current)",
-                )
-            )
-            failures.append(f"Dag `{dag_id}` drifted from its committed snapshot:\n{diff}")
-
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
 def _corpus_source_files(corpus: DagCorpus, folder: Path) -> list[tuple[str, Path]]:
     """Resolve each parsed Dag file's display name and absolute path.
 
@@ -1488,9 +1139,8 @@ def _run_top_level_variable_access(context: SmokeContext, _enabled: bool) -> Non
         )
     else:
         for lookup in corpus.runtime_lookups:
-            # A frame's reported line for a multi-line call varies across CPython
-            # releases (pre-PEP 657 names the attribute's line, not the call's), so
-            # runtime findings deduplicate against the AST finding's whole line span.
+            # A frame line may fall anywhere in the call span, so runtime findings
+            # deduplicate against the AST finding's whole line span.
             if (
                 lookup.file is not None
                 and lookup.line is not None
@@ -1555,50 +1205,6 @@ def _run_top_level_io(context: SmokeContext, io_modules: tuple[str, ...]) -> Non
         raise SmokeCheckFailure("\n\n".join(failures))
 
 
-def _enable_runtime_varying_dag_args(config: pytest.Config) -> bool | None:
-    """Report whether the runtime-varying Dag/task argument check is enabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_runtime_varying_dag_args``
-            ini value.
-
-    Returns:
-        bool | None containing ``True`` when the policy is active, else ``None``.
-    """
-
-    return True if _forbid_runtime_varying_dag_args(config) else None
-
-
-def _run_runtime_varying_dag_args(context: SmokeContext, _enabled: bool) -> None:
-    """Scan every parsed Dag file for runtime-varying Dag/task constructor arguments.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        _enabled: bool, unused; `test_no_runtime_varying_dag_args` takes no payload.
-
-    Raises:
-        SmokeCheckFailure: Any Dag file passes a runtime-varying value to a Dag or task
-            constructor.
-    """
-
-    corpus = context.corpus
-    folder = context.dag_folder
-    failures: list[str] = []
-    for display, path in _corpus_source_files(corpus, folder):
-        parsed = parse_dag_module(path)
-        if parsed is None:
-            continue
-        for finding in find_runtime_varying_dag_args(*parsed):
-            failures.append(
-                f"Dag file '{display}' line {finding.line} passes runtime-varying "
-                f"`{finding.snippet}` to {finding.context}; the serialized Dag changes on "
-                f"every parse, creating a new Dag version each time -- compute the value "
-                f"inside the task or use a static value"
-            )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
 def _enable_forbid_catchup(config: pytest.Config) -> bool | None:
     """Report whether the catchup check is enabled.
 
@@ -1636,53 +1242,6 @@ def _run_forbid_catchup(context: SmokeContext, _enabled: bool) -> None:
             f"backfills every missed interval -- set `catchup=False` or disable "
             f"this check with `airflow_forbid_catchup = false`"
         )
-    if failures:
-        raise SmokeCheckFailure("\n\n".join(failures))
-
-
-def _enable_unbounded_expand(config: pytest.Config) -> bool | None:
-    """Report whether the unbounded-expand check is enabled.
-
-    Parameters:
-        config: pytest.Config containing the ``airflow_forbid_unbounded_expand`` ini value.
-
-    Returns:
-        bool | None containing ``True`` when the policy is active, else ``None``.
-    """
-
-    return True if _forbid_unbounded_expand(config) else None
-
-
-def _run_unbounded_expand(context: SmokeContext, _enabled: bool) -> None:
-    """Check every mapped task's expansion source and concurrency cap.
-
-    Literal expansions are bounded by construction and pass; a task expanding over
-    runtime data (XCom or task output) must carry ``max_active_tis_per_dag``, or one
-    oversized upstream result fans out into an unbounded number of concurrent task
-    instances.
-
-    Parameters:
-        context: SmokeContext bundling the session and config this check runs against.
-        _enabled: bool, unused; `test_no_unbounded_expand` takes no payload.
-
-    Raises:
-        SmokeCheckFailure: A mapped task expands over runtime data without a cap.
-    """
-
-    dag_bag = context.corpus
-    failures: list[str] = []
-    for dag_id, dag in sorted(dag_bag.dags.items()):
-        for task in dag.tasks:
-            if (
-                task.is_mapped
-                and task.mapped_over_runtime_data
-                and task.max_active_tis_per_dag is None
-            ):
-                failures.append(
-                    f"Dag `{dag_id}` task `{task.task_id}` expands over runtime data "
-                    f"without `max_active_tis_per_dag`; one oversized upstream result "
-                    f"fans out unbounded -- set a cap on the mapped task"
-                )
     if failures:
         raise SmokeCheckFailure("\n\n".join(failures))
 
@@ -1741,10 +1300,10 @@ class SmokeContext:
 
     @cached_property
     def serialized_cache(self) -> dict[str, SerializedDagEntry]:
-        """Return the sampled serialization outcome for every selected Dag.
+        """Return the serialization outcome for every Dag.
 
         Returns:
-            dict[str, SerializedDagEntry] mapping each selected ``dag_id`` to its outcome.
+            dict[str, SerializedDagEntry] mapping each ``dag_id`` to its outcome.
         """
 
         return _serialized_dag_cache(self.session, self.config)
@@ -1786,26 +1345,33 @@ class SmokeCheck(Generic[T]):
 
 
 class _CatalogItem(pytest.Item):
-    """Generic pytest Item running one `SmokeCheck` from `SMOKE_CATALOG`."""
+    """Generic pytest Item running one smoke check or per-file import check."""
 
     def __init__(
-        self, *, name: str, parent: SmokeCollector, check: SmokeCheck[Any], payload: Any
+        self,
+        *,
+        name: str,
+        parent: SmokeCollector,
+        marks: frozenset[str],
+        run: Callable[[SmokeContext, Any], None],
+        payload: Any,
     ) -> None:
-        """Create the item, apply its marks, and store its check and resolved payload.
+        """Create the item, apply its marks, and store its callable and resolved payload.
 
         Parameters:
             name: str containing the pytest item name.
             parent: SmokeCollector that collected this item.
-            check: SmokeCheck[Any] naming the catalog entry this item runs.
-            payload: Any containing the value `check.enable` resolved for this run.
+            marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
+            run: Callable[[SmokeContext, Any], None] executing the check.
+            payload: Any containing the value handed to `run`.
         """
 
         super().__init__(name=name, parent=parent)
-        self.check = check
+        self.check_run = run
         self.payload = payload
         self.add_marker(pytest.mark.smoke)
         self.add_marker(pytest.mark.timeout(_smoke_item_timeout(self.config)))
-        for mark in check.marks:
+        for mark in marks:
             self.add_marker(getattr(pytest.mark, mark))
 
     def runtest(self) -> None:
@@ -1815,7 +1381,7 @@ class _CatalogItem(pytest.Item):
             SmokeCheckFailure: The check failed.
         """
 
-        self.check.run(SmokeContext(session=self.session, config=self.config), self.payload)
+        self.check_run(SmokeContext(session=self.session, config=self.config), self.payload)
 
     def repr_failure(
         self,
@@ -1844,7 +1410,7 @@ class _CatalogItem(pytest.Item):
             tuple[str, int, str] containing path, line, and title.
         """
 
-        return self.nodeid, 0, self.name
+        return self.nodeid.split("::", 1)[0], 0, self.name
 
 
 SMOKE_CATALOG: tuple[SmokeCheck[Any], ...] = (
@@ -1890,42 +1456,6 @@ SMOKE_CATALOG: tuple[SmokeCheck[Any], ...] = (
         marks=frozenset(),
         run=_run_forbid_catchup,
     ),
-    SmokeCheck(
-        name="test_no_unbounded_expand",
-        enable=_enable_unbounded_expand,
-        marks=frozenset(),
-        run=_run_unbounded_expand,
-    ),
-    SmokeCheck(
-        name="test_dag_id_pattern",
-        enable=_dag_id_pattern,
-        marks=frozenset(),
-        run=_run_dag_id_pattern,
-    ),
-    SmokeCheck(
-        name="test_required_dag_tags",
-        enable=_enable_required_dag_tags,
-        marks=frozenset(),
-        run=_run_required_dag_tags,
-    ),
-    SmokeCheck(
-        name="test_forbid_default_owner",
-        enable=_enable_forbid_default_owner,
-        marks=frozenset(),
-        run=_run_forbid_default_owner,
-    ),
-    SmokeCheck(
-        name="test_dag_serialization_snapshot",
-        enable=_enable_dag_serialization_snapshot,
-        marks=frozenset(),
-        run=_run_dag_serialization_snapshot,
-    ),
-    SmokeCheck(
-        name="test_no_runtime_varying_dag_args",
-        enable=_enable_runtime_varying_dag_args,
-        marks=frozenset(),
-        run=_run_runtime_varying_dag_args,
-    ),
 )
 
 # Derived from `SMOKE_CATALOG` rather than hand-maintained. `_disabled_smoke_items` validates
@@ -1959,7 +1489,72 @@ class SmokeCollector(pytest.Collector):
             payload = check.enable(self.config)
             if check.name in disabled or payload is None:
                 continue
-            yield _CatalogItem.from_parent(self, name=check.name, check=check, payload=payload)
+            yield _CatalogItem.from_parent(
+                self, name=check.name, marks=check.marks, run=check.run, payload=payload
+            )
+
+
+def _candidate_dag_files(location: Path) -> list[Path]:
+    """List the Python and zip files of a Dag location without importing Airflow.
+
+    A superset of Airflow's own discovery: a file that `.airflowignore` excludes has no
+    import error, so its item passes. Files only a custom Dag importer reads are not listed.
+
+    Parameters:
+        location: pathlib.Path naming a Dag directory or one Dag file; may be missing.
+
+    Returns:
+        list[pathlib.Path] containing the resolved files, sorted and unique.
+    """
+
+    if location.is_file():
+        return [location.resolve()]
+    visited: set[str] = set()
+    found: set[Path] = set()
+    for root, directories, files in os.walk(location, followlinks=True):
+        real_root = os.path.realpath(root)
+        if real_root in visited:
+            # A symlink loop or a second route to one directory.
+            directories.clear()
+            continue
+        visited.add(real_root)
+        # `is_file` drops symlink loops, which `resolve` raises on before Python 3.13.
+        found.update(
+            path.resolve()
+            for name in files
+            if (path := Path(root, name)).suffix.lower() in {".py", ".zip"} and path.is_file()
+        )
+    return sorted(found)
+
+
+def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[pytest.Item]:
+    """Yield one import item per Dag file, so migration diffs resolve each file.
+
+    The aggregate `test_dag_bag_integrity` outcome stays failed once any file is broken,
+    which would hide a second file breaking. Each nodeid is anchored to the Dag file,
+    relative to the rootdir, so it matches across virtual environments.
+
+    Parameters:
+        session: pytest.Session that owns the synthetic collectors.
+        config: pytest.Config containing plugin options and ini values.
+
+    Returns:
+        Iterator[pytest.Item] containing one item per discovered Dag file.
+    """
+
+    for path in _candidate_dag_files(_dag_folder(config)):
+        rootpath = config.rootpath.resolve()
+        relative = path.relative_to(rootpath) if path.is_relative_to(rootpath) else path
+        collector = SmokeCollector.from_parent(
+            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke"
+        )
+        yield _CatalogItem.from_parent(
+            collector,
+            name="dag-import",
+            marks=frozenset({"db_test"}),
+            run=_run_dag_file_import,
+            payload=path,
+        )
 
 
 def collect_smoke_items(
@@ -1978,12 +1573,18 @@ def collect_smoke_items(
 
     if not _smoke_enabled(config):
         return
-    _validate_smoke_options(config)
+    disabled = _disabled_smoke_items(config)
     if not _smoke_in_scope(config):
         LOGGER.info(f"Skipping smoke catalog: positional selection {config.args} excludes it")
         return
-    collector = SmokeCollector.from_parent(session, name="smoke")
+    source = Path(__file__).resolve()
+    # Keep the session's collection path so consumer conftest hooks still apply.
+    collector = SmokeCollector.from_parent(
+        session, name="smoke", nodeid=f"{source.as_posix()}::smoke"
+    )
     items.extend(collector.collect())
+    if _is_recording_active(config) and "test_dag_bag_integrity" not in disabled:
+        items.extend(_dag_file_items(session, config))
 
 
 __all__ = (
@@ -1999,4 +1600,5 @@ __all__ = (
     "SmokeContext",
     "collect_smoke_items",
     "register_options",
+    "reject_removed_options",
 )

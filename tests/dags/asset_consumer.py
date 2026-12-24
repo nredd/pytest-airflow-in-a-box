@@ -7,6 +7,7 @@ families and no single environment can statically resolve the other family's mod
 from __future__ import annotations
 
 import sys
+from datetime import UTC
 from importlib import import_module
 from pathlib import Path
 from typing import Any
@@ -22,11 +23,11 @@ try:
     EXTRA_DAG_KWARGS: dict[str, Any] = {}
 except ImportError:  # Airflow 2.x: datasets predate assets and a scheduled Dag
     # requires an explicit `start_date`.
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     dag = _resolve("airflow.decorators").dag
     Asset = _resolve("airflow.datasets").Dataset
-    EXTRA_DAG_KWARGS = {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}
+    EXTRA_DAG_KWARGS = {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}
 
 EmptyOperator = _resolve(
     "airflow.providers.standard.operators.empty", "airflow.operators.empty"

@@ -109,10 +109,6 @@ def _state(
         sql_alchemy_conn="sqlite:////tmp/airflow.db",
         db_backend=str(db_backend),
         family="apache-airflow-core",
-        executor="",
-        xcom_backend="",
-        secrets_backend="",
-        secrets_backend_kwargs="",
     )
 
 

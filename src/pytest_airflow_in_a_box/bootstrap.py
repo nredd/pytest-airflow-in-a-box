@@ -44,7 +44,7 @@ from pytest_airflow_in_a_box.storage import (
 from pytest_airflow_in_a_box.storage.locate import StrEnum
 from pytest_airflow_in_a_box.storage.provision import DbBackend, select_provisioner
 
-STATE_VERSION = 5
+STATE_VERSION = 6
 STATE_ENVIRONMENT_VARIABLE = "PYTEST_AIRFLOW_IN_A_BOX_BOOTSTRAP_STATE"
 WORKER_INPUT_KEY = "pytest_airflow_in_a_box_bootstrap_state"
 XDIST_WORKER_ENVIRONMENT_VARIABLE = "PYTEST_XDIST_WORKER"
@@ -54,6 +54,13 @@ SQL_ALCHEMY_CONN_ENVIRONMENT_VARIABLE = "AIRFLOW__DATABASE__SQL_ALCHEMY_CONN"
 SQL_ALCHEMY_POOL_ENABLED_ENVIRONMENT_VARIABLE = "AIRFLOW__DATABASE__SQL_ALCHEMY_POOL_ENABLED"
 EXECUTOR_ENVIRONMENT_VARIABLE = "AIRFLOW__CORE__EXECUTOR"
 WORKER_ENV_DRIFT_INI = "airflow_worker_env_drift"
+# Ambient values are scrubbed like the rest of bootstrap's surface, but consumers declare
+# these through the `airflow_config` ini option, which applies on top of bootstrap.
+CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES = (
+    "AIRFLOW__CORE__XCOM_BACKEND",
+    "AIRFLOW__SECRETS__BACKEND",
+    "AIRFLOW__SECRETS__BACKEND_KWARGS",
+)
 
 JsonPrimitive = str | int | bool
 StatePayload = dict[str, JsonPrimitive]
@@ -92,11 +99,6 @@ class BootstrapState:
         db_backend: str naming the selected metadata database backend.
         family: str naming the Airflow distribution family (`AirflowFamily` value); on
             2.x the `jwt_secret` doubles as the webserver secret key.
-        executor: str naming the configured `core.executor`, or `""` when unset.
-        xcom_backend: str naming the configured `core.xcom_backend`, or `""` when unset.
-        secrets_backend: str naming the configured `secrets.backend`, or `""` when unset.
-        secrets_backend_kwargs: str containing the configured `secrets.backend_kwargs`,
-            or `""` when unset.
     """
 
     version: int
@@ -115,10 +117,6 @@ class BootstrapState:
     sql_alchemy_conn: str
     db_backend: str
     family: str
-    executor: str
-    xcom_backend: str
-    secrets_backend: str
-    secrets_backend_kwargs: str
 
     def to_payload(self) -> StatePayload:
         """Serialize state to JSON-compatible primitives.
@@ -144,10 +142,6 @@ class BootstrapState:
             "sql_alchemy_conn": self.sql_alchemy_conn,
             "db_backend": self.db_backend,
             "family": self.family,
-            "executor": self.executor,
-            "xcom_backend": self.xcom_backend,
-            "secrets_backend": self.secrets_backend,
-            "secrets_backend_kwargs": self.secrets_backend_kwargs,
         }
 
 
@@ -242,32 +236,6 @@ def _require_bool(payload: dict[str, object], key: str) -> bool:
     return value
 
 
-def _optional_string(payload: dict[str, object], key: str) -> str:
-    """Read one optional string from a decoded state payload, defaulting to unset.
-
-    Unlike `_require_string`, an absent field is not an error: it means the underlying
-    ini was never configured, and `""` is the in-band value for "unset" throughout
-    `BootstrapState`'s optional fields.
-
-    Parameters:
-        payload: dict[str, object] containing decoded state.
-        key: str naming the optional field.
-
-    Returns:
-        str containing the field value, or `""` when the field is absent.
-
-    Raises:
-        ValueError: The field is present and is not a string.
-    """
-
-    if key not in payload:
-        return ""
-    value = payload[key]
-    if not isinstance(value, str):
-        raise ValueError(f"Bootstrap state field `{key}` must be a string")
-    return value
-
-
 def _state_from_payload(value: object, *, validate_files: bool) -> BootstrapState:
     """Validate and construct state from decoded JSON-compatible data.
 
@@ -302,10 +270,6 @@ def _state_from_payload(value: object, *, validate_files: bool) -> BootstrapStat
         "sql_alchemy_conn",
         "db_backend",
         "family",
-        "executor",
-        "xcom_backend",
-        "secrets_backend",
-        "secrets_backend_kwargs",
     }
     if set(payload) != expected_keys:
         raise ValueError("Bootstrap state has missing or unexpected fields")
@@ -365,10 +329,6 @@ def _state_from_payload(value: object, *, validate_files: bool) -> BootstrapStat
         sql_alchemy_conn=sql_alchemy_conn,
         db_backend=str(backend),
         family=family_value,
-        executor=_optional_string(payload, "executor"),
-        xcom_backend=_optional_string(payload, "xcom_backend"),
-        secrets_backend=_optional_string(payload, "secrets_backend"),
-        secrets_backend_kwargs=_optional_string(payload, "secrets_backend_kwargs"),
     )
     if validate_files:
         stale = (
@@ -477,22 +437,6 @@ def _environment(state: BootstrapState) -> dict[str, str]:
         variables["AIRFLOW__API_AUTH__JWT_SECRET"] = state.jwt_secret
     if state.db_backend == DbBackend.POSTGRES:
         variables[SQL_ALCHEMY_POOL_ENABLED_ENVIRONMENT_VARIABLE] = "False"
-    # Independent of the family branch above: an ini-configured value is a deliberate
-    # project fact and wins over both the 2.x `SequentialExecutor` convenience default
-    # and (via `_install_environment`'s unconditional `os.environ.update`) any ambient
-    # value, unlike the ambient-wins carve-out the default itself respects.
-    if state.executor:
-        variables[EXECUTOR_ENVIRONMENT_VARIABLE] = state.executor
-    if state.xcom_backend:
-        variables["AIRFLOW__CORE__XCOM_BACKEND"] = state.xcom_backend
-    if state.secrets_backend:
-        variables["AIRFLOW__SECRETS__BACKEND"] = state.secrets_backend
-        # Nested, not independent: matches `write_airflow_config`'s own `[secrets]`
-        # section, which is written only when a backend is configured. A stray kwargs
-        # value with no backend must not leak here either, or the env-var channel (which
-        # outranks the config file) would contradict the file it is meant to agree with.
-        if state.secrets_backend_kwargs:
-            variables["AIRFLOW__SECRETS__BACKEND_KWARGS"] = state.secrets_backend_kwargs
     return variables
 
 
@@ -685,8 +629,7 @@ def _plugins_source(config: pytest.Config) -> Path | None:
 
     A relative value is anchored to ``config.rootpath``, matching normal pytest
     configuration-file semantics and the same convention already used by
-    ``airflow_dags_folder``, ``airflow_collect_dags_folder``, ``airflow_environments``,
-    and ``airflow_dag_snapshot_dir`` -- not to the process's current working directory,
+    ``airflow_dags_folder`` -- not to the process's current working directory,
     which would otherwise silently vary with the invocation directory and, since a
     relative symlink target resolves relative to the symlink's own directory rather than
     the CWD, would create dangling links pointing nowhere near the configured source.
@@ -764,10 +707,6 @@ def _owner_state(config: pytest.Config, args: list[str]) -> BootstrapState:
     backend = _db_backend(config, args)
     user_module = _local_settings_module(config)
     plugins_source = _plugins_source(config)
-    executor = _ini_string(config, "airflow_executor")
-    xcom_backend = _ini_string(config, "airflow_xcom_backend")
-    secrets_backend = _ini_string(config, "airflow_secrets_backend")
-    secrets_backend_kwargs = _ini_string(config, "airflow_secrets_backend_kwargs")
     provisioner = select_provisioner(backend)
     try:
         location = locate_storage(
@@ -781,10 +720,7 @@ def _owner_state(config: pytest.Config, args: list[str]) -> BootstrapState:
     root = location.path
     # `AIRFLOW__CORE__EXECUTOR` is deliberately absent from `_environment_names()` (see
     # that function's docstring) so an ambient value survives bootstrap unscrubbed -- but
-    # an ini-configured `state.executor` above still overwrites it via
-    # `_install_environment`'s unconditional `os.environ.update`. Its pre-bootstrap value
-    # must be snapshotted here regardless, or `cleanup()` below has nothing to restore it
-    # from, even though the name stays out of the scrub set.
+    # the 2.x pin assigns it when absent, so it is snapshotted here for `cleanup()`.
     environment_names = set(_environment_names())
     original_environment = {
         name: os.environ.get(name) for name in (*environment_names, EXECUTOR_ENVIRONMENT_VARIABLE)
@@ -879,10 +815,6 @@ def _owner_state(config: pytest.Config, args: list[str]) -> BootstrapState:
             sql_alchemy_conn=sql_alchemy_conn,
             db_backend=str(backend),
             family=family.value,
-            executor=executor,
-            xcom_backend=xcom_backend,
-            secrets_backend=secrets_backend,
-            secrets_backend_kwargs=secrets_backend_kwargs,
         )
         write_airflow_config(
             config_path,
@@ -894,10 +826,6 @@ def _owner_state(config: pytest.Config, args: list[str]) -> BootstrapState:
             fernet_key=state.fernet_key,
             family=family,
             plugins_folder=plugins_folder,
-            executor=executor,
-            xcom_backend=xcom_backend,
-            secrets_backend=secrets_backend,
-            secrets_backend_kwargs=secrets_backend_kwargs,
         )
     except pytest.UsageError:
         # `PostgresProvisioner.start` raises this directly with its own actionable
@@ -921,13 +849,10 @@ def _owner_state(config: pytest.Config, args: list[str]) -> BootstrapState:
 def _environment_names() -> tuple[str, ...]:
     """List every environment variable owned during bootstrap.
 
-    `AIRFLOW__CORE__EXECUTOR` is deliberately NOT owned: the V2 branch sets it (so the
-    assignment overwrites any ambient value there), but on 3.x an ambient executor
-    choice is legitimate consumer configuration and must survive bootstrap unscrubbed;
-    the same holds for an ini-configured `state.executor`, which reuses this name. The
-    other three optional-field variables have no such ambient-survival precedent to
-    respect, so they ARE owned: a prior run's `airflow_xcom_backend` (etc.) must not
-    leak into a run whose ini no longer configures it.
+    `AIRFLOW__CORE__EXECUTOR` is deliberately NOT owned: an ambient executor choice is
+    legitimate consumer configuration and must survive bootstrap unscrubbed. The
+    `CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES` have no such ambient-survival precedent,
+    so they ARE scrubbed; only an `airflow_config` declaration sets them.
 
     Returns:
         tuple[str, ...] containing Airflow and handoff variable names.
@@ -946,9 +871,7 @@ def _environment_names() -> tuple[str, ...]:
         "AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_PASSWORDS_FILE",
         SQL_ALCHEMY_CONN_ENVIRONMENT_VARIABLE,
         SQL_ALCHEMY_POOL_ENABLED_ENVIRONMENT_VARIABLE,
-        "AIRFLOW__CORE__XCOM_BACKEND",
-        "AIRFLOW__SECRETS__BACKEND",
-        "AIRFLOW__SECRETS__BACKEND_KWARGS",
+        *CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES,
         "AIRFLOW__LOGGING__BASE_LOG_FOLDER",
         "AIRFLOW__API_AUTH__JWT_SECRET",
         "AIRFLOW__WEBSERVER__SECRET_KEY",

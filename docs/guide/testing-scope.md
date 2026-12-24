@@ -82,10 +82,3 @@ Airflow at module scope.
 Airflow 3 also has no public testing API. This plugin contains moving private interfaces behind
 capability probes and verifies the consumer contract across certified releases. A hand-rolled
 harness discovers those changes when an upgrade breaks it.
-
-## Scale is a different axis
-
-One-Dag tests cannot detect two templates claiming the same `dag_id`, import-time I/O paid for
-every scheduler parse, or an unbounded mapped task. `--airflow-smoke` checks those properties
-over the set. See [Smoke Tests](smoke-tests.md); then use the [Cookbook](cookbook.md) for
-individual handoffs that need a worked recipe.

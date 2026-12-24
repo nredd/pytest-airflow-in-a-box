@@ -40,6 +40,7 @@ from typing import TYPE_CHECKING, Any
 from pytest_airflow_in_a_box._compat.taskrun import (
     DagRunDriveError,
     drive_dag_run,
+    is_unstarted_successor,
 )
 from pytest_airflow_in_a_box.config import airflow_config
 from pytest_airflow_in_a_box.results import task_key
@@ -444,7 +445,8 @@ def _queue(
     from airflow.utils.state import TaskInstanceState
 
     instance: Any = ti
-    instance.try_number += 1
+    if not is_unstarted_successor(instance):
+        instance.try_number += 1
     instance.state = TaskInstanceState.QUEUED
     # The task worker is a separate process reading this row through the API server, so
     # the transition has to be committed before the workload is handed over.

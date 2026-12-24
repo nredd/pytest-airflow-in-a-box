@@ -8,15 +8,15 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import Any
 
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
 
-from piab.matchers import skipped, succeeded
-from piab.types import DagMaker, RunTask
+from painbox.matchers import skipped, succeeded
+from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
 
@@ -153,8 +153,8 @@ def test_ingest_second_run_waits_on_the_first_days_extract(dag_maker: DagMaker) 
 
         extract()
 
-    day_one = datetime(2026, 8, 16, tzinfo=timezone.utc)
-    day_two = datetime(2026, 8, 17, tzinfo=timezone.utc)
+    day_one = datetime(2026, 8, 16, tzinfo=UTC)
+    day_two = datetime(2026, 8, 17, tzinfo=UTC)
     dag_maker.create_dagrun(logical_date=day_one, run_id="ingest_backfill__day1")
 
     day_two_run = dag_maker.create_dagrun(logical_date=day_two, run_id="ingest_backfill__day2")

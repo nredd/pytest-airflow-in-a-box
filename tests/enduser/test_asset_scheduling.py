@@ -9,7 +9,7 @@ and `tests/dags/asset_consumer.py`: the class is named `Asset` on 3.x
 from __future__ import annotations
 
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
@@ -17,8 +17,8 @@ import pytest
 from airflow.utils.state import DagRunState
 from airflow.utils.types import DagRunType
 
-from piab.assets import evaluate_asset_schedules
-from piab.types import DagMaker
+from painbox.assets import evaluate_asset_schedules
+from painbox.types import DagMaker
 from pytest_airflow_in_a_box._compat.asset_schedule import DATASET_CONDITION_REQUIRED_ABOVE
 from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, resolve_capabilities
 
@@ -49,7 +49,7 @@ pytestmark = [
 # nothing. Applied uniformly below, scheduled or not -- this module's own version floor
 # above already excludes the pre-2.8 releases where an *unscheduled* Dag would also need it.
 _SCHEDULE_DAG_KWARGS: dict[str, Any] = (
-    {"start_date": datetime(2024, 1, 1, tzinfo=timezone.utc)}
+    {"start_date": datetime(2024, 1, 1, tzinfo=UTC)}
     if _capabilities.family is AirflowFamily.V2
     else {}
 )
@@ -93,6 +93,21 @@ class EmitAssetOperator(BaseOperator):
         del context
 
 
+def _consumed_events(dag_run: Any) -> list[Any]:
+    """Return the events a triggered DagRun consumed, under either family's spelling.
+
+    Parameters:
+        dag_run: Any triggered `DagRun`.
+
+    Returns:
+        list[Any] of `AssetEvent` (3.x) or `DatasetEvent` (2.x) rows.
+    """
+
+    if hasattr(dag_run, "consumed_asset_events"):
+        return list(dag_run.consumed_asset_events)
+    return list(dag_run.consumed_dataset_events)
+
+
 @pytest.mark.db_test
 def test_asset_triggered_dagrun_is_created(dag_maker: DagMaker) -> None:
     """Evaluate a satisfied consumer condition and create its queued DagRun.
@@ -119,12 +134,85 @@ def test_asset_triggered_dagrun_is_created(dag_maker: DagMaker) -> None:
     assert consumer_run.dag_id == "compat_asset_triggering_consumer"
     assert consumer_run.run_type == _TRIGGERED_RUN_TYPE
     assert consumer_run.state == DagRunState.QUEUED
-    consumed = (
-        consumer_run.consumed_asset_events
-        if hasattr(consumer_run, "consumed_asset_events")
-        else consumer_run.consumed_dataset_events
+    assert [event.source_task_id for event in _consumed_events(consumer_run)] == ["emit"]
+
+
+@pytest.mark.db_test
+def test_asset_triggered_dagrun_consumes_only_events_since_the_previous_run(
+    dag_maker: DagMaker,
+) -> None:
+    """Bound the second evaluation's consumed events at the first triggered run.
+
+    Parameters:
+        dag_maker: DagMaker declaring and running the producer and consumer.
+    """
+
+    asset = Asset(uri="asset://compat/repeat")
+    with dag_maker(
+        dag_id="compat_asset_repeat_consumer", schedule=[asset], **_SCHEDULE_DAG_KWARGS
+    ):
+        EmptyOperator(task_id="consume")
+    with dag_maker(dag_id="compat_asset_repeat_producer", **_SCHEDULE_DAG_KWARGS):
+        EmitAssetOperator(task_id="emit", outlets=[asset])
+
+    consumed_run_ids: list[list[str]] = []
+    for day in (1, 2):
+        producer_run = dag_maker.create_dagrun(
+            run_id=f"producer_{day}", logical_date=datetime(2024, 1, day, tzinfo=UTC)
+        )
+        dag_maker.run_ti("emit", producer_run)
+        (consumer_run,) = evaluate_asset_schedules(
+            "compat_asset_repeat_consumer", session=dag_maker.session
+        )
+        consumed_run_ids.append([event.source_run_id for event in _consumed_events(consumer_run)])
+
+    assert consumed_run_ids == [["producer_1"], ["producer_2"]]
+
+
+@pytest.mark.db_test
+@pytest.mark.skipif(
+    _capabilities.family is AirflowFamily.V2,
+    reason="rewrites the 3.x queue row and `DagRun.run_after`",
+)
+def test_manual_consumer_run_does_not_move_the_event_bound(dag_maker: DagMaker) -> None:
+    """Keep an event that a later-dated manual consumer run would otherwise exclude.
+
+    Parameters:
+        dag_maker: DagMaker declaring and running the producer and consumer.
+    """
+
+    # Imported dynamically: these models do not exist on 2.x.
+    asset_models = import_module("airflow.models.asset")
+
+    asset = Asset(uri="asset://compat/manual")
+    with dag_maker(
+        dag_id="compat_asset_manual_consumer", schedule=[asset], **_SCHEDULE_DAG_KWARGS
+    ):
+        EmptyOperator(task_id="consume")
+    manual_run: Any = dag_maker.create_dagrun(run_type=DagRunType.MANUAL)
+    with dag_maker(dag_id="compat_asset_manual_producer", **_SCHEDULE_DAG_KWARGS):
+        EmitAssetOperator(task_id="emit", outlets=[asset])
+    dag_maker.run_ti("emit")
+
+    # Date the manual run at the event and the triggering queue row after both.
+    session = dag_maker.session
+    event = (
+        session.query(asset_models.AssetEvent)
+        .filter_by(source_dag_id="compat_asset_manual_producer")
+        .one()
     )
-    assert [event.source_task_id for event in consumed] == ["emit"]
+    queued = (
+        session.query(asset_models.AssetDagRunQueue)
+        .filter_by(target_dag_id=manual_run.dag_id)
+        .one()
+    )
+    session.merge(manual_run).run_after = event.timestamp  # `manual_run` is detached.
+    queued.created_at = event.timestamp + timedelta(seconds=1)
+    session.flush()
+
+    (consumer_run,) = evaluate_asset_schedules(manual_run.dag_id, session=session)
+
+    assert [event.source_task_id for event in _consumed_events(consumer_run)] == ["emit"]
 
 
 @pytest.mark.db_test

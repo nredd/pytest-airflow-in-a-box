@@ -16,7 +16,6 @@ References:
 from __future__ import annotations
 
 import os
-import warnings
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +24,6 @@ import pytest
 from pytest_airflow_in_a_box.config import (
     ENV_VAR_PREFIX,
     airflow_config,
-    conf_vars,
     env_var_name,
 )
 
@@ -79,33 +77,6 @@ def _read_timeout_while_decorated() -> str | None:
     """
 
     return os.environ.get(TIMEOUT_NAME)
-
-
-@conf_vars({TIMEOUT_KEY: "8.5"})
-def _read_timeout_while_deprecated() -> str | None:
-    """Read the overridden option from inside a function decorated with the alias.
-
-    Returns:
-        str | None containing the environment value observed inside the context.
-    """
-
-    return os.environ.get(TIMEOUT_NAME)
-
-
-def _read_through_conf_vars(overrides: Any) -> dict[str, str | None]:
-    """Enter the deprecated alias and report the environment observed inside it.
-
-    Kept at module level so each ``pytest.warns`` block stays a single simple statement.
-
-    Parameters:
-        overrides: Any containing the configuration overrides to apply.
-
-    Returns:
-        dict[str, str | None] mapping every overridden name to the value seen inside the context.
-    """
-
-    with conf_vars(overrides):
-        return {env_var_name(*pair): os.environ.get(env_var_name(*pair)) for pair in overrides}
 
 
 @pytest.mark.parametrize(
@@ -421,48 +392,6 @@ def test_refresh_settings_defaults_to_leaving_the_globals_stale(tmp_path: Path) 
         assert original == settings.PLUGINS_FOLDER
 
     assert original == settings.PLUGINS_FOLDER
-
-
-def test_conf_vars_emits_a_deprecation_warning(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Warn about the deprecated alias while still applying the override."""
-
-    monkeypatch.delenv(TIMEOUT_NAME, raising=False)
-
-    with pytest.warns(DeprecationWarning, match="`conf_vars` is deprecated"):
-        observed = _read_through_conf_vars({TIMEOUT_KEY: "12.5"})
-
-    assert observed == {TIMEOUT_NAME: "12.5"}
-    assert TIMEOUT_NAME not in os.environ
-
-
-def test_conf_vars_warns_on_every_decorated_call(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Warn once per context entry rather than once per decoration."""
-
-    monkeypatch.delenv(TIMEOUT_NAME, raising=False)
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        assert _read_timeout_while_deprecated() == "8.5"
-        assert _read_timeout_while_deprecated() == "8.5"
-
-    deprecations = [entry for entry in caught if entry.category is DeprecationWarning]
-
-    assert len(deprecations) == 2
-    assert TIMEOUT_NAME not in os.environ
-
-
-def test_conf_vars_restores_exactly(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Share the restore path with `airflow_config` for present and absent names alike."""
-
-    monkeypatch.setenv(TIMEOUT_NAME, "original")
-    monkeypatch.delenv("AIRFLOW__CORE__PLUGINS_FOLDER", raising=False)
-
-    with pytest.warns(DeprecationWarning, match="`conf_vars` is deprecated"):
-        observed = _read_through_conf_vars({TIMEOUT_KEY: "12.5", PLUGINS_KEY: "/tmp/plugins"})
-
-    assert observed == {TIMEOUT_NAME: "12.5", "AIRFLOW__CORE__PLUGINS_FOLDER": "/tmp/plugins"}
-    assert os.environ[TIMEOUT_NAME] == "original"
-    assert "AIRFLOW__CORE__PLUGINS_FOLDER" not in os.environ
 
 
 def test_airflow_config_applies_inside_a_bootstrapped_session(pytester: pytest.Pytester) -> None:

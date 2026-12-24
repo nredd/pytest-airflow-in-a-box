@@ -1,4 +1,4 @@
-.PHONY: help install install-postgres format lint type test test-migration-e2e lock build dist changelog release docs-build docs-serve clean all
+.PHONY: help install install-postgres format lint type test lock build dist changelog release docs-build docs-serve clean all
 
 help:
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | sort | awk 'BEGIN {FS = ":.*?## "}; {printf "\033[36m%-20s\033[0m %s\n", $$1, $$2}'
@@ -21,17 +21,13 @@ type:  ## Type check source, tests, and scripts with ty
 	uv run ty check
 
 test:  ## Run tests with branch coverage, subprocess runs included
-	uv run python scripts/install_coverage_pth.py
-	COVERAGE_PROCESS_START=$(CURDIR)/pyproject.toml COVERAGE_FILE=$(CURDIR)/.coverage \
-		uv run coverage run -m pytest -v -m "not migration_e2e"
+	COVERAGE_FILE=$(CURDIR)/.coverage \
+		uv run coverage run -m pytest -v
 	uv run coverage combine
 	uv run coverage report
 
 test-xdist:  ## Reproduce CI's parallel configuration (no coverage gate -- see below)
-	uv run pytest -n auto --dist loadgroup -m "not migration_e2e"
-
-test-migration-e2e:  ## Run the real-uv/network migration-orchestrator e2e test (slow, not in `make all`)
-	PYTEST_AIRFLOW_IN_A_BOX_MIGRATION_E2E=1 uv run pytest -v -m migration_e2e tests/migration/test_e2e.py
+	uv run pytest -n auto --dist loadgroup
 
 lock:  ## Verify the dependency lock is current
 	uv lock --check
@@ -55,12 +51,8 @@ docs-serve:  ## Serve the documentation site locally with live reload
 
 release:  ## Build the changelog from fragments, tag the current version, and print the gh release command (does not publish)
 	@set -eu; \
+	uv run python scripts/cut_release.py --check; \
 	pyproject_version="$$(uv version --short --color never)"; \
-	init_version="$$(sed -n 's/^__version__ = "\(.*\)"$$/\1/p' src/pytest_airflow_in_a_box/__init__.py)"; \
-	if [ "$$pyproject_version" != "$$init_version" ]; then \
-		echo "version mismatch: pyproject.toml=$$pyproject_version __init__.py=$$init_version" >&2; \
-		exit 1; \
-	fi; \
 	if [ -n "$$(git status --porcelain -- . ':!changelog.d' ':!CHANGELOG.md')" ]; then \
 		echo "working tree is not clean" >&2; \
 		exit 1; \

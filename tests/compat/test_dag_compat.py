@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import importlib
-from datetime import datetime, timezone
-from types import SimpleNamespace
+import sys
+from datetime import UTC, datetime
+from types import ModuleType, SimpleNamespace
 from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
@@ -13,6 +15,7 @@ from pytest_airflow_in_a_box._compat import dag as dag_compat
 from pytest_airflow_in_a_box._compat import registry
 from pytest_airflow_in_a_box._compat.capabilities import (
     AirflowFamily,
+    MappedExpansion,
     SecretsResolution,
     TimezoneLocation,
 )
@@ -829,8 +832,8 @@ def test_legacy_refresh_and_explicit_data_interval(monkeypatch: pytest.MonkeyPat
             # Real datetimes, not opaque objects: the run-after default is now the
             # explicit interval's end and goes through `coerce_datetime`.
             "data_interval": (
-                datetime(2016, 1, 1, tzinfo=timezone.utc),
-                datetime(2016, 1, 2, tzinfo=timezone.utc),
+                datetime(2016, 1, 1, tzinfo=UTC),
+                datetime(2016, 1, 2, tzinfo=UTC),
             ),
         },
     )
@@ -860,15 +863,24 @@ def test_mapped_expansion_is_a_noop_for_regular_tasks() -> None:
 def test_mapped_expansion_commits_scheduler_instances(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Expand a mapped scheduler task and commit its generated instances."""
+    """Expand a mapped scheduler task through `TaskMap` before Airflow 3.4.
 
-    from airflow.models.taskmap import TaskMap
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing capabilities and the `TaskMap` double.
+    """
 
     calls: list[tuple[Any, str, Any]] = []
+    taskmap = ModuleType("airflow.models.taskmap")
+    taskmap.__dict__["TaskMap"] = SimpleNamespace(
+        expand_mapped_task=lambda task, run_id, *, session: calls.append((task, run_id, session))
+    )
+    monkeypatch.setitem(sys.modules, "airflow.models.taskmap", taskmap)
     monkeypatch.setattr(
-        TaskMap,
-        "expand_mapped_task",
-        lambda task, run_id, *, session: calls.append((task, run_id, session)),
+        dag_compat,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(
+            family=AirflowFamily.V3, mapped_expansion=MappedExpansion.TASK_MAP
+        ),
     )
     task = SimpleNamespace(is_mapped=True)
     session: Any = _Session()
@@ -877,6 +889,41 @@ def test_mapped_expansion_commits_scheduler_instances(
 
     assert calls == [(task, "mapped_run", session)]
     assert session.commits == 1
+
+
+@pytest.mark.parametrize("persisted", [False, True])
+def test_mapped_expansion_expands_from_the_first_task_instance(
+    monkeypatch: pytest.MonkeyPatch, persisted: bool
+) -> None:
+    """Expand through the task instance on Airflow 3.4, tolerating no rows.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing capabilities and the model double.
+        persisted: bool indicating whether the run has a task instance to expand.
+    """
+
+    calls: list[Any] = []
+    first = SimpleNamespace(task=None, expand_mapped_task=lambda *, session: calls.append(session))
+    taskinstance = ModuleType("airflow.models.taskinstance")
+    taskinstance.__dict__["TaskInstance"] = SimpleNamespace(map_index=0)
+    monkeypatch.setitem(sys.modules, "airflow.models.taskinstance", taskinstance)
+    monkeypatch.setattr(
+        dag_compat,
+        "resolve_capabilities",
+        lambda: SimpleNamespace(
+            family=AirflowFamily.V3, mapped_expansion=MappedExpansion.TASK_INSTANCE
+        ),
+    )
+    monkeypatch.setattr("sqlalchemy.select", MagicMock())
+    session = MagicMock()
+    session.scalars.return_value.first.return_value = first if persisted else None
+    task = SimpleNamespace(is_mapped=True, dag_id="mapped_dag", task_id="mapped")
+
+    dag_compat.expand_mapped_task_instances(task, "mapped_run", session)
+
+    assert calls == ([session] if persisted else [])
+    assert first.task is (task if persisted else None)
+    session.commit.assert_called_once()
 
 
 # ---------------------------------------------------------------------------
@@ -1119,102 +1166,6 @@ def test_empty_operator_location_branching(
 
     assert dag_compat.empty_operator_class() is sentinel
     assert imported == [expected_module]
-
-
-class _BundleSession(_Session):
-    """Fake metadata session driving `ensure_shared_bundle` branch by branch."""
-
-    def __init__(self, *, existing: bool = False, commit_error: Exception | None = None) -> None:
-        """Configure the queried row and an optional commit failure.
-
-        Parameters:
-            existing: bool answering the absence check with a present row.
-            commit_error: Exception | None raised by the first commit call.
-        """
-
-        super().__init__()
-        self.existing = existing
-        self.commit_error = commit_error
-        self.added: list[Any] = []
-
-    def get(self, _model: Any, _name: str) -> Any | None:
-        """Answer the absence check from the configured state."""
-
-        return object() if self.existing else None
-
-    def add(self, row: Any) -> None:
-        """Record one staged bundle row."""
-
-        self.added.append(row)
-
-    def commit(self) -> None:
-        """Record one commit, raising the configured failure first."""
-
-        if self.commit_error is not None:
-            error, self.commit_error = self.commit_error, None
-            raise error
-        super().commit()
-
-
-def test_ensure_shared_bundle_inserts_when_absent(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Insert and commit the shared row exactly once, then close the session."""
-
-    session = _BundleSession()
-    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
-
-    dag_compat.ensure_shared_bundle("testing")
-
-    assert len(session.added) == 1
-    assert session.commits == 1
-    assert session.closes == 1
-
-
-def test_ensure_shared_bundle_returns_on_present_row(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Stage nothing when the shared row already exists."""
-
-    session = _BundleSession(existing=True)
-    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
-
-    dag_compat.ensure_shared_bundle("testing")
-
-    assert session.added == []
-    assert session.commits == 0
-    assert session.closes == 1
-
-
-def test_ensure_shared_bundle_absorbs_the_concurrent_insert_race(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Treat a concurrent worker's UNIQUE violation as the goal state."""
-
-    from sqlalchemy.exc import IntegrityError
-
-    session = _BundleSession(
-        commit_error=IntegrityError("INSERT INTO dag_bundle", None, Exception("duplicate"))
-    )
-    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
-
-    dag_compat.ensure_shared_bundle("testing")
-
-    assert session.rollbacks == 1
-    assert session.closes == 1
-
-
-def test_ensure_shared_bundle_wraps_unexpected_failures(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Name the operation and retain the cause for any non-race failure."""
-
-    failure = RuntimeError("bundle table is broken")
-    session = _BundleSession(commit_error=failure)
-    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
-
-    with pytest.raises(DagPersistenceError, match="shared Dag bundle 'testing'") as caught:
-        dag_compat.ensure_shared_bundle("testing")
-
-    assert caught.value.__cause__ is failure
-    assert session.rollbacks == 1
-    assert session.closes == 1
 
 
 def test_create_dag_run_rejects_explicit_none_logical_date_on_v2(

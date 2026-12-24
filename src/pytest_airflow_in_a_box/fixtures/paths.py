@@ -70,9 +70,6 @@ def airflow_dags_folder(pytestconfig: pytest.Config) -> Path:
     fixture to locate its own Dag files should configure one of the two options first; the
     fallback means "no Dag folder was configured", and `--airflow-doctor` says so explicitly.
 
-    This is a different option from `--collect-dag-folder` / `airflow_collect_dags_folder`,
-    which drives Dag-file collection rather than the Dag bag.
-
     Parameters:
         pytestconfig: pytest.Config containing plugin options, ini values, and rootpath.
 

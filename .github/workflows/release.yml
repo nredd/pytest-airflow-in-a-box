@@ -1,24 +1,72 @@
 name: Release
 
 on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.10.0"
+        required: true
   release:
     types: [published]
+  push:
+    branches: [main]
+    paths:
+      - docs/**
+      - mkdocs.yml
+      - pyproject.toml
+      - uv.lock
+      - .github/workflows/release.yml
 
 permissions:
   contents: read
 
+# Each release tag gets its own group, so no publish can
+# replace another pending one; cuts and docs deploys each serialize among themselves.
+concurrency:
+  group: release-${{ github.event_name == 'release' && github.ref || github.event_name }}
+  cancel-in-progress: false
+
 env:
   PYTHON_VERSION: "3.12"
 
-concurrency:
-  group: release-${{ github.workflow }}
-  cancel-in-progress: false
-
 jobs:
+  cut:
+    name: Bump, tag, and push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.event_name == 'workflow_dispatch' && github.actor == 'nredd'
+    environment: release
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_PAT }}
+      - name: Configure the release bot identity
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      - name: Sync dependencies
+        run: uv sync --locked
+      - name: Bump version, build the changelog, tag, and push
+        run: uv run python scripts/cut_release.py "$VERSION"
+      - name: Create the GitHub release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+        run: gh release create "v$VERSION" --title "v$VERSION" --generate-notes
+
   build:
     name: Build and validate
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
+    if: github.event_name == 'release'
     permissions:
       contents: read
       actions: read
@@ -28,34 +76,25 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Install uv
-        run: curl -LsSf https://astral.sh/uv/0.13.6/install.sh | sh
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
       - name: Sync dependencies
         run: uv sync --locked
       - name: Verify the release tag matches the package version
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: |
-          set -euo pipefail
-          tag_version="${TAG#v}"
-          pyproject_version="$(uv version --short --color never)"
-          init_version="$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' src/pytest_airflow_in_a_box/__init__.py)"
-          if [ "$tag_version" != "$pyproject_version" ] || [ "$tag_version" != "$init_version" ]; then
-            echo "version mismatch: tag=$tag_version pyproject.toml=$pyproject_version __init__.py=$init_version" >&2
-            exit 1
-          fi
+        run: uv run python scripts/cut_release.py --check "$TAG"
       - name: Verify CI is green for this commit
-        # `cut-release.yml` already waits for `ci.yml` before creating the GitHub release,
-        # but this job is triggered independently by `release: published` and re-checks
-        # from scratch -- a manually-created release, or API/indexing lag on gh's side,
-        # can land here before `ci.yml`'s run for this SHA is visible as completed. Poll
-        # instead of checking once. Same 100-minute budget as cut-release.yml's wait.
+        timeout-minutes: 105
+        # Release publication is gated on the exact commit's main push, including
+        # independently published releases. Leave 20 minutes for setup and the build.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           echo "Waiting for ci.yml to complete for ${GITHUB_SHA}..."
-          for _ in $(seq 1 200); do
-            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&status=completed" \
+          deadline=$((SECONDS + 6000))
+          while (( SECONDS < deadline )); do
+            conclusion="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}&branch=main&event=push&status=completed" \
               --jq '.workflow_runs[0].conclusion // "missing"')"
             if [ "$conclusion" = "success" ]; then
               echo "CI succeeded for ${GITHUB_SHA}"
@@ -65,7 +104,10 @@ jobs:
               echo "CI has no successful completed run for ${GITHUB_SHA} (found: $conclusion); refusing to release" >&2
               exit 1
             fi
-            sleep 30
+            remaining=$((deadline - SECONDS))
+            if (( remaining > 0 )); then
+              sleep "$((remaining < 30 ? remaining : 30))"
+            fi
           done
           echo "Timed out waiting for CI to complete for ${GITHUB_SHA}" >&2
           exit 1
@@ -77,8 +119,11 @@ jobs:
         run: |
           set -euo pipefail
           wheel="$(ls dist/*.whl)"
-          python -m zipfile -l "$wheel" | grep -q 'pytest_airflow_in_a_box/py.typed'
-          python -m zipfile -l "$wheel" | grep -q 'entry_points.txt'
+          # Listed once: under `pipefail`, piping into `grep -q` races its early exit.
+          listing="$(python -m zipfile -l "$wheel")"
+          grep -q 'pytest_airflow_in_a_box/py.typed' <<<"$listing"
+          grep -q 'painbox/py.typed' <<<"$listing"
+          grep -q 'entry_points.txt' <<<"$listing"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist
@@ -89,6 +134,7 @@ jobs:
     name: Publish to PyPI
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    if: github.event_name == 'release'
     needs: [build]
     environment: pypi
     permissions:
@@ -109,7 +155,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     needs: [pypi]
-    if: ${{ !github.event.release.prerelease }}
+    if: github.event_name == 'release' && !github.event.release.prerelease
     permissions:
       contents: write
     steps:
@@ -130,3 +176,43 @@ jobs:
           fi
           git tag -f "v${major}" "$TAG"
           git push origin "refs/tags/v${major}" --force
+
+  docs-build:
+    name: Build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install uv
+        run: curl -LsSf https://astral.sh/uv/0.14.0/install.sh | sh
+      - name: Sync docs dependencies
+        run: uv sync --locked --group docs
+      - name: Configure Pages
+        uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - name: Build docs
+        run: uv run mkdocs build --strict --site-dir _site
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  docs-deploy:
+    name: Deploy
+    if: github.event_name == 'push'
+    needs: [docs-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

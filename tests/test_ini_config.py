@@ -19,9 +19,13 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.bootstrap import _environment_names
+from pytest_airflow_in_a_box.bootstrap import (
+    ISOLATED_WORKER_ENVIRONMENT_VARIABLE,
+    _environment_names,
+)
 from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX
 from pytest_airflow_in_a_box.ini_config import (
+    INI_HANDOFF_ENVIRONMENT_VARIABLE,
     INI_OPTION_NAME,
     INI_OVERRIDES_KEY,
     apply_ini_overrides,
@@ -50,9 +54,6 @@ OWNED_NAMES = frozenset(
         "AIRFLOW__WEBSERVER__SECRET_KEY",
         "AIRFLOW__CORE__FERNET_KEY",
         "AIRFLOW__CORE__PLUGINS_FOLDER",
-        "AIRFLOW__CORE__XCOM_BACKEND",
-        "AIRFLOW__SECRETS__BACKEND",
-        "AIRFLOW__SECRETS__BACKEND_KWARGS",
     }
 )
 
@@ -146,7 +147,7 @@ def test_an_empty_value_is_the_empty_string() -> None:
 def test_rejects_a_non_string_line() -> None:
     """Reject a line pytest's line-list type could never produce."""
 
-    with pytest.raises(pytest.UsageError, match="line must be a string"):
+    with pytest.raises(pytest.UsageError, match="line 1 must be a string"):
         parse_ini_overrides(_config([object()]))
 
 
@@ -160,7 +161,7 @@ def test_rejects_a_line_without_a_value_separator() -> None:
 def test_rejects_a_line_without_a_section_separator() -> None:
     """Reject a bare key, which names no section to put it in."""
 
-    with pytest.raises(pytest.UsageError, match="must name a section and a key"):
+    with pytest.raises(pytest.UsageError, match="does not name a section and a key"):
         parse_ini_overrides(_config(["dagbag_import_timeout = 12.5"]))
 
 
@@ -205,9 +206,6 @@ def test_rejects_two_lines_naming_one_variable(lines: list[str]) -> None:
         ("logging.base_log_folder = /logs", "`airflow_home` ini option"),
         ("core.unit_test_mode = False", "this run's bootstrap owns it"),
         ("core.plugins_folder = /plugins", "`airflow_plugins_folder` ini option"),
-        ("core.xcom_backend = x.Y", "`airflow_xcom_backend` ini option"),
-        ("secrets.backend = x.Y", "`airflow_secrets_backend` ini option"),
-        ("secrets.backend_kwargs = {}", "`airflow_secrets_backend_kwargs` ini option"),
     ],
     ids=[
         "dags-folder",
@@ -216,13 +214,15 @@ def test_rejects_two_lines_naming_one_variable(lines: list[str]) -> None:
         "logs",
         "no-specific-remedy",
         "plugins-folder",
-        "xcom-backend",
-        "secrets-backend",
-        "secrets-backend-kwargs",
     ],
 )
 def test_rejects_an_option_bootstrap_owns(line: str, remedy: str) -> None:
-    """Name the supported knob rather than silently fighting bootstrap."""
+    """Name the supported knob rather than silently fighting bootstrap.
+
+    Parameters:
+        line: str declaring a bootstrap-owned option.
+        remedy: str expected in the usage error.
+    """
 
     with pytest.raises(pytest.UsageError, match=re.escape(remedy)):
         parse_ini_overrides(_config([line]))
@@ -234,16 +234,38 @@ def test_denied_names_are_derived_from_the_bootstrap_surface() -> None:
     assert owned_env_names() == OWNED_NAMES
     assert owned_env_names() == {
         name for name in _environment_names() if name.startswith(ENV_VAR_PREFIX)
+    } - {
+        "AIRFLOW__CORE__XCOM_BACKEND",
+        "AIRFLOW__SECRETS__BACKEND",
+        "AIRFLOW__SECRETS__BACKEND_KWARGS",
     }
 
 
 @pytest.mark.parametrize(
     "name",
-    ["AIRFLOW__CORE__EXECUTOR", TIMEOUT_NAME, RETRIES_NAME],
-    ids=["executor", "dagbag-import-timeout", "default-task-retries"],
+    [
+        "AIRFLOW__CORE__EXECUTOR",
+        "AIRFLOW__CORE__XCOM_BACKEND",
+        "AIRFLOW__SECRETS__BACKEND",
+        "AIRFLOW__SECRETS__BACKEND_KWARGS",
+        TIMEOUT_NAME,
+        RETRIES_NAME,
+    ],
+    ids=[
+        "executor",
+        "xcom-backend",
+        "secrets-backend",
+        "secrets-backend-kwargs",
+        "dagbag-import-timeout",
+        "default-task-retries",
+    ],
 )
 def test_overridable_options_are_not_denied(name: str) -> None:
-    """Keep consumer-owned options overridable; `--airflow-doctor` tells users to set them."""
+    """Keep consumer-owned options overridable; `--airflow-doctor` tells users to set them.
+
+    Parameters:
+        name: str naming a configuration variable consumers may declare.
+    """
 
     assert name not in owned_env_names()
 
@@ -301,3 +323,50 @@ def test_smoke_conflict_rejects_the_parse_timeout() -> None:
 
     with pytest.raises(pytest.UsageError, match="airflow_dag_parse_timeout"):
         validate_smoke_conflict(_smoke_config({TIMEOUT_KEY: "120"}, smoke=True))
+
+
+@pytest.mark.parametrize(
+    "lines",
+    [
+        ["core.a = b", ["hunter2"]],
+        ['"password": "hunter2"}'],
+        ['token = "hunter2"'],
+        ['"url": "https://x.example/?token=hunter2"'],
+        ['secrets.backend_kwargs = {"a": "hunter2"}', "secrets.backend_kwargs = hunter2"],
+        ["secrets.backend_kwargs = {", '"a": "hunter2"}'],
+    ],
+    ids=["non-string", "no-equals", "no-section", "bad-name", "duplicate", "multi-line"],
+)
+def test_a_rejected_line_never_echoes_its_value(lines: list[object]) -> None:
+    """Keep a credential in a declared value out of the usage error.
+
+    Parameters:
+        lines: list[object] containing a malformed `airflow_config` value.
+    """
+
+    with pytest.raises(pytest.UsageError) as raised:
+        parse_ini_overrides(_config(lines))
+
+    assert "hunter2" not in str(raised.value)
+    assert re.search(r"lines? [0-9]", str(raised.value))
+
+
+@pytest.mark.parametrize(("worker", "expected"), [(None, "2"), ("iso-1234abcd", "5")])
+def test_handoff_is_honoured_only_in_an_isolated_child(
+    monkeypatch: pytest.MonkeyPatch, worker: str | None, expected: str
+) -> None:
+    """Read handed-off lines in an isolated child and the ini file everywhere else.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch setting the handoff and worker variables.
+        worker: str | None isolated worker identifier, absent outside a child.
+        expected: str declared value the parse resolves.
+    """
+
+    monkeypatch.setenv(INI_HANDOFF_ENVIRONMENT_VARIABLE, '["core.default_task_retries = 5"]')
+    if worker is not None:
+        monkeypatch.setenv(ISOLATED_WORKER_ENVIRONMENT_VARIABLE, worker)
+
+    overrides = parse_ini_overrides(_config(["core.default_task_retries = 2"]))
+
+    assert overrides == {("core", "default_task_retries"): expected}

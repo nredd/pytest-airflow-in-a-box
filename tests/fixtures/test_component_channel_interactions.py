@@ -62,17 +62,6 @@ class IniExecutor(BaseExecutor):
         pass
 
 
-class OverrideExecutor(BaseExecutor):
-    def sync(self):
-        pass
-
-    def _process_workloads(self, workload_items):
-        pass
-
-    def end(self):
-        pass
-
-
 class SandboxExecutor(BaseExecutor):
     def sync(self):
         pass
@@ -147,8 +136,9 @@ def test_ini_substrate_survives_sandbox_finalize(
     pytester.makeini(
         "[pytest]\n"
         "airflow_plugins_folder = shared-plugins\n"
-        "airflow_executor = support_executors.IniExecutor\n"
-        "airflow_secrets_backend = support_secrets.IniSecretsBackend\n"
+        "airflow_config =\n"
+        "    core.executor = support_executors.IniExecutor\n"
+        "    secrets.backend = support_secrets.IniSecretsBackend\n"
     )
     pytester.makepyfile(
         support_secrets=_SUPPORT_SECRETS_MODULE,
@@ -276,7 +266,7 @@ def test_sandbox_secrets_backend_visible_through_ensure_secrets_loaded(
 
     Upstream's `ensure_secrets_loaded()` rebuilds a fresh list from configuration when
     the live list holds exactly two entries (its `len(...) == 2` heuristic, see
-    PROVENANCE.md) -- a rebuild that would NOT contain a sandbox registration. The
+    docs/PROVENANCE.md) -- a rebuild that would NOT contain a sandbox registration. The
     nested test first pins the heuristic's precondition (two default backends, plus
     one when the ini seeds a backend), then registers a backend and asserts the very
     instance is in what `ensure_secrets_loaded()` returns, with and without an ini
@@ -285,12 +275,12 @@ def test_sandbox_secrets_backend_visible_through_ensure_secrets_loaded(
     Parameters:
         pytester: pytest.Pytester running the nested session.
         monkeypatch: pytest.MonkeyPatch disabling plugin autoload for the subprocess.
-        ini_backend: bool seeding `airflow_secrets_backend` in the nested ini.
+        ini_backend: bool seeding `secrets.backend` in the nested `airflow_config`.
     """
 
     ini_lines = ["[pytest]"]
     if ini_backend:
-        ini_lines.append("airflow_secrets_backend = support_secrets.IniSecretsBackend")
+        ini_lines.append("airflow_config = secrets.backend = support_secrets.IniSecretsBackend")
     pytester.makeini("\n".join(ini_lines) + "\n")
     pytester.makepyfile(support_secrets=_SUPPORT_SECRETS_MODULE)
     pytester.makepyfile(
@@ -320,59 +310,6 @@ def test_sandbox_secrets_backend_visible_through_ensure_secrets_loaded(
 
             loaded = ensure_secrets_loaded()
             assert any(candidate is backend for candidate in loaded)
-        """
-    )
-
-    _run_nested(pytester, monkeypatch, passed=1)
-
-
-def test_airflow_config_ini_outranks_the_airflow_executor_ini(
-    pytester: pytest.Pytester,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Pin the `core.executor` last-writer edge: the `airflow_config` line wins.
-
-    `airflow_executor` writes `[core] executor` into the generated `airflow.cfg`,
-    while an `airflow_config` ini line becomes the `AIRFLOW__CORE__EXECUTOR`
-    environment variable -- and the environment outranks the file on every
-    `conf.get()`. The nested test proves both channels genuinely wrote (the file
-    carries the `airflow_executor` value, the environment carries the override), so
-    the winner assertion cannot pass vacuously.
-
-    Parameters:
-        pytester: pytest.Pytester running the nested session.
-        monkeypatch: pytest.MonkeyPatch disabling plugin autoload for the subprocess.
-    """
-
-    pytester.makeini(
-        "[pytest]\n"
-        "airflow_executor = support_executors.IniExecutor\n"
-        "airflow_config =\n"
-        "    core.executor = support_executors.OverrideExecutor\n"
-    )
-    pytester.makepyfile(support_executors=_SUPPORT_EXECUTORS_MODULE)
-    pytester.makepyfile(
-        """
-        import os
-
-        import pytest
-
-        pytestmark = pytest.mark.db_test
-
-
-        def test_airflow_config_line_wins(pytestconfig):
-            from airflow.configuration import conf
-
-            from pytest_airflow_in_a_box.plugin import get_bootstrap_state
-
-            state = get_bootstrap_state(pytestconfig)
-            generated = state.config_path.read_text(encoding="utf-8")
-            assert "executor = support_executors.IniExecutor" in generated
-            assert (
-                os.environ["AIRFLOW__CORE__EXECUTOR"]
-                == "support_executors.OverrideExecutor"
-            )
-            assert conf.get("core", "executor") == "support_executors.OverrideExecutor"
         """
     )
 

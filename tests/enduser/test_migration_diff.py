@@ -17,7 +17,7 @@ from textwrap import dedent
 
 import pytest
 
-from piab import artifact
+from painbox import artifact
 
 
 def _suite(*, pass_body: str = "assert True") -> str:
@@ -58,6 +58,50 @@ def _suite(*, pass_body: str = "assert True") -> str:
             assert True
         """
     )
+
+
+def test_baseline_detects_new_broken_dag_when_another_is_broken(pytester: pytest.Pytester) -> None:
+    """Report a newly broken Dag independently of an already broken Dag.
+
+    Parameters:
+        pytester: pytest.Pytester running the baseline and comparison sessions.
+    """
+
+    dags = pytester.path / "dags"
+    dags.mkdir()
+    (dags / "broken.py").write_text('raise ValueError("old")\n', encoding="utf-8")
+    second = dags / "second.py"
+    second.write_text("x = 1\n", encoding="utf-8")
+    baseline_path = pytester.path / "baseline.json"
+    args = ("--airflow-smoke", "--dag-folder=dags", "-m", "smoke", "-q")
+    pytester.runpytest_subprocess(*args, f"--airflow-record={baseline_path}")
+    second.write_text('raise ValueError("new")\n', encoding="utf-8")
+
+    result = pytester.runpytest_subprocess(*args, f"--airflow-baseline={baseline_path}")
+
+    assert "regression: 1" in result.stdout.str()
+    assert "second.py" in result.stdout.str()
+
+
+def test_record_with_a_missing_dag_folder_collects_no_per_file_items(
+    pytester: pytest.Pytester,
+) -> None:
+    """Leave a missing Dag location to the aggregate integrity item.
+
+    Parameters:
+        pytester: pytest.Pytester running the recording session.
+    """
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        "--dag-folder=missing",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    assert "dag-import" not in result.stdout.str()
 
 
 def test_record_writes_a_well_formed_artifact(pytester: pytest.Pytester) -> None:
@@ -233,3 +277,102 @@ def test_record_survives_a_crashed_xdist_worker(pytester: pytest.Pytester) -> No
     assert by_name["test_crasher"]["outcome"] == "failed"
     assert by_name["test_crasher"]["phase"] is None
     assert by_name["test_crasher"]["gated"] is False
+
+
+def test_recording_collection_stays_airflow_free(pytester: pytest.Pytester) -> None:
+    """Collect per-file import items from a real Dag folder without importing Airflow.
+
+    Parameters:
+        pytester: pytest.Pytester running the collect-only session.
+    """
+
+    dags = pytester.mkdir("dags")
+    (dags / "nested").mkdir()
+    (dags / "a.py").write_text("x = 1\n")
+    (dags / "nested" / "b.py").write_text("x = 1\n")
+    (dags / "packaged.zip").write_bytes(b"")
+    (dags / "notes.txt").write_text("not a Dag\n")
+    pytester.makeconftest(
+        """
+        import sys
+
+        def pytest_collection_finish(session):
+            assert "airflow" not in sys.modules, "collection imported Airflow"
+        """
+    )
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        "--dag-folder=dags",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    result.stdout.fnmatch_lines(
+        [
+            "dags/a.py::smoke::dag-import",
+            "dags/nested/b.py::smoke::dag-import",
+            "dags/packaged.zip::smoke::dag-import",
+        ]
+    )
+    assert "notes.txt" not in result.stdout.str()
+
+
+@pytest.mark.parametrize(
+    "location",
+    [
+        pytest.param("dags/a.py", id="single-file"),
+        pytest.param("dags", id="symlink-loop"),
+    ],
+)
+def test_recording_lists_each_dag_file_once(pytester: pytest.Pytester, location: str) -> None:
+    """Collect one item for a single-file location or a folder holding a symlink loop.
+
+    Parameters:
+        pytester: pytest.Pytester running the collect-only session.
+        location: str containing the `--dag-folder` value.
+    """
+
+    dags = pytester.mkdir("dags")
+    (dags / "a.py").write_text("x = 1\n")
+    (dags / "loop").symlink_to(dags, target_is_directory=True)
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        f"--dag-folder={location}",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    assert [line for line in result.stdout.lines if "dag-import" in line] == [
+        "dags/a.py::smoke::dag-import"
+    ]
+
+
+def test_recording_skips_a_self_referential_symlink(pytester: pytest.Pytester) -> None:
+    """Collect the real Dag files beside a symlink that points at itself.
+
+    Parameters:
+        pytester: pytest.Pytester running the collect-only session.
+    """
+
+    dags = pytester.mkdir("dags")
+    (dags / "a.py").write_text("x = 1\n")
+    (dags / "loop.py").symlink_to("loop.py")
+
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke",
+        "--dag-folder=dags",
+        "--airflow-record=record.json",
+        "--collect-only",
+        "-q",
+    )
+
+    assert result.ret == pytest.ExitCode.OK
+    assert [line for line in result.stdout.lines if "dag-import" in line] == [
+        "dags/a.py::smoke::dag-import"
+    ]

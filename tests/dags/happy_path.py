@@ -1,7 +1,7 @@
 """Single-task happy-path example Dag.
 
 Bundled fixture data: parsed by the end-user compat suite and reusable as a
-Dag-file collection corpus. The authoring surface resolves dynamically because the
+smoke-catalog corpus. The authoring surface resolves dynamically because the
 corpus parses on BOTH Airflow families and no single environment can statically
 resolve the other family's modules.
 """

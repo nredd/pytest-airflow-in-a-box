@@ -11,8 +11,12 @@ from __future__ import annotations
 
 from pathlib import Path
 from threading import Lock
+from typing import TYPE_CHECKING
 
 from pytest_airflow_in_a_box._compat.capabilities import resolve_capabilities
+
+if TYPE_CHECKING:
+    from sqlalchemy.orm import Session
 
 DATABASE_INIT_LOCK_NAME = ".airflow-db-init.lock"
 DATABASE_READY_SENTINEL_NAME = ".airflow-db-ready"
@@ -113,6 +117,23 @@ def _reset_database_for_testing() -> None:
     with _INITIALIZATION_LOCK:
         _DATABASE_INITIALIZED = False
         _DATABASE_ENSURED = False
+
+
+def open_raw_session() -> Session:
+    """Open an unscoped Airflow metadata session.
+
+    Returns:
+        sqlalchemy.orm.Session connected to Airflow metadata.
+
+    Raises:
+        RuntimeError: The metadata session factory is not initialized.
+    """
+    from airflow import settings
+
+    session_factory = settings.Session
+    if session_factory is None:
+        raise RuntimeError("Airflow metadata session factory is not initialized")
+    return session_factory.session_factory()
 
 
 __all__ = ("DatabaseInitializationError", "ensure_database", "initialize_database")

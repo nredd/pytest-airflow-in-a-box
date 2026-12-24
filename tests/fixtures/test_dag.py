@@ -10,7 +10,7 @@ from __future__ import annotations
 import gc
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
@@ -547,7 +547,7 @@ def test_default_start_date_ladder(dag_maker: DagMaker) -> None:
         dag_maker: DagMaker building the fixture-owned Dags.
     """
 
-    explicit = datetime(2019, 5, 6, tzinfo=timezone.utc)
+    explicit = datetime(2019, 5, 6, tzinfo=UTC)
 
     with dag_maker(dag_id="ladder_bare") as bare_dag:
         EmptyOperator(task_id="empty")
@@ -785,7 +785,7 @@ def test_explicit_run_after_wins_over_the_interval_default(dag_maker: DagMaker) 
         dag_maker: DagMaker building the fixture-owned Dag.
     """
 
-    explicit = datetime(2016, 4, 5, tzinfo=timezone.utc)
+    explicit = datetime(2016, 4, 5, tzinfo=UTC)
     with dag_maker(dag_id="explicit_run_after"):
         EmptyOperator(task_id="empty")
 
@@ -834,11 +834,11 @@ def test_timetable_returns_the_scheduler_timetable(dag_maker: DagMaker) -> None:
     with dag_maker(
         dag_id="timetable_handle",
         schedule=timedelta(days=1),
-        start_date=datetime(2024, 1, 1, tzinfo=timezone.utc),
+        start_date=datetime(2024, 1, 1, tzinfo=UTC),
     ):
         EmptyOperator(task_id="empty")
 
-    run_after = datetime(2024, 3, 4, tzinfo=timezone.utc)
+    run_after = datetime(2024, 3, 4, tzinfo=UTC)
     interval = dag_maker.timetable.infer_manual_data_interval(run_after=run_after)
 
     assert interval.end == run_after
@@ -1131,6 +1131,46 @@ def test_cleanup_dag_open_failure_never_closes_a_borrowed_session(
     with pytest.raises(DagCleanupError, match="Could not clean Airflow Dag metadata"):
         dag_compat.cleanup_dag(record)
 
+    assert borrowed.rollbacks == 1
+    assert borrowed.closes == 0
+
+
+def test_cleanup_dag_interrupted_open_preserves_borrowed_session(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Leave the borrowed session open if opening the cleanup session is interrupted.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the cleanup session factory.
+    """
+
+    borrowed: Any = _TouchRecordingSession()
+
+    def interrupt_open(dag_id: str) -> Any:
+        """Interrupt opening the replacement session.
+
+        Parameters:
+            dag_id: str identifying the Dag being cleaned up.
+
+        Raises:
+            KeyboardInterrupt: The cleanup session open was interrupted.
+        """
+
+        raise KeyboardInterrupt(dag_id)
+
+    monkeypatch.setattr(dag_compat, "open_dag_session", interrupt_open)
+    record = dag_compat.DagPersistenceRecord(
+        dag_id="borrowed_teardown_interrupted",
+        bundle_name="borrowed_teardown_bundle",
+        session=borrowed,
+        session_owned=False,
+    )
+
+    with pytest.raises(KeyboardInterrupt):
+        dag_compat.cleanup_dag(record)
+
+    assert record.session is borrowed
+    assert record.session_owned is False
     assert borrowed.rollbacks == 1
     assert borrowed.closes == 0
 
@@ -1993,7 +2033,7 @@ def test_run_dag_passes_through_run_id_logical_date_and_dag_run_kwargs(
     dag = dag_compat.build_dag("run_dag_passthrough", __file__, {})
     with dag:
         EmptyOperator(task_id="only")
-    pinned_date = datetime(2024, 1, 1, tzinfo=timezone.utc)
+    pinned_date = datetime(2024, 1, 1, tzinfo=UTC)
 
     result = run_dag(
         dag,
@@ -2025,7 +2065,7 @@ def test_run_dag_keeps_current_utc_dating_for_non_manual_runs(run_dag: RunDag) -
         __file__,
         {
             "schedule": timedelta(days=1),
-            "start_date": datetime(2020, 1, 1, tzinfo=timezone.utc),
+            "start_date": datetime(2020, 1, 1, tzinfo=UTC),
             "catchup": True,
         },
     )
@@ -2086,7 +2126,7 @@ def test_explicit_date_on_a_trigger_timetable_degrades_to_manual_inference(
 
     from airflow.timetables.trigger import CronTriggerTimetable
 
-    explicit = datetime(2016, 2, 3, tzinfo=timezone.utc)
+    explicit = datetime(2016, 2, 3, tzinfo=UTC)
     with dag_maker(
         dag_id="trigger_timetable_explicit",
         schedule=CronTriggerTimetable("0 0 * * *", timezone="UTC"),

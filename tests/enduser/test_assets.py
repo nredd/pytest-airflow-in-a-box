@@ -11,7 +11,7 @@ from airflow.sdk import DAG, Asset, BaseOperator
 from airflow.utils.state import TaskInstanceState
 from sqlalchemy import select
 
-from piab.types import DagMaker, RunTask
+from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
 

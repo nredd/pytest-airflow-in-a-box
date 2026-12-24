@@ -5,7 +5,6 @@ from __future__ import annotations
 import stat
 import sys
 from pathlib import Path
-from types import SimpleNamespace
 from typing import Any
 
 import pytest
@@ -609,62 +608,6 @@ def test_darwin_statfs_paths_with_fake_libc(
     assert locate_module._darwin_statfs(Path("/probe")) == expected
 
 
-class _FakeWindowsPath:
-    """Path double carrying a Windows drive on POSIX."""
-
-    def __init__(self, value: str, drive: str) -> None:
-        """Store the rendered value and drive.
-
-        Parameters:
-            value: str returned by ``str()``.
-            drive: str containing the Windows drive.
-        """
-
-        self.value = value
-        self.drive = drive
-
-    def __str__(self) -> str:
-        """Render the fake path.
-
-        Returns:
-            str containing the rendered value.
-        """
-
-        return self.value
-
-
-def test_windows_drive_probe_with_fake_windll(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Classify fixed, remote, and unknown drives through a fake windll."""
-    monkeypatch.setattr(locate_module.os, "name", "nt")
-    path: Any = _FakeWindowsPath("C:/data", "C:")
-
-    monkeypatch.delattr(locate_module.ctypes, "windll", raising=False)
-    assert locate_module._windows_path_is_network(path) is True
-
-    class _Kernel32:
-        def __init__(self, drive_type: int) -> None:
-            self.drive_type = drive_type
-
-        def GetDriveTypeW(self, _root: str) -> int:
-            return self.drive_type
-
-    monkeypatch.setattr(
-        locate_module.ctypes,
-        "windll",
-        SimpleNamespace(kernel32=_Kernel32(3)),
-        raising=False,
-    )
-    assert locate_module._windows_path_is_network(path) is False
-
-    monkeypatch.setattr(
-        locate_module.ctypes,
-        "windll",
-        SimpleNamespace(kernel32=_Kernel32(4)),
-        raising=False,
-    )
-    assert locate_module._windows_path_is_network(path) is True
-
-
 def test_explicit_run_directory_creation_failure_is_wrapped(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
@@ -788,18 +731,6 @@ def test_local_candidate_creation_failure_falls_through(
     )
 
     assert selected.reason is StorageReason.SYSTEM_TEMP
-
-
-def test_unc_paths_are_always_network() -> None:
-    """Classify UNC paths as network before any drive inspection."""
-    unc: Any = _FakeWindowsPath("//server/share", "")
-
-    assert locate_module._windows_path_is_network(unc) is True
-
-
-def test_windows_platform_inspection_uses_the_drive_probe(tmp_path: Path) -> None:
-    """Route win32 classification through the Windows drive probe."""
-    assert is_network_filesystem(tmp_path, mounts_text="", platform_name="win32")
 
 
 def test_unknown_platform_is_conservatively_network(tmp_path: Path) -> None:

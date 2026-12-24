@@ -1,16 +1,12 @@
 """Static conformance checks for custom Airflow components.
 
 Covers timetables, listeners, executors, XCom backends, weight strategies, notifiers,
-secrets backends, policies, plugins, and providers. Most of these carry no enforcement
+secrets backends, policies, and plugins. Most of these carry no enforcement
 at class-creation time at all -- `Timetable` is a `typing.Protocol`, `BaseExecutor` is
 not an ABC, a listener or policy hookimpl carries no base class whatsoever -- so a bug
 ships and only fails once a scheduler, worker, or the Dag processor actually exercises
-it. Every checker here is a pure function over a class, an instance, or (for providers) a
-plain callable: no Airflow bootstrap or metadata database is touched, and Airflow itself
-is imported only inside a checker body, never at module scope. The provider checks are
-the one exception to "no cache": attributing a callable to its owning distribution scans
-every installed distribution's file manifest, so that index is built once per process and
-reused (see `_DISTRIBUTION_INDEX`) rather than rescanned on every `check_component()` call.
+it. Checkers do not bootstrap Airflow or touch the metadata database, and Airflow itself
+is imported only inside a checker body, never at module scope.
 
 The registry is a flat, appendable list of `(kind, check_name, checker)` rows.
 `pytest_airflow_in_a_box.components.check_component` iterates it generically -- filtering
@@ -25,7 +21,6 @@ References:
     https://airflow.apache.org/docs/apache-airflow/stable/security/secrets/secrets-backend/index.html
     https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/cluster-policies.html
     https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/plugins.html
-    https://airflow.apache.org/docs/apache-airflow-providers/index.html
     https://pluggy.readthedocs.io/en/stable/
 """
 
@@ -36,11 +31,10 @@ import json
 import logging
 import sys
 from dataclasses import dataclass
-from importlib import import_module, metadata
+from enum import Enum, StrEnum
+from importlib import import_module
 from pathlib import Path
 from typing import TYPE_CHECKING, cast, get_args
-
-from packaging.utils import canonicalize_name
 
 from pytest_airflow_in_a_box._compat.capabilities import (
     CERTIFIED_CORE_PLUGINS_MANAGER_CACHES,
@@ -95,19 +89,35 @@ def _reset_degrade_warnings_for_testing() -> None:
     _EMITTED_DEGRADE_WARNINGS.clear()
 
 
-# Bare strings, not `pytest_airflow_in_a_box.components.ComponentKind` members: importing
-# the public enum here would import this module's own consumer, a cycle. The public
-# `ComponentKind` values match these exactly; `tests/test_components.py` pins the match.
-TIMETABLE = "timetable"
-LISTENER = "listener"
-EXECUTOR = "executor"
-XCOM = "xcom"
-WEIGHT_STRATEGY = "weight-strategy"
-NOTIFIER = "notifier"
-SECRETS_BACKEND = "secrets-backend"
-POLICY = "policy"
-PLUGIN = "plugin"
-PROVIDER = "provider"
+class ComponentKind(StrEnum):
+    """Closed set of custom Airflow component kinds `check_component` understands."""
+
+    __module__ = "pytest_airflow_in_a_box.components"
+    __str__ = Enum.__str__
+    __format__ = Enum.__format__
+
+    TIMETABLE = "timetable"
+    LISTENER = "listener"
+    EXECUTOR = "executor"
+    XCOM = "xcom"
+    WEIGHT_STRATEGY = "weight-strategy"
+    NOTIFIER = "notifier"
+    SECRETS_BACKEND = "secrets-backend"
+    POLICY = "policy"
+    PLUGIN = "plugin"
+
+
+(
+    TIMETABLE,
+    LISTENER,
+    EXECUTOR,
+    XCOM,
+    WEIGHT_STRATEGY,
+    NOTIFIER,
+    SECRETS_BACKEND,
+    POLICY,
+    PLUGIN,
+) = (kind.value for kind in ComponentKind)
 
 
 @dataclass(frozen=True)
@@ -180,12 +190,12 @@ TIMETABLE_SERIALIZE_NOT_JSON = "timetable-serialize-not-json"
 # The two `Timetable` Protocol methods a timetable always needs: their default body
 # raises `NotImplementedError` unconditionally, and the scheduler calls both for every
 # DagRun regardless of `partitioned`. Verified against `airflow.timetables.base.Timetable`
-# on the installed 3.3.0; see `PROVENANCE.md`.
+# on the installed 3.3.0; see `docs/PROVENANCE.md`.
 _TIMETABLE_REQUIRED_METHODS = ("infer_manual_data_interval", "next_dagrun_info")
 # Required only when the checked timetable sets `partitioned = True`: the scheduler calls
 # these two conditionally, but their default body raises `NotImplementedError`
 # unconditionally the moment either is actually called, same as the pair above. Verified
-# against the installed 3.3.0; see `PROVENANCE.md`.
+# against the installed 3.3.0; see `docs/PROVENANCE.md`.
 _TIMETABLE_PARTITIONED_REQUIRED_METHODS = ("get_partition_mapper", "iter_partition_dagrun_infos")
 _TIMETABLE_METHOD_HINTS: dict[str, str] = {
     "infer_manual_data_interval": "the scheduler calls it for every manually triggered DagRun.",
@@ -270,7 +280,7 @@ def _check_timetable_serialize_pair_incomplete(component: object) -> Iterable[Co
     `deserialize` identically to the Protocol default and inherits `serialize` -- a
     complete, correct pair Airflow itself ships, not a gap in a `NullTimetable` subclass.
     Only a definition outside the `airflow.` package (including `airflow.providers.*`)
-    counts. Verified against the installed 3.3.0; see `PROVENANCE.md`.
+    counts. Verified against the installed 3.3.0; see `docs/PROVENANCE.md`.
 
     Parameters:
         component: object containing the timetable class or instance under check.
@@ -368,8 +378,8 @@ LISTENER_SDK_MANAGER_ONLY = "listener-sdk-manager-only"
 # and the one and only manager builds all five hookspecs directly from
 # `airflow.listeners.spec.*`, `lifecycle`/`taskinstance` included; those two legacy
 # candidates are listed after the `_shared` ones and are simply skipped by
-# `_listener_hookspecs` wherever the `_shared` split exists instead. Verified against the
-# installed 3.3.0 and against 3.1.0/3.2.0 in isolated environments; see `PROVENANCE.md`.
+# `_hookspecs` wherever the `_shared` split exists instead. Verified against the
+# installed 3.3.0 and against 3.1.0/3.2.0 in isolated environments; see `docs/PROVENANCE.md`.
 _CORE_LISTENER_SPEC_MODULES = (
     "airflow._shared.listeners.spec.lifecycle",
     "airflow._shared.listeners.spec.taskinstance",
@@ -385,7 +395,7 @@ _SDK_LISTENER_SPEC_MODULES = (
 )
 
 
-def _listener_marker_attribute(name: str) -> str:
+def _marker_attribute(module_name: str, name: str) -> str | None:
     """Build the pluggy marker attribute name pluggy stamps onto a decorated function.
 
     Both `airflow.listeners.hookimpl` and every `hookspec` in Airflow's own listener spec
@@ -395,14 +405,17 @@ def _listener_marker_attribute(name: str) -> str:
     Airflow's pluggy project name changes this too instead of silently going stale.
 
     Parameters:
+        module_name: str naming the module exporting the hook implementation marker.
         name: str containing `"impl"` or `"spec"`.
 
     Returns:
-        str containing the attribute name pluggy stamps for that marker kind.
+        str | None containing the marker attribute, or None when the marker is unavailable.
     """
 
-    from airflow.listeners import hookimpl
-
+    try:
+        hookimpl = import_module(module_name).hookimpl
+    except (ImportError, AttributeError):
+        return None
     return f"{hookimpl.project_name}_{name}"
 
 
@@ -445,7 +458,7 @@ def _pluggy_argnames(func: Callable[..., object]) -> tuple[str, ...]:
     return required
 
 
-def _listener_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
+def _hookspecs(module_names: tuple[str, ...], marker_module: str) -> dict[str, tuple[str, ...]]:
     """Map each `@hookspec` function name in the given modules to its validated parameters.
 
     A module that fails to import is skipped rather than raised: these listener checks
@@ -456,13 +469,16 @@ def _listener_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, .
 
     Parameters:
         module_names: tuple[str, ...] containing hookspec module import paths.
+        marker_module: str naming the module exporting the hook implementation marker.
 
     Returns:
         dict[str, tuple[str, ...]] mapping hookspec function name to the parameter names
         pluggy would validate, in declaration order.
     """
 
-    marker = _listener_marker_attribute("spec")
+    marker = _marker_attribute(marker_module, "spec")
+    if marker is None:
+        return {}
     specs: dict[str, tuple[str, ...]] = {}
     for module_name in module_names:
         try:
@@ -493,18 +509,21 @@ class _HookimplInfo:
     params: tuple[str, ...]
 
 
-def _listener_hookimpls(component_type: type) -> tuple[_HookimplInfo, ...]:
+def _hookimpls(component_type: type, marker_module: str) -> tuple[_HookimplInfo, ...]:
     """Collect every `@hookimpl`-decorated method's effective name and validated parameters.
 
     Parameters:
-        component_type: type containing the listener class under check.
+        component_type: type containing the component class under check.
+        marker_module: str naming the module exporting the hook implementation marker.
 
     Returns:
         tuple[_HookimplInfo, ...] containing one entry per hookimpl-marked method, in
         `inspect.getmembers` order (alphabetical by method name).
     """
 
-    marker = _listener_marker_attribute("impl")
+    marker = _marker_attribute(marker_module, "impl")
+    if marker is None:
+        return ()
     infos: list[_HookimplInfo] = []
     for name, value in inspect.getmembers(component_type, callable):
         opts = getattr(value, marker, None)
@@ -532,11 +551,11 @@ def _check_listener_no_matching_hookspec(component: object) -> Iterable[Componen
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
-    known = set(_listener_hookspecs(_CORE_LISTENER_SPEC_MODULES)) | set(
-        _listener_hookspecs(_SDK_LISTENER_SPEC_MODULES)
+    known = set(_hookspecs(_CORE_LISTENER_SPEC_MODULES, "airflow.listeners")) | set(
+        _hookspecs(_SDK_LISTENER_SPEC_MODULES, "airflow.listeners")
     )
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name in known:
@@ -570,12 +589,12 @@ def _check_listener_unknown_argument(component: object) -> Iterable[ComponentPro
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
     specs = {
-        **_listener_hookspecs(_SDK_LISTENER_SPEC_MODULES),
-        **_listener_hookspecs(_CORE_LISTENER_SPEC_MODULES),
+        **_hookspecs(_SDK_LISTENER_SPEC_MODULES, "airflow.listeners"),
+        **_hookspecs(_CORE_LISTENER_SPEC_MODULES, "airflow.listeners"),
     }
     for info in sorted(impls, key=lambda item: item.method_name):
         hookspec_params = specs.get(info.hookspec_name)
@@ -630,13 +649,13 @@ def _check_listener_manager_scope(
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _listener_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.listeners")
     if not impls:
         return
-    other_hookspecs = set(_listener_hookspecs(other_scope))
+    other_hookspecs = set(_hookspecs(other_scope, "airflow.listeners"))
     if not other_hookspecs:
         return
-    only_this = set(_listener_hookspecs(this_scope)) - other_hookspecs
+    only_this = set(_hookspecs(this_scope, "airflow.listeners")) - other_hookspecs
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name not in only_this:
             continue
@@ -706,7 +725,7 @@ EXECUTOR_FLAG_WRONG_TYPE = "executor-flag-wrong-type"
 # certified 3.1-3.3 range with a body that is either a silent no-op (`sync`) or a
 # `raise NotImplementedError` (the other two); none is abstract, so nothing forces a
 # subclass to override them. Verified against the installed 3.3.0, plus 3.1.0 and 3.2.0
-# in isolated environments; see `PROVENANCE.md`.
+# in isolated environments; see `docs/PROVENANCE.md`.
 #
 # `terminate` is deliberately NOT in this table despite sharing the same raising default:
 # reading the installed 3.3.0 scheduler directly (`SchedulerJobRunner._execute`'s
@@ -733,7 +752,7 @@ _OVERRIDE_HINTS: dict[str, str] = {
 }
 
 # Verified absent from `BaseExecutor` on the installed 3.3.0, plus 3.1.0 and 3.2.0 in
-# isolated environments (see `PROVENANCE.md`): `is_single_threaded`, `supports_pickling`,
+# isolated environments (see `docs/PROVENANCE.md`): `is_single_threaded`, `supports_pickling`,
 # and `change_sensitivity` are still documented in older material but Airflow silently
 # ignores them now. `execute_async` is grouped here rather than under
 # `executor-missing-override` even though the issue that scoped this phase named it
@@ -757,7 +776,7 @@ _EXECUTOR_STALE_ATTRIBUTES: dict[str, str] = {
 # `sentry_integration`/`supports_sentry` are distinct from
 # `AirflowCapabilities.startup_details_supports_sentry`, which describes a different
 # Task SDK model field entirely. Verified against the installed 3.3.0, plus 3.1.0 and
-# 3.2.0 in isolated environments; see `PROVENANCE.md`.
+# 3.2.0 in isolated environments; see `docs/PROVENANCE.md`.
 _EXECUTOR_SENTRY_FLAG_BY_CONTRACT: dict[ExecutorContract, tuple[str, type]] = {
     ExecutorContract.V3_1: ("supports_sentry", bool),
     ExecutorContract.V3_2: ("sentry_integration", str),
@@ -899,7 +918,7 @@ XCOM_BACKEND_SIGNATURE = "xcom-backend-signature"
 # the decorator silently shifts every argument by one position, since the class-bound
 # access then yields a plain function with `self` as its first parameter. Verified
 # against the installed 3.3.0, plus 3.1.0 and 3.2.0 in isolated environments; see
-# `PROVENANCE.md`.
+# `docs/PROVENANCE.md`.
 _XCOM_SERIALIZE_VALUE_PROBE_KWARGS: dict[str, object] = {
     "value": None,
     "key": None,
@@ -965,7 +984,7 @@ def _check_xcom_backend_signature(component: object) -> Iterable[ComponentProble
         # metadata alone, never this submodule's actual importability -- an uncertified
         # release (a pre-release build, or a future release this project has not
         # certified yet) that has moved or removed it must degrade to reporting nothing,
-        # the same conservative-degradation precedent `_listener_hookspecs` already sets,
+        # the same conservative-degradation precedent `_hookspecs` already sets,
         # not raise out of `check_component` for a reason unrelated to the checked
         # component.
         return
@@ -1331,7 +1350,7 @@ SECRETS_BACKEND_RAISES_ON_MISS = "secrets-backend-raises-on-miss"
 # override `get_conn_value`, not `get_connection` -- so excluding it would miss the more
 # commonly overridden of the two connection getters, not a rarely-used one. Verified
 # against the installed 3.3.0, plus 3.1.0 and 3.2.0 in isolated environments; see
-# `PROVENANCE.md`.
+# `docs/PROVENANCE.md`.
 _SECRETS_BACKEND_GETTERS = ("get_conn_value", "get_connection", "get_variable", "get_config")
 
 
@@ -1440,92 +1459,6 @@ POLICY_ARGUMENT_NAME_MISMATCH = "policy-argument-name-mismatch"
 _POLICY_HOOKSPEC_MODULES = ("airflow.policies",)
 
 
-def _policy_marker_attribute(name: str) -> str:
-    """Build the pluggy marker attribute name pluggy stamps onto a decorated function.
-
-    Mirrors `_listener_marker_attribute` for `airflow.policies`, whose `hookimpl`/
-    `local_settings_hookspec` markers are built from a
-    `pluggy.HookimplMarker("airflow.policy")`/`pluggy.HookspecMarker("airflow.policy")`
-    pair -- a different pluggy project name than the listener markers use. Derived from
-    the real `hookimpl` rather than hardcoded, so a future rename changes this too
-    instead of silently going stale.
-
-    Parameters:
-        name: str containing `"impl"` or `"spec"`.
-
-    Returns:
-        str containing the attribute name pluggy stamps for that marker kind.
-    """
-
-    from airflow.policies import hookimpl
-
-    return f"{hookimpl.project_name}_{name}"
-
-
-def _policy_hookspecs(module_names: tuple[str, ...]) -> dict[str, tuple[str, ...]]:
-    """Map each `@local_settings_hookspec` function name to its validated parameters.
-
-    Mirrors `_listener_hookspecs` for `airflow.policies`; a module that fails to import
-    is skipped rather than raised, the same conservative-degradation precedent.
-
-    Parameters:
-        module_names: tuple[str, ...] containing hookspec module import paths.
-
-    Returns:
-        dict[str, tuple[str, ...]] mapping hookspec function name to the parameter names
-        pluggy would validate, in declaration order.
-    """
-
-    try:
-        marker = _policy_marker_attribute("spec")
-    except ImportError:
-        # Mirrors the per-module `ImportError` tolerance just below: `airflow.policies`
-        # itself failing to import (an uncertified release moving or removing it) must
-        # degrade to reporting nothing, not raise out of `check_component`.
-        return {}
-    specs: dict[str, tuple[str, ...]] = {}
-    for module_name in module_names:
-        try:
-            module = import_module(module_name)
-        except ImportError:
-            continue
-        for name, value in vars(module).items():
-            if callable(value) and hasattr(value, marker):
-                specs[name] = _pluggy_argnames(value)
-    return specs
-
-
-def _policy_hookimpls(component_type: type) -> tuple[_HookimplInfo, ...]:
-    """Collect every `@hookimpl`-decorated policy method's name and validated parameters.
-
-    Mirrors `_listener_hookimpls` for `airflow.policies.hookimpl`.
-
-    Parameters:
-        component_type: type containing the policy class under check.
-
-    Returns:
-        tuple[_HookimplInfo, ...] containing one entry per hookimpl-marked method, in
-        `inspect.getmembers` order (alphabetical by method name).
-    """
-
-    try:
-        marker = _policy_marker_attribute("impl")
-    except ImportError:
-        return ()
-    infos: list[_HookimplInfo] = []
-    for name, value in inspect.getmembers(component_type, callable):
-        opts = getattr(value, marker, None)
-        if opts is None:
-            continue
-        hookspec_name = opts.get("specname") or name
-        infos.append(
-            _HookimplInfo(
-                method_name=name, hookspec_name=hookspec_name, params=_pluggy_argnames(value)
-            )
-        )
-    return tuple(infos)
-
-
 def _check_policy_unknown_hookspec(component: object) -> Iterable[ComponentProblem]:
     """Flag a policy hookimpl method whose name matches no real `airflow.policies` hookspec.
 
@@ -1541,10 +1474,10 @@ def _check_policy_unknown_hookspec(component: object) -> Iterable[ComponentProbl
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _policy_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.policies")
     if not impls:
         return
-    known = _policy_hookspecs(_POLICY_HOOKSPEC_MODULES)
+    known = _hookspecs(_POLICY_HOOKSPEC_MODULES, "airflow.policies")
     for info in sorted(impls, key=lambda item: item.method_name):
         if info.hookspec_name in known:
             continue
@@ -1583,10 +1516,10 @@ def _check_policy_argument_name_mismatch(component: object) -> Iterable[Componen
     if installed_family() is not AirflowFamily.V3:
         return
     component_type = _as_type(component)
-    impls = _policy_hookimpls(component_type)
+    impls = _hookimpls(component_type, "airflow.policies")
     if not impls:
         return
-    specs = _policy_hookspecs(_POLICY_HOOKSPEC_MODULES)
+    specs = _hookspecs(_POLICY_HOOKSPEC_MODULES, "airflow.policies")
     for info in sorted(impls, key=lambda item: item.method_name):
         hookspec_params = specs.get(info.hookspec_name)
         if hookspec_params is None:
@@ -1648,348 +1581,6 @@ def _check_plugin_name_missing(component: object) -> Iterable[ComponentProblem]:
 
 
 # ---------------------------------------------------------------------------
-# Provider checks
-# ---------------------------------------------------------------------------
-
-PROVIDER_INFO_SCHEMA = "provider-info-schema"
-PROVIDER_PACKAGE_NAME_MISMATCH = "provider-package-name-mismatch"
-PROVIDER_NO_ENTRY_POINT = "provider-no-entry-point"
-
-_PROVIDER_ENTRY_POINT_GROUP = "apache_airflow_provider"
-
-
-def _call_provider_info(component: object) -> object:
-    """Call an already-verified-callable `get_provider_info`-shaped component.
-
-    Every caller has already checked `callable(component) and not
-    isinstance(component, type)` before reaching this; the checked type stays the
-    generic `object` every checker in this module accepts, so the runtime-justified cast
-    lives in this one place rather than at each of the three call sites.
-
-    Parameters:
-        component: object already known to be a non-class callable.
-
-    Returns:
-        object containing whatever the callable returns.
-    """
-
-    return cast("Callable[[], object]", component)()
-
-
-def _distribution_editable_roots(dist: metadata.Distribution) -> tuple[Path, ...]:
-    """Resolve the real, precise source roots a `.pth`-based editable install exposes.
-
-    A `pip install -e .` / `uv pip install -e .` install -- the standard way a provider
-    author develops their own package -- records no real file paths in its RECORD at
-    all: only its `.dist-info` metadata and a `.pth` file are actually installed into
-    `site-packages`. But that `.pth` file's own content is precisely the directory (or
-    directories, one per line) Python's site module adds to `sys.path` for this
-    distribution -- the real editable-exposed boundary. The project root PEP 610's
-    `direct_url.json` names instead is not that boundary: a package built with a
-    `src/` layout (this project included) is editable-exposed only under `src/`, not
-    the whole checkout, so attributing every file under the project root -- `tests/`,
-    `docs/`, a sibling package in a workspace -- to this one distribution over-attributes
-    and can misattribute in a workspace where sibling distributions share a root.
-
-    Parameters:
-        dist: importlib.metadata.Distribution to inspect.
-
-    Returns:
-        tuple[Path, ...] containing each resolved, existing directory this
-        distribution's own `.pth` file(s) add to `sys.path`. Empty when this
-        distribution ships no `.pth` file, or none of its lines resolve to a real
-        directory.
-    """
-
-    roots: list[Path] = []
-    for recorded_file in dist.files or ():
-        if not str(recorded_file).endswith(".pth"):
-            continue
-        try:
-            content = Path(str(dist.locate_file(recorded_file))).read_text()
-        except (OSError, ValueError):
-            # `UnicodeDecodeError` (a `ValueError`) is as real a possibility as `OSError`
-            # here: a `.pth` file is ordinary text this module does not control the
-            # encoding of. `site.addpackage` tolerates the same failure the same way.
-            continue
-        for line in content.splitlines():
-            stripped = line.strip()
-            # Mirrors Python's own `site` module: a `.pth` line starting with `import`
-            # is an executable hook, not a path, and `#` starts a comment. Neither
-            # names a directory this distribution exposes.
-            if not stripped or stripped.startswith(("#", "import")):
-                continue
-            try:
-                candidate = Path(stripped).resolve()
-            except (OSError, ValueError):
-                continue
-            if candidate.is_dir():
-                roots.append(candidate)
-    return tuple(roots)
-
-
-# Process-local cache: every installed distribution's file manifest and editable
-# `.pth` roots, built once. Mirrors `capabilities.py`'s `_CAPABILITIES` caching -- the
-# installed set of distributions is a fact about the environment, not about any one
-# checked component, so rebuilding it on every `check_component()` call over a
-# provider (there can be many, across a whole test session) would repeat an
-# `O(distributions x files)` filesystem walk for no benefit.
-_DISTRIBUTION_INDEX: tuple[dict[Path, str], tuple[tuple[Path, str], ...]] | None = None
-
-
-def _build_distribution_index() -> tuple[dict[Path, str], tuple[tuple[Path, str], ...]]:
-    """Build the file-manifest and editable-root index for every installed distribution.
-
-    Returns:
-        tuple[dict[Path, str], tuple[tuple[Path, str], ...]] containing a mapping from
-        each real recorded file's resolved path to its owning distribution's name, and
-        a tuple of `(editable root, owning distribution name)` pairs sorted by root
-        length descending, so the most specific (deepest) root is checked first when
-        more than one contains a given file.
-    """
-
-    file_index: dict[Path, str] = {}
-    editable_roots: list[tuple[Path, str]] = []
-    for dist in metadata.distributions():
-        for recorded_file in dist.files or ():
-            try:
-                located = Path(str(dist.locate_file(recorded_file))).resolve()
-            except Exception:
-                continue
-            file_index.setdefault(located, dist.name)
-        for root in _distribution_editable_roots(dist):
-            editable_roots.append((root, dist.name))
-    editable_roots.sort(key=lambda pair: len(pair[0].parts), reverse=True)
-    return file_index, tuple(editable_roots)
-
-
-def _reset_provider_distribution_index_for_testing() -> None:
-    """Clear the cached distribution index so a test can install a fresh fake one."""
-
-    global _DISTRIBUTION_INDEX
-    _DISTRIBUTION_INDEX = None
-
-
-def _provider_owning_distribution(component: object) -> str | None:
-    """Resolve the installed distribution that owns a callable's module.
-
-    Every real Airflow provider lives under the shared `airflow.providers.*` namespace
-    package, so `importlib.metadata.packages_distributions()` -- which maps by top-level
-    import name -- resolves the top-level name `airflow` to every provider distribution
-    installed at once, never to exactly one; it is unusable here. Matching the cached
-    file-manifest index against the callable's actual module file instead correctly
-    attributes a namespace-packaged module to its one real owner, for a normally
-    (non-editable) installed provider. A provider under active development is typically
-    installed editable instead, whose RECORD contains no real file paths at all --
-    `_distribution_editable_roots`' precise `.pth`-derived roots are the fallback for
-    that case.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to trace.
-
-    Returns:
-        str | None containing the owning distribution's name, or None when the
-        callable carries no resolvable module file, or no installed distribution can be
-        attributed to it either way.
-    """
-
-    global _DISTRIBUTION_INDEX
-
-    module_name = getattr(component, "__module__", None)
-    if not module_name:
-        return None
-    module = sys.modules.get(module_name)
-    module_file = getattr(module, "__file__", None)
-    if not module_file:
-        return None
-    module_path = Path(module_file).resolve()
-
-    if _DISTRIBUTION_INDEX is None:
-        _DISTRIBUTION_INDEX = _build_distribution_index()
-    file_index, editable_roots = _DISTRIBUTION_INDEX
-
-    exact = file_index.get(module_path)
-    if exact is not None:
-        return exact
-    for root, distribution_name in editable_roots:
-        if module_path.is_relative_to(root):
-            return distribution_name
-    return None
-
-
-def _check_provider_info_schema(component: object) -> Iterable[ComponentProblem]:
-    """Flag a `get_provider_info()` callable whose return value fails the shipped schema.
-
-    Calls `component()`, mirroring how `ProvidersManager` calls the real entry point
-    (`entry_point.load()()`) at discovery time; a call that raises is reported here
-    too, since a provider whose info cannot even be produced can never be schema
-    validated.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem per schema violation,
-        or one problem when the callable itself raises.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    from importlib.resources import files
-
-    try:
-        import jsonschema
-    except ImportError:
-        # `jsonschema` is not a direct dependency of this project -- it rides in only
-        # because the installed `apache-airflow-core` currently requires it, which
-        # `installed_family()` never verifies (it classifies from `apache-airflow-core`'s
-        # own dist-info metadata alone, not its dependencies' importability). A pruned
-        # or `--no-deps` environment can have Airflow's metadata present without
-        # `jsonschema` actually installed; a checker must never raise on the checked
-        # component for a reason that has nothing to do with it.
-        return
-
-    name = getattr(component, "__name__", type(component).__name__)
-    try:
-        schema = json.loads(files("airflow").joinpath("provider_info.schema.json").read_text())
-        validator = jsonschema.validators.validator_for(schema)(schema)
-    except (OSError, ValueError, jsonschema.exceptions.SchemaError):
-        return
-    try:
-        provider_info = _call_provider_info(component)
-    except Exception as error:
-        yield ComponentProblem(
-            code=PROVIDER_INFO_SCHEMA,
-            message=(
-                f"`{name}()` raised {type(error).__name__} instead of returning a "
-                f"provider-info dict: {error}."
-            ),
-            hint=(
-                "`ProvidersManager` calls the registered entry point directly as "
-                "`entry_point.load()()` -- `get_provider_info` must be a plain, "
-                "side-effect-free function returning a dict."
-            ),
-        )
-        return
-    for schema_error in validator.iter_errors(provider_info):
-        path = "/".join(str(part) for part in schema_error.absolute_path) or "<root>"
-        yield ComponentProblem(
-            code=PROVIDER_INFO_SCHEMA,
-            message=(
-                f"`{name}()` does not conform to `provider_info.schema.json` at "
-                f"`{path}`: {schema_error.message}."
-            ),
-            hint=(
-                "Validate against the shipped `airflow/provider_info.schema.json`; "
-                "`ProvidersManager` rejects a non-conforming dict at discovery time."
-            ),
-        )
-
-
-def _check_provider_package_name_mismatch(component: object) -> Iterable[ComponentProblem]:
-    """Flag a `package-name` that disagrees with the owning distribution's own name.
-
-    `_discover_all_providers_from_packages` (moved to
-    `airflow._shared.providers_discovery.providers_discovery
-    .discover_all_providers_from_packages` from 3.2 onward; inline on `ProvidersManager`
-    on 3.1.x) raises `ValueError` -- not a warning -- when these disagree.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    distribution_name = _provider_owning_distribution(component)
-    if distribution_name is None:
-        return
-    try:
-        provider_info = _call_provider_info(component)
-    except Exception:
-        return
-    if not isinstance(provider_info, dict):
-        return
-    package_name = provider_info.get("package-name")
-    if not isinstance(package_name, str):
-        return
-    canonical_distribution_name = canonicalize_name(distribution_name)
-    if canonical_distribution_name == package_name:
-        return
-    name = getattr(component, "__name__", type(component).__name__)
-    yield ComponentProblem(
-        code=PROVIDER_PACKAGE_NAME_MISMATCH,
-        message=(
-            f"`{name}()['package-name']` is {package_name!r}, but the installed "
-            f"distribution canonicalizes to {canonical_distribution_name!r}."
-        ),
-        hint=(
-            "`ProvidersManager` raises `ValueError` at discovery when these disagree "
-            "-- not a warning. Make `package-name` match the distribution's own "
-            "canonical (PEP 503) name."
-        ),
-    )
-
-
-def _check_provider_no_entry_point(component: object) -> Iterable[ComponentProblem]:
-    """Flag a provider whose owning distribution registers no discovery entry point.
-
-    Without an `apache_airflow_provider` entry point, `ProvidersManager` never calls
-    this function at all -- the provider is not discovered, silently.
-
-    Parameters:
-        component: object containing the `get_provider_info`-shaped callable to check.
-
-    Returns:
-        Iterable[ComponentProblem] containing at most one problem.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return
-    if not callable(component) or isinstance(component, type):
-        return
-    distribution_name = _provider_owning_distribution(component)
-    if distribution_name is None:
-        return
-    canonical_distribution_name = canonicalize_name(distribution_name)
-    registered = {
-        canonicalize_name(entry_point.dist.name)
-        for entry_point in metadata.entry_points(group=_PROVIDER_ENTRY_POINT_GROUP)
-        # `entry_point.dist is not None` only confirms the `Distribution` object exists,
-        # not that its own `.name` does: `Distribution.name` reads the `Name` metadata
-        # header and is `None` for a distribution with malformed `.dist-info` metadata
-        # (a real, if rare, possibility -- `email.message.Message` returns `None` for a
-        # missing header rather than raising). `canonicalize_name(None)` raises
-        # `AttributeError`, and this scan walks every distribution registering this
-        # entry-point group, not just the one being checked -- one unrelated distribution
-        # with broken metadata must not crash `check_component` on a provider that has
-        # nothing to do with it.
-        if entry_point.dist is not None and isinstance(entry_point.dist.name, str)
-    }
-    if canonical_distribution_name in registered:
-        return
-    name = getattr(component, "__name__", type(component).__name__)
-    yield ComponentProblem(
-        code=PROVIDER_NO_ENTRY_POINT,
-        message=(
-            f"The distribution providing `{name}` ({distribution_name!r}) registers no "
-            f"`{_PROVIDER_ENTRY_POINT_GROUP}` entry point."
-        ),
-        hint=(
-            f"Add an `[project.entry-points.{_PROVIDER_ENTRY_POINT_GROUP}]` table "
-            f"pointing at `{name}`; without it, `ProvidersManager` never calls this "
-            f"function and the provider is not discovered at all."
-        ),
-    )
-
-
-# ---------------------------------------------------------------------------
 # Kind classification and the flat, appendable check registry
 # ---------------------------------------------------------------------------
 
@@ -2026,9 +1617,10 @@ def _is_listener(component: object) -> bool:
         bool indicating whether any callable member carries the hookimpl marker.
     """
 
-    marker = _listener_marker_attribute("impl")
-    component_type = _as_type(component)
-    return any(hasattr(value, marker) for _, value in inspect.getmembers(component_type, callable))
+    marker = _marker_attribute("airflow.listeners", "impl")
+    return marker is not None and any(
+        hasattr(value, marker) for _, value in inspect.getmembers(_as_type(component), callable)
+    )
 
 
 def _is_executor(component: object) -> bool:
@@ -2145,12 +1737,10 @@ def _is_policy(component: object) -> bool:
 
     if installed_family() is not AirflowFamily.V3:
         return False
-    try:
-        marker = _policy_marker_attribute("impl")
-    except ImportError:
-        return False
-    component_type = _as_type(component)
-    return any(hasattr(value, marker) for _, value in inspect.getmembers(component_type, callable))
+    marker = _marker_attribute("airflow.policies", "impl")
+    return marker is not None and any(
+        hasattr(value, marker) for _, value in inspect.getmembers(_as_type(component), callable)
+    )
 
 
 def _is_plugin(component: object) -> bool:
@@ -2184,31 +1774,6 @@ def _is_plugin(component: object) -> bool:
     )
 
 
-def _is_provider(component: object) -> bool:
-    """Report whether a component looks like a `get_provider_info`-shaped callable.
-
-    Every real Airflow provider names this function `get_provider_info` by convention
-    -- it is how `ProvidersManager` looks it up once loaded, and how a human reading the
-    package finds it. A bare class is excluded even though classes are callable, since
-    `AirflowPlugin`, `BaseExecutor`, and friends would otherwise all match.
-
-    Parameters:
-        component: object containing the class or instance under check.
-
-    Returns:
-        bool indicating whether the component is a non-class callable named
-        `get_provider_info`.
-    """
-
-    if installed_family() is not AirflowFamily.V3:
-        return False
-    return (
-        callable(component)
-        and not isinstance(component, type)
-        and getattr(component, "__name__", None) == "get_provider_info"
-    )
-
-
 KIND_CLASSIFIERS: dict[str, Callable[[object], bool]] = {
     TIMETABLE: _is_timetable,
     LISTENER: _is_listener,
@@ -2219,7 +1784,6 @@ KIND_CLASSIFIERS: dict[str, Callable[[object], bool]] = {
     SECRETS_BACKEND: _is_secrets_backend,
     POLICY: _is_policy,
     PLUGIN: _is_plugin,
-    PROVIDER: _is_provider,
 }
 
 # Flat and appendable by design: a follow-up phase adds more checks purely by appending
@@ -2250,9 +1814,6 @@ CHECK_REGISTRY: tuple[tuple[str, str, Callable[[object], Iterable[ComponentProbl
     (POLICY, POLICY_UNKNOWN_HOOKSPEC, _check_policy_unknown_hookspec),
     (POLICY, POLICY_ARGUMENT_NAME_MISMATCH, _check_policy_argument_name_mismatch),
     (PLUGIN, PLUGIN_NAME_MISSING, _check_plugin_name_missing),
-    (PROVIDER, PROVIDER_INFO_SCHEMA, _check_provider_info_schema),
-    (PROVIDER, PROVIDER_PACKAGE_NAME_MISMATCH, _check_provider_package_name_mismatch),
-    (PROVIDER, PROVIDER_NO_ENTRY_POINT, _check_provider_no_entry_point),
 )
 
 # =============================================================================
@@ -2334,7 +1895,7 @@ def _plugins_manager_modules() -> tuple[Any, Any | None]:
         the Task SDK `airflow.sdk.plugins_manager` module, or None for the second when
         the installed release predates it -- 3.1.x's Task SDK carries no plugin-loading
         surface of its own at all (confirmed absent from the paired
-        `apache-airflow-task-sdk==1.1.0` wheel; see PROVENANCE.md).
+        `apache-airflow-task-sdk==1.1.0` wheel; see docs/PROVENANCE.md).
     """
 
     from airflow import plugins_manager as core_module
@@ -2358,7 +1919,7 @@ def listener_managers() -> tuple[Any, Any | None]:
         tuple[Any, Any | None] containing the core `ListenerManager` instance and the
         Task SDK one, or None for the second when the installed release predates it
         (3.1.x; confirmed no `airflow.sdk.listener` module in the paired
-        `apache-airflow-task-sdk==1.1.0` wheel, matching PROVENANCE.md's existing
+        `apache-airflow-task-sdk==1.1.0` wheel, matching docs/PROVENANCE.md's existing
         `sdk_listener_manager_available` finding).
     """
 
@@ -2380,7 +1941,7 @@ def policy_plugin_manager() -> Any:
     3.1.x has only the module global `airflow.settings.POLICY_PLUGIN_MANAGER`, assigned
     by `import_local_settings()` during `settings.initialize()` (confirmed by reading
     the `apache-airflow-core==3.1.0` and `==3.1.8` wheels' `settings.py`; see
-    PROVENANCE.md). The 3.2+ getter's cache must never be cleared -- like the listener
+    docs/PROVENANCE.md). The 3.2+ getter's cache must never be cleared -- like the listener
     managers, clearing it would rebuild a fresh manager on the next call and lose the
     run's own `airflow_local_settings.py`-derived policy plugin (if any) until something
     re-triggers `import_local_settings()`, which nothing in a running test session does.
@@ -2427,7 +1988,7 @@ def _shared_module_loading_modules(shape: SharedModuleLoading) -> tuple[Any, ...
     (`airflow._shared.module_loading`, `airflow.sdk._shared.module_loading` -- distinct
     module objects) and the installed `apache-airflow-core==3.1.0` wheel
     (`airflow.utils.entry_points`, byte-for-byte the same function body); see
-    PROVENANCE.md.
+    docs/PROVENANCE.md.
 
     Parameters:
         shape: SharedModuleLoading naming the certified vendoring shape.
@@ -2446,7 +2007,7 @@ def _shared_module_loading_modules(shape: SharedModuleLoading) -> tuple[Any, ...
         # an empty stub with none of the certified cache functions -- which is why the
         # compat test for this branch asserts the resolved function set, not just the
         # module name. The branch is reached only when `shape is SINGLE`, i.e. only on
-        # the 3.1.x releases where the real module exists; see PROVENANCE.md.
+        # the 3.1.x releases where the real module exists; see docs/PROVENANCE.md.
         module = import_module("airflow.utils.entry_points")
 
         return (module,)
@@ -2567,7 +2128,7 @@ def _verify_and_clear_cache_functions(
 # type, never `None` -- every other certified `PluginsManagerShape.MODULE_GLOBALS` name
 # resets to `None`, its declared pre-load sentinel. Transcribed by reading the installed
 # `apache-airflow-core==3.1.0` wheel's `airflow/plugins_manager.py` module-level
-# declarations directly; see PROVENANCE.md.
+# declarations directly; see docs/PROVENANCE.md.
 _MODULE_GLOBAL_EMPTY_CONTAINER_RESETS: dict[str, Callable[[], object]] = {
     "loaded_plugins": set,
     "import_errors": dict,
@@ -2834,7 +2395,7 @@ def register_listener(component: object, managers: tuple[Any, ...]) -> object:
 
 
 # Every mutable list attribute `airflow._shared.plugins_manager.AirflowPlugin` declares,
-# transcribed by reading that class directly (see PROVENANCE.md). Each defaults to a
+# transcribed by reading that class directly (see docs/PROVENANCE.md). Each defaults to a
 # class-level `[]` shared across every instance that does not override it, and
 # `_get_ui_plugins` (plus its sibling cache functions) mutate several of these in place
 # (`.remove()`) while building their own return value.
@@ -2908,7 +2469,7 @@ def _live_plugin_list(module: Any) -> list[Any]:
     `(plugins, import_errors)` tuple, while the 3.1.x MODULE_GLOBALS shape keeps a plain
     `plugins` module global that is `None` until `ensure_plugins_loaded()` populates it
     (both names certified in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; transcribed from
-    the `apache-airflow-core==3.1.0` wheel's `plugins_manager.py`, see PROVENANCE.md).
+    the `apache-airflow-core==3.1.0` wheel's `plugins_manager.py`, see docs/PROVENANCE.md).
 
     Parameters:
         module: Any containing one plugins-manager module.
@@ -3004,7 +2565,7 @@ def invalidate_component_lookup_caches() -> None:
     CACHED_FUNCTIONS shape exposes `functools.cache` getters, while the 3.1.x
     MODULE_GLOBALS shape keeps plain module globals whose `None` state is what makes
     `initialize_timetables_plugins()`-style loaders recompute (both name sets certified
-    in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; see PROVENANCE.md).
+    in `CERTIFIED_CORE_PLUGINS_MANAGER_CACHES`; see docs/PROVENANCE.md).
     """
 
     core_module, _sdk_module = _plugins_manager_modules()
@@ -3021,7 +2582,7 @@ def lookup_key(component_type: type) -> str:
 
     Upstream's `qualname()` helper keys a class by `__module__.__name__`, NOT
     `__qualname__` -- identical for the module-level classes real registrations
-    require (see PROVENANCE.md).
+    require (see docs/PROVENANCE.md).
 
     Parameters:
         component_type: type containing the component class.
@@ -3203,7 +2764,7 @@ def build_policy_plugin(hooks: dict[str, Callable[..., object]]) -> type:
 
     Mirrors `airflow.policies.make_plugin_from_local_settings`'s own
     `setattr(cls, name, staticmethod(hookimpl(policy, specname=name)))` idiom for turning
-    a bare callable into a real pluggy hookimpl (see PROVENANCE.md), but skips that
+    a bare callable into a real pluggy hookimpl (see docs/PROVENANCE.md), but skips that
     function's silent per-name `hasattr(pm.hook, name)` tolerance and its automatic
     argument-mismatch shimming: the caller runs `check_component` against the result
     before anything registers, so an unknown hookspec name or a parameter name mismatch
@@ -3444,7 +3005,7 @@ class ExecutorLoaderSnapshotV31:
     """Immutable snapshot of the flat, pre-per-team 3.1.x `executor_loader.py` globals.
 
     Transcribed from the `apache-airflow-core==3.1.0` and `==3.1.8` wheels'
-    `airflow/executors/executor_loader.py` (identical shape on both; see PROVENANCE.md):
+    `airflow/executors/executor_loader.py` (identical shape on both; see docs/PROVENANCE.md):
     the lookup globals carry no `_per_team` suffix and are flat single-level dicts, and
     `_team_name_to_executors` maps each team name to ONE `ExecutorName` (the last one
     resolved for that team), not a list.
@@ -3671,7 +3232,7 @@ def _sdk_macros_module() -> Any | None:
     SAME parent, `airflow.sdk.execution_time.macros` -- 3.1.x's core
     `integrate_macros_plugins` imports it directly, and the 3.2+ shared implementation
     receives it as `target_macros_module` from both halves (confirmed by reading the
-    3.1.0/3.1.8/3.2.0 core and 1.2.0 task-sdk wheels; see PROVENANCE.md) -- so one seam
+    3.1.0/3.1.8/3.2.0 core and 1.2.0 task-sdk wheels; see docs/PROVENANCE.md) -- so one seam
     covers both release lines. The None branch is pure defensive structure for an
     upstream relocation this plugin has not certified yet.
 
@@ -3772,7 +3333,6 @@ __all__ = (
     "PLUGIN",
     "PLUGIN_LIST_ATTRIBUTES",
     "POLICY",
-    "PROVIDER",
     "SECRETS_BACKEND",
     "TIMETABLE",
     "TIMETABLE_ROUND_TRIP_MISMATCH",

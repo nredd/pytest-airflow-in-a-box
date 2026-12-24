@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING, Final
 
 import pytest
 
-from pytest_airflow_in_a_box import _airflow_home, baseline, dagcorpus, record, smoke
+from pytest_airflow_in_a_box import _airflow_home, baseline, record, smoke
 from pytest_airflow_in_a_box._compat import AirflowCompatibilityError, ensure_database
 from pytest_airflow_in_a_box._pytest_compat import reconcile_xdist_node_ids
 from pytest_airflow_in_a_box.bootstrap import (
@@ -33,18 +33,10 @@ from pytest_airflow_in_a_box.bootstrap import (
     warn_if_worker_env_repaired,
 )
 from pytest_airflow_in_a_box.certification import warn_if_airflow_uncertified
-from pytest_airflow_in_a_box.collection import (
-    DagFile,
-    collect_dag_file,
-    prune_duplicate_items,
-)
 from pytest_airflow_in_a_box.defaults import (
     apply_bootstrap_warning_filters,
     apply_default_filterwarnings,
-    apply_filterwarnings,
-    apply_option_defaults,
     register_default_filterwarnings_option,
-    register_ini_defaults,
 )
 from pytest_airflow_in_a_box.doctor import render_doctor_report
 from pytest_airflow_in_a_box.fixtures import (
@@ -60,7 +52,6 @@ from pytest_airflow_in_a_box.fixtures import (
     api_client,
     api_server_url,
     cap_structlog,
-    create_dummy_dag,
     create_task_instance,
     dag_bag,
     dag_corpus,
@@ -70,7 +61,6 @@ from pytest_airflow_in_a_box.fixtures import (
     run_task,
     session,
     task_context,
-    testing_dag_bundle,
 )
 from pytest_airflow_in_a_box.fixtures.dagbag import (
     DAG_BAG_FIXTURE_NAME,
@@ -94,15 +84,15 @@ from pytest_airflow_in_a_box.logging import (
 )
 from pytest_airflow_in_a_box.markers import (
     DATABASE_MARKER_NAMES,
-    apply_environment_gate,
     apply_family_gate,
     register_markers,
+    reject_removed_environment_marker,
 )
 from pytest_airflow_in_a_box.migration_strict import (
     apply_migration_strict_filterwarnings,
     warn_if_migration_strict_is_a_noop,
 )
-from pytest_airflow_in_a_box.reporting import configure_report_dir, configure_reporting
+from pytest_airflow_in_a_box.reporting import configure_reporting
 from pytest_airflow_in_a_box.results import assertrepr_compare
 
 if TYPE_CHECKING:
@@ -120,7 +110,6 @@ __all__ = (
     "api_client",
     "api_server_url",
     "cap_structlog",
-    "create_dummy_dag",
     "create_task_instance",
     "dag_bag",
     "dag_corpus",
@@ -131,16 +120,11 @@ __all__ = (
     "run_task",
     "session",
     "task_context",
-    "testing_dag_bundle",
 )
 
 
-@pytest.hookimpl(trylast=True)
 def pytest_addoption(parser: pytest.Parser) -> None:
     """Register bootstrap options before pytest's early command-line parse.
-
-    Runs ``trylast`` so re-registered builtin ini defaults land after
-    pytest's own registrations; the last registration for a name wins.
 
     Parameters:
         parser: pytest.Parser receiving command-line and ini options.
@@ -202,30 +186,10 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default="",
     )
     parser.addini(
-        "airflow_executor",
-        "Executor written to `[core] executor` before the first Airflow import.",
-        default="",
-    )
-    parser.addini(
         "airflow_executor_timeout",
         "Seconds one task instance may take to settle during an executor-driven "
         "`run_dag`, before the run fails naming the stuck instance.",
         default="300",
-    )
-    parser.addini(
-        "airflow_xcom_backend",
-        "XCom backend written to `[core] xcom_backend` before the first Airflow import.",
-        default="",
-    )
-    parser.addini(
-        "airflow_secrets_backend",
-        "Secrets backend written to `[secrets] backend` before the first Airflow import.",
-        default="",
-    )
-    parser.addini(
-        "airflow_secrets_backend_kwargs",
-        "Secrets backend kwargs written to `[secrets] backend_kwargs`.",
-        default="",
     )
     group.addoption(
         "--airflow-executor-timeout",
@@ -235,22 +199,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="SECONDS",
         help="Seconds one task instance may take to settle during an executor-driven run.",
     )
-    group.addoption(
-        "--collect-dag-folder",
-        action="store",
-        default=None,
-        dest="collect_dag_folder",
-        metavar="PATH",
-        help="Collect Dag files below PATH as import-check test items.",
-    )
     parser.addini(
         "airflow_dags_folder",
         "Directory parsed by the dag_bag fixture.",
-        default="",
-    )
-    parser.addini(
-        "airflow_collect_dags_folder",
-        "Directory whose Dag files are collected as import-check test items.",
         default="",
     )
     group.addoption(
@@ -266,12 +217,6 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         "airflow_parse_secrets",
         "Parse-time Variable and Connection resolution: `metastore` or `off`.",
         default="metastore",
-    )
-    parser.addini(
-        "airflow_environments",
-        "Test environment sentinel paths as `name = path` lines.",
-        type="linelist",
-        default=[],
     )
     parser.addini(
         "airflow_pools",
@@ -317,23 +262,9 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         default=False,
     )
     _airflow_home.register_options(parser)
-    group.addoption(
-        "--airflow-report-dir",
-        action="store",
-        default=None,
-        dest="airflow_report_dir",
-        metavar="PATH",
-        help="Write `pytest.log` and `pytest.xml` report artifacts into PATH.",
-    )
-    parser.addini(
-        "airflow_report_dir",
-        "Directory receiving the `pytest.log` and `pytest.xml` report artifacts.",
-        default="",
-    )
     record.register_options(parser)
     baseline.register_options(parser)
     register_default_filterwarnings_option(parser)
-    register_ini_defaults(parser)
 
 
 def pytest_load_initial_conftests(
@@ -385,6 +316,8 @@ def pytest_cmdline_main(config: pytest.Config) -> int | None:
 
     if not config.option.airflow_doctor:
         return None
+    # `pytest_configure`, which rejects leftovers for a real session, never runs here.
+    smoke.reject_removed_options(config)
     sys.stdout.write(render_doctor_report(config))
     _airflow_home.resolve_retention_policy(config)
     _airflow_home.resolve_retention_count(config)
@@ -397,9 +330,7 @@ def pytest_configure(config: pytest.Config) -> None:
 
     Runs ``tryfirst`` so artifact paths are rewritten before pytest's logging and
     junitxml plugins read the ``log_file`` and ``xmlpath`` options during their own
-    configuration. ``configure_report_dir`` runs before ``configure_reporting`` so a
-    destination derived from ``--airflow-report-dir`` is scoped per xdist worker
-    exactly like a user-supplied one.
+    configuration.
 
     The ``AIRFLOW_HOME`` retention policy and its retention count are resolved first and
     their values discarded: resolution caches onto the config stash, so a malformed ini
@@ -416,11 +347,9 @@ def pytest_configure(config: pytest.Config) -> None:
     _airflow_home.resolve_retention_count(config)
     register_markers(config)
     validate_configure(config)
+    smoke.reject_removed_options(config)
     validate_smoke_conflict(config)
-    configure_report_dir(config)
     configure_reporting(config)
-    apply_option_defaults(config)
-    apply_filterwarnings(config)
     apply_default_filterwarnings(config)
     record.configure(config)
     warn_if_migration_strict_is_a_noop(config)
@@ -481,21 +410,6 @@ def pytest_report_header(config: pytest.Config) -> list[str]:
     return _airflow_home.report_header(get_bootstrap_state(config))
 
 
-@pytest.hookimpl(tryfirst=True)
-def pytest_collect_file(file_path: Path, parent: pytest.Collector) -> DagFile | None:
-    """Collect one file below the opt-in Dag collection directory.
-
-    Parameters:
-        file_path: pathlib.Path visited by pytest's collection walk.
-        parent: pytest.Collector owning the new file node.
-
-    Returns:
-        DagFile | None containing the collector for an eligible Dag file.
-    """
-
-    return collect_dag_file(file_path, parent)
-
-
 @pytest.hookimpl(wrapper=True, tryfirst=True, specname="pytest_collection_modifyitems")
 def pytest_collection_modifyitems_node_ids(items: list[pytest.Item]) -> Generator[None]:
     """Reconcile legacy xdist ID writes after all collection-modification hooks.
@@ -517,7 +431,7 @@ def pytest_collection_modifyitems(
     config: pytest.Config,
     items: list[pytest.Item],
 ) -> None:
-    """Drop duplicate Dag-file items, append the smoke catalog, then apply the baseline.
+    """Append the smoke catalog, then apply the baseline.
 
     `baseline.apply_selection_and_xfail` and the xdist co-location steps run last: all
     three must see the final collected item list, not an intermediate one, and
@@ -531,10 +445,9 @@ def pytest_collection_modifyitems(
     Parameters:
         session: pytest.Session that owns the synthetic smoke collector.
         config: pytest.Config containing plugin options and ini values.
-        items: list[pytest.Item] mutated to exclude duplicates and include smoke items.
+        items: list[pytest.Item] mutated to include smoke items.
     """
 
-    prune_duplicate_items(config, items)
     smoke_start = len(items)
     smoke.collect_smoke_items(session, config, items)
     # `collect_smoke_items` only ever appends (`items.extend(...)`), so the smoke
@@ -790,16 +703,6 @@ def _colocate_dag_corpus_consumers(
     mean it independently pays the `dagcorpus._shared_dag_corpus` flock-wait and
     JSON-decode cost the whole grouping mechanism exists to avoid.
 
-    Also calls `dagcorpus.mark_dag_corpus_requested` whenever *any* item in this run
-    requires `dag_corpus`, so `dagcorpus._corpus_serialization_needed` knows to build a
-    fully serialized corpus independent of the bundled smoke catalog's own
-    serialization-need ini knobs. That marking is deliberately unconditional on
-    `--dist loadgroup` or on any candidate surviving disqualification -- `--dist
-    loadgroup` is opt-in and most runs never pass it, so gating the mark on successful
-    grouping would leave the overwhelmingly common case (a bare `dag_corpus` consumer,
-    no xdist grouping in play) exposed to the exact ini-knob-controls-a-public-fixture
-    gap this predicate exists to close.
-
     Parameters:
         items: list[pytest.Item] surviving collection, inspected for `dag_corpus` use.
         smoke_items: list[pytest.Item] containing the synthesized smoke catalog items.
@@ -813,8 +716,6 @@ def _colocate_dag_corpus_consumers(
     """
 
     corpus_requested = any(_requires_dag_corpus(item) for item in items)
-    if corpus_requested:
-        dagcorpus.mark_dag_corpus_requested(config)
     if not corpus_requested or not _loadgroup_dist_active(config):
         return False
     consumers: list[pytest.Item] = []
@@ -1023,13 +924,8 @@ def _requires_database_at_collection(item: pytest.Item) -> bool:
         return False
     try:
         apply_family_gate(item)
-        apply_environment_gate(item)
     except pytest.skip.Exception:
         return False
-    except pytest.UsageError:
-        # A malformed or unknown environment marker must fail at setup, not
-        # abort collection; the database still initializes for the run.
-        return True
     return True
 
 
@@ -1050,7 +946,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     Database initialization runs after deselection so `pytest -k unrelated` stays
     free, and before the run phase so test execution never absorbs the one-time
-    migration cost. Family- and environment-gated items that will skip do not
+    migration cost. Family-gated items that will skip do not
     trigger initialization.
 
     On an xdist worker the eager initialization is skipped: a `pytest.UsageError`
@@ -1065,7 +961,10 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     apply_migration_strict_filterwarnings(session.config)
     store_batches(session)
-    if os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None:
+    if (
+        session.config.option.collectonly
+        or os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None
+    ):
         return
     if any(_requires_database_at_collection(item) for item in session.items):
         _ensure_database_or_usage_error(session.config, get_bootstrap_state(session.config).root)
@@ -1140,11 +1039,11 @@ def pytest_runtest_protocol(item: pytest.Item, nextitem: pytest.Item | None) -> 
 
 
 def pytest_runtest_setup(item: pytest.Item) -> None:
-    """Gate family- and environment-marked tests, then lazily initialize the database.
+    """Gate family-marked tests, then lazily initialize the database.
 
-    The family and environment gates run first so a skipped test never pays the
+    The family gate runs first so a skipped test never pays the
     Airflow import and migration cost -- and so a gated `airflow_isolated` test skips
-    under xdist exactly as it would serially (where the child applies the same gates),
+    under xdist exactly as it would serially (where the child applies the same gate),
     instead of tripping the refusal below. The `airflow_isolated`-under-xdist refusal
     runs from this hook rather than the protocol hook so an xdist worker renders it as
     an ordinary per-test error instead of a crashed node. The database check is a
@@ -1159,7 +1058,7 @@ def pytest_runtest_setup(item: pytest.Item) -> None:
     """
 
     apply_family_gate(item)
-    apply_environment_gate(item)
+    reject_removed_environment_marker(item)
     apply_xdist_refusal(item)
     if _requires_database(item):
         _ensure_database_or_usage_error(item.config, get_bootstrap_state(item.config).root)

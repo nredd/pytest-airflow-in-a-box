@@ -18,6 +18,7 @@ import shlex
 import shutil
 import stat
 import subprocess
+import sys
 import textwrap
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +27,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).parents[1]
 MAKEFILE_PATH = REPO_ROOT / "Makefile"
+SCRIPT_RELATIVE_PATH = Path("scripts") / "cut_release.py"
 INIT_RELATIVE_PATH = Path("src") / "pytest_airflow_in_a_box" / "__init__.py"
 STUB_VERSION = "9.9.9"
 STUB_TAG = f"v{STUB_VERSION}"
@@ -95,6 +97,8 @@ def _make_release_sandbox(
     init_path.parent.mkdir(parents=True)
     init_path.write_text(f'__version__ = "{init_version}"\n', encoding="utf-8")
     shutil.copy(MAKEFILE_PATH, project / "Makefile")
+    (project / SCRIPT_RELATIVE_PATH).parent.mkdir()
+    shutil.copy(REPO_ROOT / SCRIPT_RELATIVE_PATH, project / SCRIPT_RELATIVE_PATH)
 
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
@@ -102,8 +106,11 @@ def _make_release_sandbox(
     _write_stub(
         bin_dir / "uv",
         f"""
-        [ "$1" = "version" ] || {{ printf 'unexpected uv: %s\\n' "$*" >&2; exit 64; }}
-        printf '%s\\n' {shlex.quote(STUB_VERSION)}
+        case "$1" in
+        version) printf '%s\\n' {shlex.quote(STUB_VERSION)} ;;
+        run) shift 2; exec {shlex.quote(sys.executable)} "$@" ;;
+        *) printf 'unexpected uv: %s\\n' "$*" >&2; exit 64 ;;
+        esac
         """,
     )
     _write_stub(

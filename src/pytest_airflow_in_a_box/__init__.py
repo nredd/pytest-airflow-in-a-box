@@ -34,9 +34,6 @@ if TYPE_CHECKING:
         certification as certification,
     )
     from pytest_airflow_in_a_box import (
-        collection as collection,
-    )
-    from pytest_airflow_in_a_box import (
         components as components,
     )
     from pytest_airflow_in_a_box import (
@@ -76,16 +73,7 @@ if TYPE_CHECKING:
         matchers as matchers,
     )
     from pytest_airflow_in_a_box import (
-        migration as migration,
-    )
-    from pytest_airflow_in_a_box import (
         migration_strict as migration_strict,
-    )
-    from pytest_airflow_in_a_box import (
-        parallel_dagbag as parallel_dagbag,
-    )
-    from pytest_airflow_in_a_box import (
-        parallel_dagbag_child as parallel_dagbag_child,
     )
     from pytest_airflow_in_a_box import (
         parse_secrets as parse_secrets,
@@ -114,9 +102,6 @@ if TYPE_CHECKING:
     from pytest_airflow_in_a_box import (
         types as types,
     )
-    from pytest_airflow_in_a_box import (
-        versioninflation as versioninflation,
-    )
 
 __version__ = "0.13.1"
 
@@ -124,14 +109,14 @@ __all__ = ("__version__",)
 
 
 def __getattr__(name: str) -> ModuleType:
-    """Resolve public submodules lazily so `import pytest_airflow_in_a_box as piab` works.
+    """Resolve public submodules lazily so `import pytest_airflow_in_a_box as painbox` works.
 
     Eagerly importing submodules here would defeat the import-light contract, and
-    `from piab.module import name` off a bare alias cannot work at all -- `as` only binds a
-    local name while `from X import Y` re-resolves `X` through `sys.modules` by its literal
-    string (the shipped `piab` mirror package covers that spelling instead). Attribute
-    access off the alias (`piab.matchers.succeeded`) is what this supports, per PEP 562;
-    the `TYPE_CHECKING` re-exports above give the same attributes real static types.
+    `from painbox.module import name` off a bare alias cannot work at all -- `as` only binds
+    a local name while `from X import Y` re-resolves `X` through `sys.modules` by its
+    literal string (the shipped `painbox` mirror package covers that spelling instead).
+    Attribute access off the alias (`painbox.matchers.succeeded`) is what this supports, per
+    PEP 562; the `TYPE_CHECKING` re-exports above give the same attributes real static types.
 
     Parameters:
         name: str attribute requested on the package.

@@ -40,7 +40,7 @@ import contextlib
 import logging
 from collections.abc import Generator
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, NamedTuple
 
 from pytest_airflow_in_a_box._compat.capabilities import resolve_capabilities
@@ -393,7 +393,7 @@ def _build_runtime_task_instance(
     from uuid6 import uuid7
 
     task_runner = _task_runner_module()
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     run_date = logical_date if logical_date is not None else now
     dag_run_extras = _dag_run_payload_extras(DagRunDataModel)
     task_instance = TaskInstanceDataModel(
@@ -449,6 +449,43 @@ def _build_runtime_task_instance(
     return _RuntimeTaskInstanceBuild(task_runner, runtime_ti)
 
 
+def _reset_secret_cache() -> None:
+    """Clear Airflow's secret cache and restore its configured state."""
+
+    # Defer the import to preserve bootstrap safety and avoid Airflow's import cost.
+    from airflow.sdk.execution_time.cache import SecretCache
+
+    SecretCache.reset()
+    # Reset disables the cache; init restores the state requested by configuration.
+    SecretCache.init()
+
+
+@contextlib.contextmanager
+def _supervisor_comms(task_runner: Any, comms: Any) -> Generator[None]:
+    """Install one supervisor with an isolated cache, restoring the previous endpoint.
+
+    Parameters:
+        task_runner: Any containing the Airflow task runner module.
+        comms: Any containing the supervisor endpoint to install.
+
+    Yields:
+        None while the supervisor is installed.
+    """
+
+    absent = object()
+    previous_comms = getattr(task_runner, "SUPERVISOR_COMMS", absent)
+    _reset_secret_cache()
+    task_runner.SUPERVISOR_COMMS = comms
+    try:
+        yield
+    finally:
+        if previous_comms is absent:
+            del task_runner.SUPERVISOR_COMMS
+        else:
+            task_runner.SUPERVISOR_COMMS = previous_comms
+        _reset_secret_cache()
+
+
 @contextlib.contextmanager
 def _installed_supervisor_comms(
     task_runner: Any, comms: FakeSupervisorComms | None
@@ -464,16 +501,8 @@ def _installed_supervisor_comms(
     """
 
     active_comms = comms if comms is not None else FakeSupervisorComms()
-    absent = object()
-    previous_comms = getattr(task_runner, "SUPERVISOR_COMMS", absent)
-    task_runner.SUPERVISOR_COMMS = active_comms
-    try:
+    with _supervisor_comms(task_runner, active_comms):
         yield active_comms
-    finally:
-        if previous_comms is absent:
-            del task_runner.SUPERVISOR_COMMS
-        else:
-            task_runner.SUPERVISOR_COMMS = previous_comms
 
 
 @isolated_process_state()

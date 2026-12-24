@@ -6,15 +6,13 @@
 ``SchedulerJobRunner._create_dag_runs_dataset_triggered``. Both drop scheduler-operational
 concerns that do not apply to one evaluated test Dag inside an isolated single-process
 test database: row locking, ``max_active_runs`` throttling, paused/stale/import-error Dag
-filters, and batching. Both also simplify the attached "consumed events" query to omit
-the real scheduler's lower bound at the previous asset/dataset-triggered run of the same
-consumer, which only matters across repeated evaluations of the same consumer Dag across
-multiple producer runs; a single evaluation per consumer (the common test shape) is
-unaffected. Aliased asset/dataset consumers (``DagScheduleAssetAliasReference`` /
-``DagScheduleDatasetAliasReference``) are out of scope for this first cut and rejected
-explicitly rather than silently evaluated with an incomplete `consumed_*_events`.
-``_evaluate_v3``, ``_evaluate_v2``, and ``evaluate_asset_schedules`` are independently
-authored.
+filters, and batching. Both keep the scheduler's window on the attached "consumed events":
+after the previous asset/dataset-triggered run of the same consumer (exclusive), up to this
+run's triggering queue row (inclusive). Aliased asset/dataset consumers
+(``DagScheduleAssetAliasReference`` / ``DagScheduleDatasetAliasReference``) are out of
+scope for this first cut and rejected explicitly rather than silently evaluated with an
+incomplete `consumed_*_events`.
+``evaluate_asset_schedules`` is independently authored.
 
 The 2.x path additionally requires release 2.10 or newer: `DatasetTriggeredTimetable`
 only gained a `dataset_condition` attribute in 2.10 (`airflow/timetables/simple.py`).
@@ -35,6 +33,7 @@ References:
 from __future__ import annotations
 
 from collections.abc import Collection
+from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
 from pytest_airflow_in_a_box._compat.capabilities import (
@@ -156,7 +155,7 @@ def _evaluate_v3_dag(dag_id: str, session: Session) -> DagRun | None:
     from airflow.timetables.simple import AssetTriggeredTimetable
     from airflow.utils.state import DagRunState
     from airflow.utils.types import DagRunTriggeredByType, DagRunType
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete, func, select
 
     dag = _resolve_scheduler_dag(dag_id, session)
     if not isinstance(dag.timetable, AssetTriggeredTimetable):
@@ -191,6 +190,16 @@ def _evaluate_v3_dag(dag_id: str, session: Session) -> DagRun | None:
         return None
 
     triggered_date = max(adrq.created_at for adrq in queued)
+    previous_run_after = session.scalar(
+        select(func.max(DagRun.run_after)).where(
+            DagRun.dag_id == dag_id,
+            DagRun.run_type == DagRunType.ASSET_TRIGGERED,
+            DagRun.run_after < triggered_date,
+        )
+    )
+    event_window = [AssetEvent.timestamp <= triggered_date]
+    if previous_run_after is not None:
+        event_window.append(AssetEvent.timestamp > previous_run_after)
     asset_events = (
         session.scalars(
             select(AssetEvent)
@@ -198,10 +207,7 @@ def _evaluate_v3_dag(dag_id: str, session: Session) -> DagRun | None:
                 DagScheduleAssetReference,
                 AssetEvent.asset_id == DagScheduleAssetReference.asset_id,
             )
-            .where(
-                DagScheduleAssetReference.dag_id == dag_id,
-                AssetEvent.timestamp <= triggered_date,
-            )
+            .where(DagScheduleAssetReference.dag_id == dag_id, *event_window)
             .order_by(AssetEvent.timestamp, AssetEvent.id)
         )
         .unique()
@@ -226,23 +232,6 @@ def _evaluate_v3_dag(dag_id: str, session: Session) -> DagRun | None:
     return dag_run
 
 
-def _evaluate_v3(dag_ids: tuple[str, ...] | None, session: Session) -> tuple[DagRun, ...]:
-    """Evaluate asset schedules across the Airflow 3.x family.
-
-    Parameters:
-        dag_ids: tuple[str, ...] | None naming the Dags to evaluate, or ``None`` to
-            evaluate every Dag carrying a pending queue row.
-        session: sqlalchemy.orm.Session used to query and persist metadata.
-
-    Returns:
-        tuple[airflow.models.dagrun.DagRun, ...] containing every created run.
-    """
-
-    targets = dag_ids if dag_ids is not None else _pending_v3_dag_ids(session)
-    created = (_evaluate_v3_dag(dag_id, session) for dag_id in targets)
-    return tuple(dag_run for dag_run in created if dag_run is not None)
-
-
 def _pending_v2_dag_ids(session: Session) -> tuple[str, ...]:
     """Return every Dag id carrying a pending dataset queue row.
 
@@ -252,8 +241,6 @@ def _pending_v2_dag_ids(session: Session) -> tuple[str, ...]:
     Returns:
         tuple[str, ...] containing distinct target Dag identifiers.
     """
-
-    from importlib import import_module
 
     from sqlalchemy import select
 
@@ -287,10 +274,8 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
             attribute this evaluation reads.
     """
 
-    from importlib import import_module
-
     from airflow.utils.state import DagRunState
-    from sqlalchemy import delete, select
+    from sqlalchemy import delete, func, select
 
     capabilities = resolve_capabilities()
     if (
@@ -307,7 +292,7 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
             f"the 2.x family; installed release is '{installed}'"
         )
 
-    # Imported dynamically: `airflow.models.dataset`,
+    # Imported dynamically: `airflow.models.dataset`, `DagRun.execution_date`,
     # `airflow.timetables.simple.DatasetTriggeredTimetable`, and
     # `DagRunType.DATASET_TRIGGERED` do not exist on a 3.x-only install (`ruff`'s
     # `AIR301` also flags the timetable as removed in 3.0), even though this function
@@ -315,6 +300,7 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
     # variable, not a literal at the `getattr` call site, so neither `ty` nor `ruff`'s
     # `B009` statically resolve it against the installed 3.x symbol.
     dataset_models = import_module("airflow.models.dataset")
+    dag_run_model = import_module("airflow.models.dagrun").DagRun
     dag_schedule_dataset_reference = dataset_models.DagScheduleDatasetReference
     dataset_dag_run_queue = dataset_models.DatasetDagRunQueue
     dataset_event = dataset_models.DatasetEvent
@@ -361,6 +347,16 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
         return None
 
     exec_date = max(adrq.created_at for adrq in queued)
+    previous_exec_date = session.scalar(
+        select(func.max(dag_run_model.execution_date)).where(
+            dag_run_model.dag_id == dag_id,
+            dag_run_model.run_type == dataset_triggered_run_type,
+            dag_run_model.execution_date < exec_date,
+        )
+    )
+    event_window = [dataset_event.timestamp <= exec_date]
+    if previous_exec_date is not None:
+        event_window.append(dataset_event.timestamp > previous_exec_date)
     dataset_events = (
         session.scalars(
             select(dataset_event)
@@ -368,10 +364,7 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
                 dag_schedule_dataset_reference,
                 dataset_event.dataset_id == dag_schedule_dataset_reference.dataset_id,
             )
-            .where(
-                dag_schedule_dataset_reference.dag_id == dag_id,
-                dataset_event.timestamp <= exec_date,
-            )
+            .where(dag_schedule_dataset_reference.dag_id == dag_id, *event_window)
             .order_by(dataset_event.timestamp, dataset_event.id)
         )
         .unique()
@@ -400,23 +393,6 @@ def _evaluate_v2_dag(dag_id: str, session: Session) -> DagRun | None:
     )
     session.flush()
     return dag_run
-
-
-def _evaluate_v2(dag_ids: tuple[str, ...] | None, session: Session) -> tuple[DagRun, ...]:
-    """Evaluate dataset schedules across the Airflow 2.x family.
-
-    Parameters:
-        dag_ids: tuple[str, ...] | None naming the Dags to evaluate, or ``None`` to
-            evaluate every Dag carrying a pending queue row.
-        session: sqlalchemy.orm.Session used to query and persist metadata.
-
-    Returns:
-        tuple[airflow.models.dagrun.DagRun, ...] containing every created run.
-    """
-
-    targets = dag_ids if dag_ids is not None else _pending_v2_dag_ids(session)
-    created = (_evaluate_v2_dag(dag_id, session) for dag_id in targets)
-    return tuple(dag_run for dag_run in created if dag_run is not None)
 
 
 def evaluate_asset_schedules(
@@ -462,10 +438,16 @@ def evaluate_asset_schedules(
             "`evaluate_asset_schedules` requires a metadata `session`, for example "
             "`dag_maker.session` or the `session` fixture"
         )
+    pending_dag_ids, evaluate_dag = (
+        (_pending_v2_dag_ids, _evaluate_v2_dag)
+        if resolve_capabilities().family is AirflowFamily.V2
+        else (_pending_v3_dag_ids, _evaluate_v3_dag)
+    )
     targets = _resolve_dag_ids(dag_ids)
-    if resolve_capabilities().family is AirflowFamily.V2:
-        return _evaluate_v2(targets, session)
-    return _evaluate_v3(targets, session)
+    if targets is None:
+        targets = pending_dag_ids(session)
+    created = (evaluate_dag(dag_id, session) for dag_id in targets)
+    return tuple(dag_run for dag_run in created if dag_run is not None)
 
 
 __all__ = ("evaluate_asset_schedules",)

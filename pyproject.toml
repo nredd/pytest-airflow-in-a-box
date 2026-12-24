@@ -1,17 +1,17 @@
 [build-system]
-requires = ["uv_build==0.13.6"]
+requires = ["uv_build==0.14.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-# The wheel ships the canonical package plus the `piab` alias mirror (issue #336).
-module-name = ["pytest_airflow_in_a_box", "piab"]
+# The wheel ships the canonical package plus the `painbox` alias mirror (issue #336).
+module-name = ["pytest_airflow_in_a_box", "painbox"]
 
 [project]
 name = "pytest-airflow-in-a-box"
 version = "0.13.1"
 description = "Pytest infrastructure for testing Apache Airflow DAGs without a live deployment"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
 keywords = ["airflow", "dag", "pytest", "testing"]
@@ -22,7 +22,6 @@ classifiers = [
     "Intended Audience :: Developers",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
@@ -72,9 +71,6 @@ Repository = "https://github.com/nredd/pytest-airflow-in-a-box"
 [project.entry-points.pytest11]
 pytest_airflow_in_a_box = "pytest_airflow_in_a_box.plugin"
 
-[project.scripts]
-airflow-migration-diff = "pytest_airflow_in_a_box.migration.cli:main"
-
 [dependency-groups]
 # The dev group carries the 3.x pins directly so `uv sync` / `uv run` keep a working
 # Airflow without naming an extra; the mutually-exclusive `airflow2` extra stays
@@ -83,14 +79,14 @@ dev = [
     "apache-airflow>=3.1,<4",
     "apache-airflow-providers-sqlite>=4.1,<5",
     "build==1.6.1",
-    "prek==0.5.7",
+    "prek==0.6.1",
     "pytest-cov==7.1.0",
-    "pytest-xdist==3.8.0",
-    "ruff==0.17.3",
+    "pytest-xdist==3.9.0",
+    "ruff==0.17.8",
     "towncrier==26.9.0",
-    "ty==0.0.94",
-    "uv==0.13.6",
-    "uv-build==0.13.6",
+    "ty==1.5.0",
+    "uv==0.14.0",
+    "uv-build==0.14.0",
 ]
 docs = [
     "mkdocs==1.6.1",
@@ -110,9 +106,17 @@ conflicts = [
     ],
 ]
 
+[tool.pytest.ini_options]
+addopts = ["--tb=short", "-ra", "--durations=20"]
+tmp_path_retention_policy = "failed"
+filterwarnings = [
+    "error::pytest.PytestCollectionWarning",
+    "error::pytest.PytestUnraisableExceptionWarning",
+]
+
 [tool.ruff]
-required-version = "==0.17.3"
-target-version = "py310"
+required-version = "==0.17.8"
+target-version = "py311"
 line-length = 99
 unsafe-fixes = true
 
@@ -142,9 +146,9 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
-# The `piab` mirror shims are star-import re-exports by design (issue #336); the sync
-# test in `tests/test_piab.py` guards what the stars actually export.
-"src/piab/**" = ["F403"]
+# The `painbox` mirror shims are star-import re-exports by design (issue #336); the sync
+# test in `tests/test_painbox.py` guards what the stars actually export.
+"src/painbox/**" = ["F403"]
 
 [tool.ruff.format]
 docstring-code-format = true
@@ -162,7 +166,7 @@ respect-type-ignore-comments = false
 include = ["src", "tests", "scripts"]
 
 [tool.ty.environment]
-python-version = "3.10"
+python-version = "3.11"
 
 [tool.towncrier]
 directory = "changelog.d"
@@ -205,10 +209,10 @@ showcontent = true
 
 [tool.coverage.run]
 branch = true
-source = ["pytest_airflow_in_a_box", "piab"]
-# Subprocess pytester runs are measured through `coverage.process_startup`
-# (COVERAGE_PROCESS_START + the .pth installed by scripts/install_coverage_pth.py),
-# so every process writes its own suffixed data file and runs end with a combine.
+source = ["pytest_airflow_in_a_box", "painbox"]
+# Subprocess pytester runs are measured through coverage's own startup hook, so every
+# process writes its own suffixed data file and runs end with a combine.
+patch = ["subprocess"]
 parallel = true
 relative_files = true
 sigterm = true
@@ -219,14 +223,14 @@ source = [
     "*/src/pytest_airflow_in_a_box",
     "*/site-packages/pytest_airflow_in_a_box",
 ]
-piab = [
-    "src/piab",
-    "*/src/piab",
-    "*/site-packages/piab",
+painbox = [
+    "src/painbox",
+    "*/src/painbox",
+    "*/site-packages/painbox",
 ]
 
 [tool.coverage.report]
-# Full bar restored 2026-08-07: subprocess measurement plus fake-libc/windll
+# Full bar restored 2026-08-07: subprocess measurement plus fake-libc
 # probes made every platform branch reachable on any single platform.
 fail_under = 100
 show_missing = true

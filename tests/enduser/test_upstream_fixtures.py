@@ -7,10 +7,14 @@ import pytest
 pytestmark = pytest.mark.compat
 
 
-def test_create_task_instance_and_dummy_dag_one_call_shapes(
+def test_create_task_instance_and_single_operator_recipe(
     pytester: pytest.Pytester,
 ) -> None:
-    """Drive the one-call factories through the installed plugin on any family."""
+    """Drive the one-call factory and the documented `dag_maker` recipe on any family.
+
+    Parameters:
+        pytester: pytest.Pytester driving the installed plugin in a subprocess.
+    """
 
     pytester.makepyfile(
         """
@@ -21,11 +25,17 @@ def test_create_task_instance_and_dummy_dag_one_call_shapes(
             assert ti.task_id == "probe"
             assert ti.task is not None
 
-        def test_dummy_dag_one_call(create_dummy_dag):
-            dag, operator = create_dummy_dag(dag_id="enduser_cdd")
+        def test_single_operator(dag_maker):
+            try:
+                from airflow.providers.standard.operators.empty import EmptyOperator
+            except ModuleNotFoundError:  # Airflow 2 without the standard provider
+                from airflow.operators.empty import EmptyOperator
 
-            assert dag.dag_id == "enduser_cdd"
-            assert operator.task_id == "op1"
+            with dag_maker("dag") as dag:
+                operator = EmptyOperator(task_id="op1")
+            dag_maker.create_dagrun(run_type="scheduled")
+
+            assert operator.task_id in dag.task_ids
         """
     )
 
@@ -253,18 +263,15 @@ def test_deterministic_run_defaults_follow_upstream(pytester: pytest.Pytester) -
 
 
 @pytest.mark.requires_airflow3
-def test_testing_dag_bundle_and_no_logical_date_runs(pytester: pytest.Pytester) -> None:
-    """Register the shared bundle and create a run without a logical date on 3.x."""
+def test_no_logical_date_runs(pytester: pytest.Pytester) -> None:
+    """Create a run without a logical date on 3.x.
+
+    Parameters:
+        pytester: pytest.Pytester driving the installed plugin in a subprocess.
+    """
 
     pytester.makepyfile(
         """
-        def test_shared_bundle_row(testing_dag_bundle):
-            from airflow.models.dagbundle import DagBundleModel
-            from airflow.utils.session import create_session
-
-            with create_session() as session:
-                assert session.get(DagBundleModel, "testing") is not None
-
         def test_explicit_none_logical_date(create_task_instance):
             ti = create_task_instance(dag_id="enduser_no_ld", logical_date=None)
 
@@ -274,4 +281,4 @@ def test_testing_dag_bundle_and_no_logical_date_runs(pytester: pytest.Pytester) 
 
     result = pytester.runpytest_subprocess("-q")
 
-    result.assert_outcomes(passed=2)
+    result.assert_outcomes(passed=1)
