@@ -8,15 +8,14 @@ import sys
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import settings as compat_settings
+from painbox._compat import settings as compat_settings
 
 
 def test_settings_module_import_does_not_import_airflow() -> None:
     """Keep the settings seam import-safe before Airflow bootstrap."""
 
     script = (
-        "import sys; import pytest_airflow_in_a_box._compat.settings; "
-        "raise SystemExit('airflow' in sys.modules)"
+        "import sys; import painbox._compat.settings; raise SystemExit('airflow' in sys.modules)"
     )
 
     subprocess.check_output([sys.executable, "-c", script], text=True)

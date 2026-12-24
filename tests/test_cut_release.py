@@ -24,7 +24,7 @@ import pytest
 
 REPO_ROOT = Path(__file__).parents[1]
 SCRIPT_PATH = REPO_ROOT / "scripts" / "cut_release.py"
-INIT_RELATIVE_PATH = Path("src") / "pytest_airflow_in_a_box" / "__init__.py"
+INIT_RELATIVE_PATH = Path("src") / "painbox" / "__init__.py"
 CURRENT_VERSION = "1.0.0"
 TARGET_VERSION = "1.1.0"
 

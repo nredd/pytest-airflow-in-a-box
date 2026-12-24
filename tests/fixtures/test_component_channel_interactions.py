@@ -105,7 +105,7 @@ def _run_nested(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, pass
     # Avoids a "Plugin already registered under a different name" crash; matches the
     # identical nested-pytester idiom in `tests/fixtures/test_component_sandbox.py`.
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=passed)
 
@@ -177,7 +177,7 @@ def test_ini_substrate_survives_sandbox_finalize(
             from airflow.configuration import conf, secrets_backend_list
             from airflow.executors.executor_loader import ExecutorLoader
 
-            from pytest_airflow_in_a_box._compat import components as sandbox
+            from painbox._compat import components as sandbox
 
             # Ini executor: configured AND naturally resolvable from that config.
             assert conf.get("core", "executor") == "support_executors.IniExecutor"
@@ -225,7 +225,7 @@ def test_ini_substrate_survives_sandbox_finalize(
             from airflow.configuration import conf, secrets_backend_list
             from airflow.executors.executor_loader import ExecutorLoader
 
-            from pytest_airflow_in_a_box._compat import components as sandbox
+            from painbox._compat import components as sandbox
 
             # Ini executor: still configured, still resolvable; overlay alias gone.
             assert conf.get("core", "executor") == "support_executors.IniExecutor"

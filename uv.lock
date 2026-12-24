@@ -38,14 +38,14 @@ name = "aiohttp"
 version = "3.14.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiohappyeyeballs", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "aiosignal", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "attrs", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "frozenlist", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "multidict", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "propcache", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "aiohappyeyeballs", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "aiosignal", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "attrs", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "frozenlist", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "multidict", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "propcache", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "typing-extensions", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "yarl", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "yarl", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6c/4c/bdccd81e9ee225b69c60e7766c9a5b05364f118f4d383713b89a682d772d/aiohttp-3.14.5.tar.gz", hash = "sha256:5558a7f5a05af9ecf744af91e5baefc436f93c9333e656c27ec253f9a6bbe178", size = 8078052, upload-time = "2026-10-11T01:05:12.408Z" }
 wheels = [
@@ -198,8 +198,8 @@ name = "aiohttp-jinja2"
 version = "1.6"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiohttp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "aiohttp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/e6/39/da5a94dd89b1af7241fb7fc99ae4e73505b5f898b540b6aba6dc7afe600e/aiohttp-jinja2-1.6.tar.gz", hash = "sha256:a3a7ff5264e5bca52e8ae547bbfd0761b72495230d438d05b6c0915be619b0e2", size = 53057, upload-time = "2023-11-18T15:30:52.559Z" }
 wheels = [
@@ -211,7 +211,7 @@ name = "aiosignal"
 version = "1.4.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "frozenlist", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "frozenlist", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "typing-extensions", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/61/62/06741b579156360248d1ec624842ad0edf697050bbaf7c3e46394e106ad1/aiosignal-1.4.0.tar.gz", hash = "sha256:f47eecd9468083c2029cc99945502cb7708b082c232f9aca65da147157b251c7", size = 25007, upload-time = "2025-07-03T22:54:43.528Z" }
@@ -249,9 +249,9 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "mako", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "mako", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "typing-extensions", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/34/10/181eecdd552217d0342492bd6f3b8a96e973083379aace3d3402830ddc03/alembic-1.19.2.tar.gz", hash = "sha256:297950a8a91f6770eb82bfbce9bea55c728b90a5386c6e81430191a319d138b0", size = 2082643, upload-time = "2026-09-04T17:10:11.212Z" }
 wheels = [
@@ -301,8 +301,8 @@ name = "anyio"
 version = "4.15.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or python_full_version >= '3.13' and python_full_version < '3.15' and extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "idna" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a9/d2/f4d173e22df740bc37b1db102b386ba719b66e95b0f0d751f556b387e6d2/anyio-4.15.1.tar.gz", hash = "sha256:9f28306018cbd6d329e64a36d58256edff76dd996fe423bc957326e578b82a94", size = 276966, upload-time = "2026-09-05T10:42:39.44Z" }
 wheels = [
@@ -318,75 +318,75 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "alembic", version = "1.19.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-io", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-sql", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-fab", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-ftp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-http", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-imap", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-smtp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-sqlite", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "argcomplete", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "asgiref", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "attrs", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "blinker", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "colorlog", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "configupdater", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "connexion", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "cron-descriptor", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "croniter", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "cryptography", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "alembic", version = "1.19.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-compat", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-io", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-sql", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-fab", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-ftp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-http", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-imap", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-smtp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-sqlite", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "argcomplete", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "asgiref", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "attrs", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "blinker", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "colorlog", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "configupdater", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "connexion", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "cron-descriptor", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "croniter", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "cryptography", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "deprecated", version = "1.3.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "deprecated", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "dill", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-caching", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-session", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-wtf", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "fsspec", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "google-re2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "gunicorn", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "httpx", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "deprecated", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "dill", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-caching", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-session", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-wtf", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "fsspec", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "google-re2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "gunicorn", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "httpx", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "importlib-metadata", marker = "python_full_version < '3.12' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "itsdangerous", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jsonschema", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "lazy-object-proxy", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "linkify-it-py", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "lockfile", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "markdown-it-py", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "markupsafe", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "marshmallow-oneofschema", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "mdit-py-plugins", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "methodtools", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "opentelemetry-exporter-otlp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pathspec", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pendulum", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pluggy", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "psutil", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pygments", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pyjwt", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-daemon", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-nvd3", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-slugify", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "requests", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "requests-toolbelt", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "rfc3339-validator", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "rich-argparse", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "setproctitle", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy-jsonfield", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "tabulate", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "tenacity", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "termcolor", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "universal-pathlib", version = "0.2.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "itsdangerous", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jsonschema", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "lazy-object-proxy", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "linkify-it-py", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "lockfile", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "markdown-it-py", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "markupsafe", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "marshmallow-oneofschema", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "mdit-py-plugins", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "methodtools", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "opentelemetry-api", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "opentelemetry-exporter-otlp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pathspec", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pendulum", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pluggy", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "psutil", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pygments", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pyjwt", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-daemon", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-nvd3", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-slugify", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "requests", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "requests-toolbelt", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "rfc3339-validator", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "rich-argparse", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "setproctitle", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy-jsonfield", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "tabulate", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "tenacity", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "termcolor", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "universal-pathlib", version = "0.2.6", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/79/d8/43db014dbf0b7885af9fb2a2987de9f443f8784c0e02e474448701e66843/apache_airflow-2.11.2.tar.gz", hash = "sha256:8866183faba86fa11fc40eac9eebad57d84ab17614cdb14165e8a8f7feb05aae", size = 10839896, upload-time = "2026-03-14T18:07:41.639Z" }
 wheels = [
@@ -494,9 +494,9 @@ name = "apache-airflow-providers-common-compat"
 version = "1.17.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "apache-airflow", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "asgiref", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "asgiref" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/60/a1/3d652ebee5dff5768062a2e38587d091e738c0a050a88e0791b9a4b4ae93/apache_airflow_providers_common_compat-1.17.0.tar.gz", hash = "sha256:64baaf99ada7fa21c60bef001ce93da52ea9f258d7015855f981eb20ce237f0a", size = 42515, upload-time = "2026-07-28T06:38:35.686Z" }
 wheels = [
@@ -508,9 +508,9 @@ name = "apache-airflow-providers-common-io"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "apache-airflow", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "apache-airflow-providers-common-compat" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cc/16/b3bce1c50f830e614d02926ecff99b0d55a5c1fe5bb79bcbe693443d06ee/apache_airflow_providers_common_io-1.8.0.tar.gz", hash = "sha256:174a8a1d1d140a647a1f6457337d75217ae4c68ea2540cb0de47afa949cf80b5", size = 28658, upload-time = "2026-07-04T18:17:24.917Z" }
 wheels = [
@@ -522,12 +522,12 @@ name = "apache-airflow-providers-common-sql"
 version = "2.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "apache-airflow", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "methodtools", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "more-itertools", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "sqlparse", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "apache-airflow-providers-common-compat" },
+    { name = "methodtools" },
+    { name = "more-itertools" },
+    { name = "sqlparse" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b5/51/1d35f22bf554aeaea13b9c6ab60cb3d22e632a626e3bcffc1ad037676637/apache_airflow_providers_common_sql-2.0.3.tar.gz", hash = "sha256:3341e191cc8659f58f6c106e429c644c87ccf5dd9174c43b8ec617c6ea679a18", size = 143407, upload-time = "2026-07-28T06:38:36.82Z" }
 wheels = [
@@ -539,14 +539,14 @@ name = "apache-airflow-providers-fab"
 version = "1.5.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-appbuilder", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-login", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-session", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "google-re2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jmespath", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-compat", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-appbuilder", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-login", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-session", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "google-re2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jmespath", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/95/10/325261a48f0888d61e259a1124e6a55ddabbe6acaeb69f77bc746ecba5a8/apache_airflow_providers_fab-1.5.4.tar.gz", hash = "sha256:3884d1f57f61e9fe13b47e699b58edbe7fe79cc0c10b228516f27271aa1237e3", size = 63052, upload-time = "2026-02-21T00:13:33.874Z" }
 wheels = [
@@ -558,8 +558,8 @@ name = "apache-airflow-providers-ftp"
 version = "3.15.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-compat", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/2e/7cb31e5441cf730f1ffb56359a186dd5ae535970b59ce58a3416a4534e65/apache_airflow_providers_ftp-3.15.2.tar.gz", hash = "sha256:0355ea366f3bc1fee0c5d48d6d2c6a65555863659bbd998e3ddeafcb88461526", size = 70414, upload-time = "2026-07-10T16:28:36.327Z" }
 wheels = [
@@ -571,13 +571,13 @@ name = "apache-airflow-providers-http"
 version = "6.0.5"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiohttp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "asgiref", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pydantic", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "requests", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "requests-toolbelt", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "aiohttp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-compat", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "asgiref", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pydantic", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "requests", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "requests-toolbelt", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bc/32/de5a495385f371a4d9d1a6047779161b2d276efcfc40de32c426366a65d3/apache_airflow_providers_http-6.0.5.tar.gz", hash = "sha256:35d0a8e8ec7ab7aa81fec5b8255327a6792ec85928ae319dbab9e8eb011c8bf8", size = 72314, upload-time = "2026-07-28T06:38:45.735Z" }
 wheels = [
@@ -589,8 +589,8 @@ name = "apache-airflow-providers-imap"
 version = "3.12.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "apache-airflow-providers-common-compat", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f2/8e/01de114735a95b7d4d1e4d2c4697b81998deb24923d7a1cf8ffb2c9aeac5/apache_airflow_providers_imap-3.12.1.tar.gz", hash = "sha256:9c2b0cf6f1a6003f36666ac2c47cf363e11dee4eec6100a670dfb57c33bffde9", size = 28219, upload-time = "2026-08-08T03:17:21.067Z" }
 wheels = [
@@ -602,10 +602,10 @@ name = "apache-airflow-providers-smtp"
 version = "3.2.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiosmtplib", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "aiosmtplib" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "apache-airflow", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "apache-airflow-providers-common-compat", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "apache-airflow-providers-common-compat" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/cc/3c/f9e3229d48983829f2137fd1a2ba537831078dedb1aec892c202e88ab346/apache_airflow_providers_smtp-3.2.3.tar.gz", hash = "sha256:90822ed301f43b6e115fc262d34aa9d495eac7c2e3502ae3b922946c681a465b", size = 57010, upload-time = "2026-12-23T23:33:58.046Z" }
 wheels = [
@@ -617,9 +617,9 @@ name = "apache-airflow-providers-sqlite"
 version = "4.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apache-airflow", version = "2.11.2", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "apache-airflow", version = "3.4.1", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "apache-airflow-providers-common-sql", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "apache-airflow-providers-common-sql" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c2/e2/661b59a838918d76a32c9f9baf94bf01a402a23376959dd7df3f6a6f8a17/apache_airflow_providers_sqlite-4.3.3.tar.gz", hash = "sha256:4a4cae6dd9b26cc74ce887635f4903ff71b17ff540024468aa8059a3dfe6c2c6", size = 33588, upload-time = "2026-06-07T09:44:32.782Z" }
 wheels = [
@@ -684,7 +684,7 @@ name = "apispec"
 version = "6.10.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/4a/f1/1f5a9332df3ecd90cc5ab69bc58a4174b8ba2ac1720c4c26b01d20751bf5/apispec-6.10.0.tar.gz", hash = "sha256:0a888555cd4aa5fb7176041be15684154fd8961055e1672e703abf737e8761bf", size = 80631, upload-time = "2026-03-06T21:48:40.916Z" }
 wheels = [
@@ -693,7 +693,7 @@ wheels = [
 
 [package.optional-dependencies]
 yaml = [
-    { name = "pyyaml", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "pyyaml", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 
 [[package]]
@@ -917,7 +917,7 @@ name = "cffi"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "pycparser", marker = "python_full_version < '3.13' and implementation_name != 'PyPy' or implementation_name != 'PyPy' and extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "pycparser", marker = "implementation_name != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9e/ef/008a1939e372c06329a3fce4279c02f328488f3526744906eeec3da7ad5f/cffi-2.1.1.tar.gz", hash = "sha256:dd31f52ea1086513bb9df30f8fcee9b8918323ae067a3d5b78bc826a000712be", size = 530807, upload-time = "2026-08-03T21:21:18.939Z" }
 wheels = [
@@ -1171,8 +1171,8 @@ name = "clickclick"
 version = "20.10.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "click", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pyyaml", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "click", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pyyaml", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c6/19/f91d85941b79964d569a3729bf9f8b7f85ab47240248e77b7c0c8ed6ecc3/clickclick-20.10.2.tar.gz", hash = "sha256:4efb13e62353e34c5eef7ed6582c4920b418d7dedc86d819e22ee089ba01802c", size = 9914, upload-time = "2020-10-03T13:36:47.966Z" }
 wheels = [
@@ -1193,7 +1193,7 @@ name = "colorlog"
 version = "6.12.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "colorama", marker = "python_full_version < '3.13' and sys_platform == 'win32' or sys_platform == 'win32' and extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "colorama", marker = "sys_platform == 'win32'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8c/55/ba79756cb90c8d69d599d57785398ac87bba7b19c80e87f4e8a562197c93/colorlog-6.12.0.tar.gz", hash = "sha256:2a7924c1dadf18b22a0eb8b06d1c7b01d5341707ec1641eb6fcc4fde0c3e8e5f", size = 18151, upload-time = "2026-07-23T13:40:40.71Z" }
 wheels = [
@@ -1214,19 +1214,19 @@ name = "connexion"
 version = "2.15.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "aiohttp", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "aiohttp-jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "clickclick", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "inflection", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jsonschema", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "markupsafe", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-multipart", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pyyaml", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "requests", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "aiohttp", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "aiohttp-jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "clickclick", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "inflection", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jsonschema", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "markupsafe", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-multipart", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pyyaml", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "requests", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/fd/29/9beb85c193c0bfe38ffdeafc89a2171135e15d24340419f0081ba496859f/connexion-2.15.1.tar.gz", hash = "sha256:ff489f9dcd384aa53c53149e88d0a777f07660b98cf6488003cdcd270928c93b", size = 78967, upload-time = "2025-10-13T12:32:19.823Z" }
 wheels = [
@@ -1364,7 +1364,7 @@ name = "cron-descriptor"
 version = "2.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/41/6b/9ebac1857c0e90d5ba487090f4f9b23e8bf9adead62922550621de21cbf2/cron_descriptor-2.2.1.tar.gz", hash = "sha256:6759056f43b3cabca274b5df182bb63571f2f383bdd4d9d3ff4662c527430a65", size = 53562, upload-time = "2026-10-13T12:39:33.386Z" }
 wheels = [
@@ -1376,7 +1376,7 @@ name = "croniter"
 version = "6.2.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "python-dateutil", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/37/57/2e2a65aee2a70483cb28e2b7e15a072d00a523207593b44400d4717bb100/croniter-6.2.4.tar.gz", hash = "sha256:fc124f751b1b04805c2a04b061898b436b45ab2320b045e1e052ea895de65189", size = 166267, upload-time = "2026-07-10T09:52:59.955Z" }
@@ -1389,7 +1389,7 @@ name = "cryptography"
 version = "50.0.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cffi", marker = "python_full_version < '3.13' and platform_python_implementation != 'PyPy' or platform_python_implementation != 'PyPy' and extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "cffi", marker = "platform_python_implementation != 'PyPy'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9d/af/182eb91b0df3fe75c4d9f26fe70684569566745f6ba7e5c9c73a862c5252/cryptography-50.0.2.tar.gz", hash = "sha256:7b46165bb56eb4704e2eaaf86f3c940d19154535d9b0ca7d6d590b04060e00d5", size = 880623, upload-time = "2026-09-30T15:30:04.884Z" }
 wheels = [
@@ -1478,7 +1478,7 @@ resolution-markers = [
     "python_full_version == '3.12.*'",
 ]
 dependencies = [
-    { name = "wrapt", marker = "python_full_version == '3.12.*' or python_full_version >= '3.13' and extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "wrapt", marker = "python_full_version >= '3.12'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f7/9c/16649913bf14c73e0a9453782e148362ff2657067deff6aa9c7ebcddcc31/deprecated-3.0.0.tar.gz", hash = "sha256:16850204d3a1e6bb0acd06bff48d96e8b0a0d25d1c52f71705405a0f4894192d", size = 166912, upload-time = "2026-09-26T13:58:10.675Z" }
 wheels = [
@@ -1522,8 +1522,8 @@ name = "email-validator"
 version = "2.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "dnspython", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "idna", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "dnspython" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f5/22/900cb125c76b7aaa450ce02fd727f452243f2e91a61af068b40adba60ea9/email_validator-2.3.0.tar.gz", hash = "sha256:9fc05c37f2f6cf439ff414f8fc46d917929974a82244c20eb10231ba60c54426", size = 51238, upload-time = "2025-08-26T13:09:06.831Z" }
 wheels = [
@@ -1596,11 +1596,11 @@ name = "flask"
 version = "2.3.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "blinker", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "click", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "itsdangerous", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "blinker", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "click", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "itsdangerous", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/46/b7/4ace17e37abd9c21715dea5ee11774a25e404c486a7893fa18e764326ead/flask-2.3.3.tar.gz", hash = "sha256:09c347a92aa7ff4a8e7f3206795f30d826654baf38b873d0744cd571ca609efc", size = 672756, upload-time = "2023-08-21T19:52:35.012Z" }
 wheels = [
@@ -1612,27 +1612,27 @@ name = "flask-appbuilder"
 version = "4.5.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "apispec", extra = ["yaml"], marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "click", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "colorama", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "email-validator", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-babel", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-jwt-extended", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-limiter", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-login", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-sqlalchemy", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask-wtf", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jsonschema", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "marshmallow", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "marshmallow-sqlalchemy", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "prison", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pyjwt", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy-utils", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "wtforms", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "apispec", extra = ["yaml"], marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "click", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "colorama", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "email-validator", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-babel", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-jwt-extended", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-limiter", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-login", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-sqlalchemy", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask-wtf", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jsonschema", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "marshmallow", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "marshmallow-sqlalchemy", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "prison", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pyjwt", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy-utils", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "wtforms", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/23/22/2738b272f4b4468b84dfcf927466c1734076058b01d0f77ba8eb2aed851b/Flask-AppBuilder-4.5.4.tar.gz", hash = "sha256:eed98f23b13ce893b5030714f51d1464189a6fbadcb4adfdbe0bf7ca7a00092e", size = 7359564, upload-time = "2025-02-20T11:17:44.202Z" }
 wheels = [
@@ -1644,10 +1644,10 @@ name = "flask-babel"
 version = "2.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "babel", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pytz", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "babel", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pytz", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d7/fe/655e6a5a99ceb815fe839f0698956a9d6c7d5bcc06ca1ee7c6eb6dac154b/Flask-Babel-2.0.0.tar.gz", hash = "sha256:f9faf45cdb2e1a32ea2ec14403587d4295108f35017a7821a2b1acb8cfd9257d", size = 19588, upload-time = "2020-08-27T03:14:13.932Z" }
 wheels = [
@@ -1659,8 +1659,8 @@ name = "flask-caching"
 version = "2.4.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cachelib", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "cachelib", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/89/15/d2852e86419c6c1416cba00c177b2cf609b5c2935372933684f84111c631/flask_caching-2.4.1.tar.gz", hash = "sha256:ecef4ca80b9cb1fa01d461373a0fce441527cd57eecee1aa71c1f6d750d7ff77", size = 165380, upload-time = "2026-07-08T19:23:57.264Z" }
 wheels = [
@@ -1672,9 +1672,9 @@ name = "flask-jwt-extended"
 version = "4.7.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pyjwt", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pyjwt", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/20/bf/75189cf38cd391dddeb097001be3bc9ec24a8cae5a5a3698cd0a3fcaa182/flask_jwt_extended-4.7.4.tar.gz", hash = "sha256:78fd0f460317facf3a0084a6457ffaf2f1dda9eefbd576f94cea35b0eadd5531", size = 34672, upload-time = "2026-05-13T15:23:17.664Z" }
 wheels = [
@@ -1686,10 +1686,10 @@ name = "flask-limiter"
 version = "3.12"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "limits", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "ordered-set", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "limits", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "ordered-set", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/70/75/92b237dd4f6e19196bc73007fff288ab1d4c64242603f3c401ff8fc58a42/flask_limiter-3.12.tar.gz", hash = "sha256:f9e3e3d0c4acd0d1ffbfa729e17198dd1042f4d23c130ae160044fc930e21300", size = 303162, upload-time = "2025-03-15T02:23:10.734Z" }
 wheels = [
@@ -1701,8 +1701,8 @@ name = "flask-login"
 version = "0.6.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "werkzeug", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "werkzeug", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/c3/6e/2f4e13e373bb49e68c02c51ceadd22d172715a06716f9299d9df01b6ddb2/Flask-Login-0.6.3.tar.gz", hash = "sha256:5e23d14a607ef12806c699590b89d0f0e0d67baeec599d75947bf9c147330333", size = 48834, upload-time = "2023-10-30T14:53:21.151Z" }
 wheels = [
@@ -1714,9 +1714,9 @@ name = "flask-session"
 version = "0.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "cachelib", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "msgspec", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "cachelib", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "msgspec", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/86/d7/0ba4180513abe28eadc208123c76f9f09e290d5939fb2eb68323b9733354/flask_session-0.8.0.tar.gz", hash = "sha256:20e045eb01103694e70be4a49f3a80dbb1b57296a22dc6f44bbf3f83ef0742ff", size = 940269, upload-time = "2024-03-26T07:56:13.747Z" }
 wheels = [
@@ -1728,8 +1728,8 @@ name = "flask-sqlalchemy"
 version = "2.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/35/f0/39dd2d8e7e5223f78a5206d7020dc0e16718a964acfb3564d89e9798ab9b/Flask-SQLAlchemy-2.5.1.tar.gz", hash = "sha256:2bda44b43e7cacb15d4e05ff3cc1f8bc97936cc464623424102bfc2c35e95912", size = 132750, upload-time = "2021-03-18T19:03:02.733Z" }
 wheels = [
@@ -1741,9 +1741,9 @@ name = "flask-wtf"
 version = "1.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "flask", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "itsdangerous", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "wtforms", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "flask", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "itsdangerous", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "wtforms", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/91/f1/605a56d4ea217b307f3e6f4d663e0351253d85d841edc93ba559f0648e19/flask_wtf-1.3.0.tar.gz", hash = "sha256:61d5dabc50c3df885c297dcbd80810443a5d632106c8a69cab8ce740f0cdd7cc", size = 50414, upload-time = "2026-04-23T07:41:55.096Z" }
 wheels = [
@@ -1869,8 +1869,8 @@ name = "ghp-import"
 version = "2.1.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-dateutil", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-dateutil", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d9/29/d40217cbe2f6b1359e00c6c307bb3fc876ba74068cbab3dde77f03ca0dc4/ghp-import-2.1.0.tar.gz", hash = "sha256:9c535c4c61193c2df8871222567d7fd7e5014d835f97dc7b7439069e2413d343", size = 10943, upload-time = "2022-05-02T15:47:16.11Z" }
 wheels = [
@@ -1934,7 +1934,7 @@ name = "googleapis-common-protos"
 version = "1.76.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "protobuf", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "protobuf" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/62/b6/bc095b23a3e0d978e75c8c18cabe4c11f791837410670e4486f0d539bfba/googleapis_common_protos-1.76.0.tar.gz", hash = "sha256:71db0e44a1d4c2dd024ebad44ca67129cc1e2892e4861df466764749d5ef8642", size = 156250, upload-time = "2026-10-22T23:43:36.263Z" }
 wheels = [
@@ -2037,7 +2037,7 @@ name = "grpcio"
 version = "1.85.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5b/34/60907c03ef43039c1e91ed5bdfae41ada5648264f013cabc3f186600e571/grpcio-1.85.0.tar.gz", hash = "sha256:8aa2647afcbe5a87783e9626a2ece6277db33c6604c21690d19b5bd15609e36d", size = 14084753, upload-time = "2026-10-26T06:20:17.622Z" }
 wheels = [
@@ -2116,8 +2116,8 @@ name = "httpcore"
 version = "1.0.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "certifi", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "h11", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "certifi" },
+    { name = "h11" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/06/94/82699a10bca87a5556c9c59b5963f2d039dbd239f25bc2a63907a05a14cb/httpcore-1.0.9.tar.gz", hash = "sha256:6e34463af53fd2ab5d807f399a9b45ea31c3dfa2276f15a2c3f00afff6e176e8", size = 85484, upload-time = "2025-04-24T22:06:22.219Z" }
 wheels = [
@@ -2241,10 +2241,10 @@ name = "httpx"
 version = "0.28.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "anyio", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "certifi", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "httpcore", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "idna", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "anyio" },
+    { name = "certifi" },
+    { name = "httpcore" },
+    { name = "idna" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b1/df/48c586a5fe32a0f01324ee087459e112ebb7224f646c0b5023f5e79e9956/httpx-0.28.1.tar.gz", hash = "sha256:75e98c5f16b0f35b567856f597f06ff2270a374470a5c2392242528e3e3e42fc", size = 141406, upload-time = "2024-12-06T15:37:23.222Z" }
 wheels = [
@@ -2363,10 +2363,10 @@ name = "jsonschema"
 version = "4.26.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "attrs", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "jsonschema-specifications", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "referencing", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "rpds-py", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "attrs" },
+    { name = "jsonschema-specifications" },
+    { name = "referencing" },
+    { name = "rpds-py" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/b3/fc/e067678238fa451312d4c62bf6e6cf5ec56375422aee02f9cb5f909b3047/jsonschema-4.26.0.tar.gz", hash = "sha256:0c26707e2efad8aa1bfc5b7ce170f3fccc2e4918ff85989ba9ffa9facb2be326", size = 366583, upload-time = "2026-01-07T13:41:07.246Z" }
 wheels = [
@@ -2378,7 +2378,7 @@ name = "jsonschema-specifications"
 version = "2025.9.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "referencing", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "referencing" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/19/74/a633ee74eb36c44aa6d1095e7cc5569bebf04342ee146178e2d36600708b/jsonschema_specifications-2025.9.1.tar.gz", hash = "sha256:b540987f239e745613c7a9176f3edb72b832a4ac465cf02712288397832b5e8d", size = 32855, upload-time = "2025-09-08T01:34:59.186Z" }
 wheels = [
@@ -2523,9 +2523,9 @@ version = "5.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "deprecated", version = "1.3.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "deprecated", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.12.*' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "deprecated", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "typing-extensions", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/71/69/826a5d1f45426c68d8f6539f8d275c0e4fcaa57f0c017ec3100986558a41/limits-5.8.0.tar.gz", hash = "sha256:c9e0d74aed837e8f6f50d1fcebcf5fd8130957287206bc3799adaee5092655da", size = 226104, upload-time = "2026-02-05T07:17:35.859Z" }
 wheels = [
@@ -2555,7 +2555,7 @@ name = "mako"
 version = "1.4.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markupsafe", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "markupsafe" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5a/09/e07c4b5579a79f4b16f8d4f29f6c54514ac787c4ad506b8c4f28a0e6b0bf/mako-1.4.3.tar.gz", hash = "sha256:cd6537fe88d5fec315c55c2f8529bc4ce7a9a352ad7db3eeaa6a66e2dd4ec37a", size = 412799, upload-time = "2026-09-22T20:54:31.509Z" }
 wheels = [
@@ -2576,7 +2576,7 @@ name = "markdown-it-py"
 version = "4.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "mdurl", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "mdurl" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/06/ff/7841249c247aa650a76b9ee4bbaeae59370dc8bfd2f6c01f3630c35eb134/markdown_it_py-4.2.0.tar.gz", hash = "sha256:04a21681d6fbb623de53f6f364d352309d4094dd4194040a10fd51833e418d49", size = 82454, upload-time = "2026-05-07T12:08:28.36Z" }
 wheels = [
@@ -2716,7 +2716,7 @@ name = "marshmallow"
 version = "3.26.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/55/79/de6c16cc902f4fc372236926b0ce2ab7845268dcc30fb2fbb7f71b418631/marshmallow-3.26.2.tar.gz", hash = "sha256:bbe2adb5a03e6e3571b573f42527c6fe926e17467833660bebd11593ab8dfd57", size = 222095, upload-time = "2025-12-22T06:53:53.309Z" }
 wheels = [
@@ -2728,7 +2728,7 @@ name = "marshmallow-oneofschema"
 version = "3.2.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "marshmallow", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "marshmallow", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bb/42/a0e00dea6a831acfe9d3fe664d695b7cefc02c27dd69d9ccb4bdc3c3d1a7/marshmallow_oneofschema-3.2.0.tar.gz", hash = "sha256:c06c8d9f14d51ffff152d66d85bd5f27d55cff10752a3b1f8c1f948bf5f597a0", size = 9096, upload-time = "2025-05-08T13:49:34.798Z" }
 wheels = [
@@ -2740,9 +2740,9 @@ name = "marshmallow-sqlalchemy"
 version = "0.28.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "marshmallow", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "packaging", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "marshmallow", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "packaging", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/07/84/9cced63c2e1bbd4f243f5aed0a4eaf018ef97475e4eecf388bed4d5033b8/marshmallow-sqlalchemy-0.28.2.tar.gz", hash = "sha256:2ab0f1280c793e5aec81deab3e63ec23688ddfe05e5f38ac960368a1079520a1", size = 52156, upload-time = "2023-02-23T22:39:08.931Z" }
 wheels = [
@@ -2754,7 +2754,7 @@ name = "mdit-py-plugins"
 version = "0.6.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markdown-it-py", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "markdown-it-py", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/59/fc/f8d0863f8862f25602c0404d75568e89fb6b4109804645e5cdfb1be5cf56/mdit_py_plugins-0.6.1.tar.gz", hash = "sha256:a2bca0f039f39dbd35fb74ae1b5f998608c437463371f0ff7f49a19a17a114d0", size = 56114, upload-time = "2026-05-13T09:03:38.91Z" }
 wheels = [
@@ -2784,7 +2784,7 @@ name = "methodtools"
 version = "0.4.7"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "wirerope", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "wirerope" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/13/3b/c21b74ac17befdf17b286494b02221b7a84affb1d410ff86e38ba0e14b13/methodtools-0.4.7.tar.gz", hash = "sha256:e213439dd64cfe60213f7015da6efe5dd4003fd89376db3baa09fe13ec2bb0ba", size = 3586, upload-time = "2023-02-05T13:17:54.473Z" }
 wheels = [
@@ -3120,7 +3120,7 @@ name = "opentelemetry-api"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/19/14/cf3a6b6448849656e1e5f4e2101f3988dc6789724050096aba1bc5ccf592/opentelemetry_api-1.45.2.tar.gz", hash = "sha256:d7b0008e21e5fd61cbe7a7f34ca3b6905a78ab677d9bc395e299359c75cda6b4", size = 73277, upload-time = "2026-10-29T17:29:37.888Z" }
 wheels = [
@@ -3132,7 +3132,7 @@ name = "opentelemetry-exporter-http-transport"
 version = "0.66b2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-api" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a6/e6/dbeb3e217418071656232a4028c791060d219f218cef1249b664049d12c0/opentelemetry_exporter_http_transport-0.66b2.tar.gz", hash = "sha256:66d6ed810a515432c8891da9a834464332fd70badeca45bdeeae81b4280c903b", size = 11693, upload-time = "2026-10-29T17:29:39.444Z" }
 wheels = [
@@ -3141,7 +3141,7 @@ wheels = [
 
 [package.optional-dependencies]
 requests = [
-    { name = "requests", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "requests" },
 ]
 
 [[package]]
@@ -3149,8 +3149,8 @@ name = "opentelemetry-exporter-otlp"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-exporter-otlp-proto-grpc", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-exporter-otlp-proto-grpc" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/1e/45/52e9ce585d825e14cc211871acc3bc46b6cd36cdb0c09255a7feea98322b/opentelemetry_exporter_otlp-1.45.2.tar.gz", hash = "sha256:879044ba65b8b1be7a0d9d904afb76700e96d2a4d36700918d9325c9ee3b8be4", size = 6093, upload-time = "2026-10-29T17:29:40.905Z" }
 wheels = [
@@ -3162,7 +3162,7 @@ name = "opentelemetry-exporter-otlp-common"
 version = "0.66b2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-sdk", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-sdk" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/5a/3c/3f2cc8c42bde2620e65024d71e2eb025f7bd0821bb363b52bcc5a3260dbd/opentelemetry_exporter_otlp_common-0.66b2.tar.gz", hash = "sha256:06f5a9b88638e310efa1f1d206cdf6b75393e112aba4e174a963416192bd1028", size = 14325, upload-time = "2026-10-29T17:29:41.701Z" }
 wheels = [
@@ -3174,7 +3174,7 @@ name = "opentelemetry-exporter-otlp-proto-common"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-proto", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-proto" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/69/58/239c98b36d9ea317098769957043c251703636a26189c884fba46c1dad84/opentelemetry_exporter_otlp_proto_common-1.45.2.tar.gz", hash = "sha256:f1f2806f3f28ce7938033823e50934fcd91595a39de38e69a28a51e19f40fc6d", size = 18873, upload-time = "2026-10-29T17:29:44.496Z" }
 wheels = [
@@ -3186,14 +3186,14 @@ name = "opentelemetry-exporter-otlp-proto-grpc"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "googleapis-common-protos", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "grpcio", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-otlp-common", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-otlp-proto-common", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-proto", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-sdk", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "googleapis-common-protos" },
+    { name = "grpcio" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-common" },
+    { name = "opentelemetry-exporter-otlp-proto-common" },
+    { name = "opentelemetry-proto" },
+    { name = "opentelemetry-sdk" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/46/2c/996861b327ddde01d3c0971582ebcd3f01a376acc720f7b0cb5274df4b70/opentelemetry_exporter_otlp_proto_grpc-1.45.2.tar.gz", hash = "sha256:9e4a6490ca7711479fec7c519425bc09808abbc9a2a1775528edecf200d19a5a", size = 25995, upload-time = "2026-10-29T17:29:45.2Z" }
 wheels = [
@@ -3205,15 +3205,15 @@ name = "opentelemetry-exporter-otlp-proto-http"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "googleapis-common-protos", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-http-transport", extra = ["requests"], marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-otlp-common", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-exporter-otlp-proto-common", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-proto", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-sdk", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "requests", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "googleapis-common-protos" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-http-transport", extra = ["requests"] },
+    { name = "opentelemetry-exporter-otlp-common" },
+    { name = "opentelemetry-exporter-otlp-proto-common" },
+    { name = "opentelemetry-proto" },
+    { name = "opentelemetry-sdk" },
+    { name = "requests" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/db/07/b7b01ecb69d02f540e679a9e36f7413d081f225bbbed4469d212ada10bb7/opentelemetry_exporter_otlp_proto_http-1.45.2.tar.gz", hash = "sha256:5984a3fb46bc4628e4e2b85d4a6e72637e03962aae6cf372791137768a4ad939", size = 28843, upload-time = "2026-10-29T17:29:46.15Z" }
 wheels = [
@@ -3225,7 +3225,7 @@ name = "opentelemetry-proto"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "protobuf", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "protobuf" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/24/9c/1aa4ce60e9bc72af20dc49c92cc0566825092d92b3d6a277439fb5fb7c01/opentelemetry_proto-1.45.2.tar.gz", hash = "sha256:bd8d23cf770605b0af9b7be2071d26a464fea289d35429abfd2a66226114ad64", size = 46486, upload-time = "2026-10-29T17:29:53.007Z" }
 wheels = [
@@ -3237,9 +3237,9 @@ name = "opentelemetry-sdk"
 version = "1.45.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "opentelemetry-semantic-conventions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-semantic-conventions" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/7b/1a/74a21d4d6969fb8b432ac397e66112a8167a6deb267ea4559dbaf2fe91ef/opentelemetry_sdk-1.45.2.tar.gz", hash = "sha256:7eec4de13dd21ff3a1670dcb0e02079e692736f94d733dfdce5af461d884248d", size = 221705, upload-time = "2026-10-29T17:29:54.685Z" }
 wheels = [
@@ -3251,8 +3251,8 @@ name = "opentelemetry-semantic-conventions"
 version = "0.66b2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "opentelemetry-api", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "opentelemetry-api" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/37/3f/50f95972b50e8e353f5b9342034c9cd17730f1956f009ce6a3fbbd89f9ce/opentelemetry_semantic_conventions-0.66b2.tar.gz", hash = "sha256:7da5f1a5dc4383eb66711d4d3d3e71824d9403ac1559fea021cc103c1a4c4976", size = 150246, upload-time = "2026-10-29T17:29:55.682Z" }
 wheels = [
@@ -3321,9 +3321,9 @@ name = "pendulum"
 version = "3.3.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "python-dateutil", version = "2.9.0.post0", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "python-dateutil", version = "3.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "tzdata", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "tzdata" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/d8/3f/345b5bc712ce806f3b5fbce6eea141f46713b2c1a7654eaead1b2593d5a1/pendulum-3.3.0.tar.gz", hash = "sha256:9aceb5b24e9f55381df08187397e88546b5ba82f698b741cbf1a05c5e2369116", size = 87458, upload-time = "2026-10-12T20:54:11.461Z" }
 wheels = [
@@ -3444,7 +3444,7 @@ name = "prison"
 version = "0.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "six", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "six", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/50/65/4456caa4e9bbd1d4d4b5eecaea41bb2cd31efe0e7e423c7a9ad8e2be75ea/prison-0.2.1.tar.gz", hash = "sha256:e6cd724044afcb1a8a69340cad2f1e3151a5839fd3a8027fd1357571e797c599", size = 12040, upload-time = "2021-08-26T18:58:48.128Z" }
 wheels = [
@@ -3699,10 +3699,10 @@ name = "pydantic"
 version = "2.14.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "annotated-types", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "pydantic-core", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "typing-inspection", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "annotated-types" },
+    { name = "pydantic-core" },
+    { name = "typing-extensions" },
+    { name = "typing-inspection" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/9f/d5/b4867fa7c7f04c34997d7d8aad744f64d210bb99d67cf18bf3fb1eea1aed/pydantic-2.14.2.tar.gz", hash = "sha256:fb7b2db6cefe8414dd612edeede49c4c433acb0432b0f92b95024e45f66c505d", size = 911596, upload-time = "2026-10-29T16:37:12.476Z" }
 wheels = [
@@ -3714,7 +3714,7 @@ name = "pydantic-core"
 version = "2.50.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/af/8e/23ec1021834e35041fbb2f10946141e6acdfd39379c45cc4d65a4e8a1d98/pydantic_core-2.50.2.tar.gz", hash = "sha256:1b0e8dc3932cf4e9ed5727570325cacc716b9409ffc794a221c0ccc72e8eb775", size = 518711, upload-time = "2026-10-29T16:34:57.465Z" }
 wheels = [
@@ -3947,8 +3947,8 @@ dependencies = [
     { name = "packaging" },
     { name = "pytest" },
     { name = "pytest-timeout" },
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "sqlalchemy", version = "2.1.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "sqlalchemy", version = "2.1.6", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 
 [package.optional-dependencies]
@@ -4067,7 +4067,7 @@ name = "python-daemon"
 version = "3.1.2"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "lockfile", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "lockfile" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/3d/37/4f10e37bdabc058a32989da2daf29e57dc59dbc5395497f3d36d5f5e2694/python_daemon-3.1.2.tar.gz", hash = "sha256:f7b04335adc473de877f5117e26d5f1142f4c9f7cd765408f0877757be5afbf4", size = 71576, upload-time = "2024-12-03T08:41:07.843Z" }
 wheels = [
@@ -4079,11 +4079,13 @@ name = "python-dateutil"
 version = "2.9.0.post0"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "python_full_version >= '3.14'",
+    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "six", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "six", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/66/c0/0c8b6ad9f17a802ee498c46e004a0eb49bc148f2fd230864601a86dcf6db/python-dateutil-2.9.0.post0.tar.gz", hash = "sha256:37dd54208da7e1cd875388217d5e00ebd4179249f90fb72437e91a35459a0ad3", size = 342432, upload-time = "2024-03-01T18:36:20.211Z" }
 wheels = [
@@ -4101,8 +4103,8 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "six", marker = "python_full_version >= '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "tzdata", marker = "python_full_version >= '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "six", marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "tzdata", marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0e/df/f15f80383f152452d8985b36d95cb8751f901a3e0ff4cd27f7e118f168e2/python_dateutil-3.0.0.tar.gz", hash = "sha256:7ebcb3c29a92f3ceafe79a7a48a5c45677e9e004bbeec5742ac0bbb00560b7a2", size = 271066, upload-time = "2026-10-21T23:41:45.075Z" }
 wheels = [
@@ -4132,8 +4134,8 @@ name = "python-nvd3"
 version = "0.16.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "jinja2", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "python-slugify", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "jinja2", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "python-slugify", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/54/e7/2a0bf4d9209d23a9121ab3f84e2689695d1ceba417f279f480af2948abef/python-nvd3-0.16.0.tar.gz", hash = "sha256:0115887289b3f751716ddd05c7b53ac5f05e71201e52496decdac453a50dcf7e", size = 34060, upload-time = "2024-04-22T07:55:15.856Z" }
 
@@ -4142,7 +4144,7 @@ name = "python-slugify"
 version = "9.1.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "text-unidecode", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "text-unidecode" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bd/e8/26b1af09d728d604dc16427a39f53985b22a170dbd61addac3f48db73f03/python_slugify-9.1.3.tar.gz", hash = "sha256:90e997f2e0987239ce95e12f700086eb18e1d1d3ee22624fbbdbd095afca42b6", size = 66093, upload-time = "2026-10-07T01:06:20.101Z" }
 wheels = [
@@ -4294,8 +4296,8 @@ name = "referencing"
 version = "0.37.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "attrs", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
-    { name = "rpds-py", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "attrs" },
+    { name = "rpds-py" },
     { name = "typing-extensions", marker = "python_full_version < '3.13'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/22/f5/df4e9027acead3ecc63e50fe1e36aca1523e1719559c499951bb4b53188f/referencing-0.37.0.tar.gz", hash = "sha256:44aefc3142c5b842538163acb373e24cce6632bd54bdb01b21ad5863489f50d8", size = 78036, upload-time = "2025-10-13T15:30:48.871Z" }
@@ -4323,7 +4325,7 @@ name = "requests-toolbelt"
 version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "requests", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "requests", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/f3/61/d7545dafb7ac2230c70d38d31cbfe4cc64f7144dc41f6e4e4b78ecd9f5bb/requests-toolbelt-1.0.0.tar.gz", hash = "sha256:7681a0a3d047012b5bdc0ee37d7f8f07ebe76ab08caeccfc3921ce23c88d5bc6", size = 206888, upload-time = "2023-05-01T04:11:33.229Z" }
 wheels = [
@@ -4335,7 +4337,7 @@ name = "rfc3339-validator"
 version = "0.1.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "six", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "six", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/28/ea/a9387748e2d111c3c2b275ba970b735e04e15cdb1eb30693b6b5708c4dbd/rfc3339_validator-0.1.4.tar.gz", hash = "sha256:138a2abdf93304ad60530167e51d2dfb9549521a836871b88d7f4695d0022f6b", size = 5513, upload-time = "2021-05-12T16:37:54.178Z" }
 wheels = [
@@ -4351,8 +4353,8 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "markdown-it-py", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "pygments", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "markdown-it-py", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "pygments", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ab/3a/0316b28d0761c6734d6bc14e770d85506c986c85ffb239e688eeaab2c2bc/rich-13.9.4.tar.gz", hash = "sha256:439594978a49a09530cff7ebc4b5c7103ef57baf48d5ea3184f21d9a2befa098", size = 223149, upload-time = "2024-11-01T16:43:57.873Z" }
 wheels = [
@@ -4383,7 +4385,7 @@ name = "rich-argparse"
 version = "1.8.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "rich", version = "13.9.4", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
     { name = "rich", version = "15.0.0", source = { registry = "https://pypi.org/simple" }, marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/6a/e5/1064c43203a357d668cd42435f7a15fe6af51512d85b2104fecb937aa861/rich_argparse-1.8.0.tar.gz", hash = "sha256:679df3d832fa94ad6e4bdb07ded088cd7ea2dddc58ae9b2b46346a40b06cbc0c", size = 38940, upload-time = "2026-05-01T15:18:43.604Z" }
@@ -4692,11 +4694,13 @@ name = "sqlalchemy"
 version = "1.4.54"
 source = { registry = "https://pypi.org/simple" }
 resolution-markers = [
+    "python_full_version >= '3.14'",
+    "python_full_version == '3.13.*'",
     "python_full_version == '3.12.*'",
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "greenlet", marker = "python_full_version < '3.13' and ((platform_machine == 'AMD64' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'WIN32' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'aarch64' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'amd64' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'ppc64le' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'win32' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2') or (platform_machine == 'x86_64' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2')) or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "greenlet", marker = "(platform_machine == 'AMD64' or platform_machine == 'WIN32' or platform_machine == 'aarch64' or platform_machine == 'amd64' or platform_machine == 'ppc64le' or platform_machine == 'win32' or platform_machine == 'x86_64') and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ce/af/20290b55d469e873cba9d41c0206ab5461ff49d759989b3fe65010f9d265/sqlalchemy-1.4.54.tar.gz", hash = "sha256:4470fbed088c35dc20b78a39aaf4ae54fe81790c783b3264872a0224f437c31a", size = 8470350, upload-time = "2024-09-05T15:54:10.398Z" }
 wheels = [
@@ -4723,7 +4727,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version >= '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions", marker = "extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/36/dc/9addbf490110b5727380059ee542ad8353bdcee45a37ba6a5e0976966ae0/sqlalchemy-2.1.6.tar.gz", hash = "sha256:499eae5c9051efe96cb9a73ec2fbde8ffa4186f102b9094ebab8fcc9d3b99f52", size = 10589700, upload-time = "2026-10-21T16:25:06.497Z" }
 wheels = [
@@ -4810,7 +4814,7 @@ name = "sqlalchemy-jsonfield"
 version = "1.0.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/bc/15/9555c858379eaa76853722a4d63c6d9d4227c5889c0f9080d6b759c19100/sqlalchemy_jsonfield-1.0.3.tar.gz", hash = "sha256:162099ff6b6f475105afff90b15da114cbd87fd18df94e7d091df9f9d0e4f69f", size = 15495, upload-time = "2026-05-11T19:54:11.833Z" }
 wheels = [
@@ -4822,7 +4826,7 @@ name = "sqlalchemy-utils"
 version = "0.42.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "sqlalchemy", version = "1.4.54", source = { registry = "https://pypi.org/simple" }, marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/0f/7d/eb9565b6a49426552a5bf5c57e7c239c506dc0e4e5315aec6d1e8241dc7c/sqlalchemy_utils-0.42.1.tar.gz", hash = "sha256:881f9cd9e5044dc8f827bccb0425ce2e55490ce44fc0bb848c55cc8ee44cc02e", size = 130789, upload-time = "2025-12-13T03:14:13.591Z" }
 wheels = [
@@ -5001,7 +5005,7 @@ name = "typing-inspection"
 version = "0.4.4"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "typing-extensions", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "typing-extensions" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a3/26/b09b8010994eccc3c09092e6b34058f36a460eea2d4c3e8b910c695975a0/typing_inspection-0.4.4.tar.gz", hash = "sha256:547274fa6b0a561ccf549cc9524b999a578e737d015d8709d021f9d0d13bea47", size = 76928, upload-time = "2026-08-12T12:37:25.997Z" }
 wheels = [
@@ -5026,7 +5030,7 @@ resolution-markers = [
     "python_full_version < '3.12'",
 ]
 dependencies = [
-    { name = "fsspec", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "fsspec", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/eb/21/dd871495af3933e585261adce42678dcdf1168c9d6fa0a8f7b6565e54472/universal_pathlib-0.2.6.tar.gz", hash = "sha256:50817aaeaa9f4163cb1e76f5bdf84207fa05ce728b23fd779479b3462e5430ac", size = 175427, upload-time = "2024-12-13T00:58:27.514Z" }
 wheels = [
@@ -5431,7 +5435,7 @@ name = "werkzeug"
 version = "3.1.9"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markupsafe", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "markupsafe", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/a4/34/4dd12fc8bb7d61c91467ec3efe415ffa7d5456f799954b40c5bbaeae470e/werkzeug-3.1.9.tar.gz", hash = "sha256:55ca7c70a75689be937aa27f8ff4b018f06ff4838fc73045560bf0f5a1291060", size = 940188, upload-time = "2026-09-27T18:33:41.637Z" }
 wheels = [
@@ -5443,7 +5447,7 @@ name = "wirerope"
 version = "1.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "six", marker = "python_full_version < '3.13' or extra != 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev'" },
+    { name = "six" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/8e/f1/d0a4c936ba77eb1050da6ea5e7cd80aa36add343d9e5f7f9cf79a206c5b8/wirerope-1.0.0.tar.gz", hash = "sha256:7da8bb6feeff9dd939bd7141ef0dc392674e43ba662e20909d6729db81a7c8d0", size = 10930, upload-time = "2025-01-16T11:01:25.427Z" }
 wheels = [
@@ -5541,7 +5545,7 @@ name = "wtforms"
 version = "3.3.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "markupsafe", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "markupsafe", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/ef/5b/588dc20774f4cebeac23908a87e493f2f6fb2a4c54756675cd59afb8cc72/wtforms-3.3.1.tar.gz", hash = "sha256:9d10ccb5740290c9ae6673522d87bcae3b669cf0cb4e4584aee229b4694af10c", size = 172349, upload-time = "2026-10-24T07:19:37.624Z" }
 wheels = [
@@ -5553,9 +5557,9 @@ name = "yarl"
 version = "1.25.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "idna", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "multidict", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
-    { name = "propcache", marker = "python_full_version < '3.13' and extra == 'extra-23-pytest-airflow-in-a-box-airflow2' or extra == 'extra-23-pytest-airflow-in-a-box-airflow2' and (extra == 'extra-23-pytest-airflow-in-a-box-airflow3' or extra == 'group-23-pytest-airflow-in-a-box-dev')" },
+    { name = "idna", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "multidict", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
+    { name = "propcache", marker = "extra == 'extra-23-pytest-airflow-in-a-box-airflow2'" },
 ]
 sdist = { url = "https://files.pythonhosted.org/packages/75/16/e8be8e2fb175bbf41a0680381a319f1199fae256588241a2ac8677eafb49/yarl-1.25.1.tar.gz", hash = "sha256:03dd38de09bc213e9a8b29761eec33ee1d5318dac0e49d8af36e4d27830e23a7", size = 246245, upload-time = "2026-09-15T19:35:02.264Z" }
 wheels = [

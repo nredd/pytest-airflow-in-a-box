@@ -9,8 +9,8 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import doctor
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox import doctor
+from painbox._compat.capabilities import (
     AirflowCapabilities,
     AirflowCompatibilityError,
     AirflowFamily,
@@ -28,9 +28,9 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     TaskInstanceStorage,
     TimezoneLocation,
 )
-from pytest_airflow_in_a_box.airflow_cfg import sqlite_url
-from pytest_airflow_in_a_box.bootstrap import STATE_VERSION, BootstrapState
-from pytest_airflow_in_a_box.certification import LAST_CERTIFIED_VERSION
+from painbox.airflow_cfg import sqlite_url
+from painbox.bootstrap import STATE_VERSION, BootstrapState
+from painbox.certification import LAST_CERTIFIED_VERSION
 
 CAPABILITIES = AirflowCapabilities(
     release=(3, 3, 0),
@@ -347,7 +347,7 @@ def test_version_section_reports_versions_and_capabilities(
 
     lines = doctor._version_section()
 
-    assert any(line.startswith("- `pytest-airflow-in-a-box`: `") for line in lines)
+    assert any(line.startswith("- `painbox`: `") for line in lines)
     assert any(line.startswith("- `pytest`: `") for line in lines)
     assert any(line.startswith("- Python: `") for line in lines)
     assert "- Apache Airflow: `3.3.0`" in lines
@@ -824,14 +824,14 @@ def test_airflow_doctor_prints_report_and_exits(pytester: pytest.Pytester) -> No
     assert result.ret == 0
     result.stdout.fnmatch_lines(
         [
-            "# pytest-airflow-in-a-box diagnostics",
+            "# painbox diagnostics",
             "*## Storage*",
             "*Reason:*",
             "*## AIRFLOW_HOME and database*",
             "*AIRFLOW_HOME*",
             "*Database URL scheme:*",
             "*## Versions and capabilities*",
-            "*pytest-airflow-in-a-box*",
+            "*painbox*",
             "*Apache Airflow:*",
             "*## Executor*",
             "*core.executor*: `*`",

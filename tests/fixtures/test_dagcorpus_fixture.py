@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import dagcorpus
-from pytest_airflow_in_a_box.fixtures import dagcorpus as fixtures_dagcorpus
+from painbox import dagcorpus
+from painbox.fixtures import dagcorpus as fixtures_dagcorpus
 
 
 def test_dag_corpus_fixture_delegates_to_get_dag_corpus(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -134,7 +134,7 @@ def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
     pytester.makepyfile(
         """
         def test_dynamic(request):
-            from pytest_airflow_in_a_box.dagcorpus import DAG_CORPUS_KEY
+            from painbox.dagcorpus import DAG_CORPUS_KEY
             assert DAG_CORPUS_KEY in request.session.stash
             corpus = request.getfixturevalue("dag_corpus")
             assert corpus.dags["some_dag"].serialized is not None
@@ -169,7 +169,7 @@ def test_dag_bag_first_restores_timeout_before_corpus_serialization(
         import os
 
         def test_bag_then_corpus(dag_bag, request, monkeypatch):
-            from pytest_airflow_in_a_box import dagcorpus
+            from painbox import dagcorpus
 
             assert "seen_5.0" in dag_bag.dags
             assert os.environ["AIRFLOW__CORE__DAGBAG_IMPORT_TIMEOUT"] == "123"

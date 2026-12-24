@@ -15,8 +15,8 @@ import pytest
 from airflow.sdk import DAG, BaseHook, BaseOperator, Variable
 from airflow.utils.state import TaskInstanceState
 
-from pytest_airflow_in_a_box.fixtures.dag import _default_dag_id
-from pytest_airflow_in_a_box.types import RunTask
+from painbox.fixtures.dag import _default_dag_id
+from painbox.types import RunTask
 
 DERIVED_DAG_ID_PATTERN = re.compile(r"^[\w.-]+-[0-9a-f]{16}$")
 

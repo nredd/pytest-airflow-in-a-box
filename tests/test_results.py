@@ -6,8 +6,8 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import plugin
-from pytest_airflow_in_a_box.results import (
+from painbox import plugin
+from painbox.results import (
     DagRunResult,
     TaskResult,
     assertrepr_compare,

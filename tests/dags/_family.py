@@ -15,7 +15,7 @@ from typing import Any
 
 from packaging.version import Version
 
-from pytest_airflow_in_a_box._compat.capabilities import V2_START_DATE_REQUIRED_BELOW
+from painbox._compat.capabilities import V2_START_DATE_REQUIRED_BELOW
 
 _CORPUS_START_DATE = datetime(2024, 1, 1, tzinfo=UTC)
 

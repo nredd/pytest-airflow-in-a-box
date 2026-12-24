@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.matchers import (
+from painbox.matchers import (
     ANY,
     RenderedFields,
     TaskOutcome,

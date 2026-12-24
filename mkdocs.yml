@@ -1,10 +1,14 @@
-site_name: pytest-airflow-in-a-box
-site_description: Pytest infrastructure for testing Apache Airflow DAGs without a live deployment
+site_name: painbox
+site_description: Pytest infrastructure for testing Apache Airflow Dags without a live deployment
 site_url: https://nredd.github.io/pytest-airflow-in-a-box/
 repo_url: https://github.com/nredd/pytest-airflow-in-a-box
 repo_name: nredd/pytest-airflow-in-a-box
 edit_uri: edit/main/docs/
 strict: true
+
+exclude_docs: |
+  adr/
+  PROVENANCE.md
 
 theme:
   name: material
@@ -49,36 +53,18 @@ nav:
   - Home: index.md
   - Quickstart: quickstart.md
 
-  - Testing your Dags:
-      - Whose fail is it anyway?: guide/testing-scope.md
-      - The Fidelity Ladder: guide/ladder.md
-      - Deferred tasks: guide/deferrable-operators.md
-      - Cookbook: guide/cookbook.md
-      - REST API: guide/rest-api.md
-      - Smoke Tests: guide/smoke-tests.md
+  - Guide:
+      - Testing tasks and Dags: guide/fidelity-ladder.md
+      - Smoke checks and Dag policies: guide/smoke-and-corpus.md
+      - Environment, state, API, and xdist: guide/environments.md
+      - Custom components and plugins: guide/custom-components.md
+      - CI and GitHub Action: guide/ci.md
+      - Airflow 2 to 3 migration: guide/migration.md
 
-  - Custom components:
-      - Checking components: guide/custom-components.md
-      - Timetables: guide/custom-timetables.md
-      - Registration and packaging: guide/custom-components-wiring.md
-
-  - CI and migration:
-      - GitHub Actions and reports: guide/ci/github-action.md
-      - Airflow 2->3 Migration: guide/migration.md
-
-  - Plugin reference:
-      - Dependencies and extras: reference/dependencies.md
+  - Reference:
+      - Installation and compatibility: reference/compatibility.md
       - Fixtures: reference/fixtures.md
+      - CLI and INI options: reference/cli-and-ini.md
       - Markers: reference/markers.md
-      - CLI and INI options: reference/ini-options.md
-      - Smoke catalog and corpus mechanics: reference/smoke.md
-      - Migration artifacts: reference/migration.md
-      - Airflow Doctor: reference/diagnostics.md
-      - Troubleshooting: reference/troubleshooting.md
-
-  - Under the hood:
-      - Compatibility and certification: internals/compat-layer.md
-      - Test Environments: internals/test-environments.md
-      - Upstream tests_common parity: internals/tests-common-parity.md
-      - Provenance: PROVENANCE.md
-      - Developing this plugin: development.md
+      - Python API and matchers: reference/python-api.md
+      - Doctor and troubleshooting: reference/diagnostics.md

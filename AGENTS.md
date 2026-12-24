@@ -53,9 +53,9 @@ Everything goes through `uv`. The repo's pytest settings live in
 - 100% branch coverage (`fail_under = 100`), enforced locally by `make test` and in CI as
   the union across all matrix legs. Platform-specific branches are covered with fake
   probes (see existing tests), not extra CI legs
-- `src/pytest_airflow_in_a_box/plugin.py` stays import-light and must never import
+- `src/painbox/plugin.py` stays import-light and must never import
   Airflow at module scope. Airflow import + DB init are deferred until a test needs them
-- Any use of Airflow *internals* goes behind `src/pytest_airflow_in_a_box/_compat/` with
+- Any use of Airflow *internals* goes behind `src/painbox/_compat/` with
   a capability probe. `tests/enduser/` (marked `compat`) is the consumer contract run
   across the whole matrix
 - Dev tools are exact-pinned and ruff enforces `required-version == 0.17.8`. Do not bump
@@ -70,7 +70,7 @@ Everything goes through `uv`. The repo's pytest settings live in
 
 ## Layout
 
-`src/pytest_airflow_in_a_box/`:
+`src/painbox/` is the sole shipped Python package for the `pytest-airflow-in-a-box` distribution:
 
 - `plugin.py` -- import-light pytest entry point: options, markers, xdist validation
 - `bootstrap.py` / `airflow_cfg.py` -- isolated `AIRFLOW_HOME` + deterministic test cfg
@@ -90,13 +90,6 @@ Everything goes through `uv`. The repo's pytest settings live in
   `run_task`/`render_task`/`task_context`, REST API server + client, `airflow_variables`/`airflow_connections`, `cap_structlog`, `airflow_configure`, `airflow_home`/`airflow_dags_folder`
 - `storage/` -- storage-ladder selection, SQLite tuning, Postgres provisioning
 - `_compat/` -- private Airflow-version shims, each guarded by `capabilities.py` probes
-
-`src/painbox/` is the alias mirror package (attrs-style, shipped in the same wheel): one thin
-star-import shim per public module so `from painbox.matchers import succeeded` resolves the
-real objects. `tests/test_painbox.py` enforces mirror set == public module set, equal
-`__all__`, identical objects -- adding a public module means adding its shim. `_compat/`
-and underscore-prefixed modules get no mirror. `painbox/plugin.py` is the one shim that
-resolves names lazily, so pytest finds no fixtures or hooks in it.
 
 `tests/` mirrors `src/` (`tests/test_<module>.py` plus `bootstrap/`, `compat/`,
 `fixtures/`, `storage/`, `enduser/`). `tests/dags/` is a Dag corpus -- data, not test

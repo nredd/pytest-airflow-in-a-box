@@ -9,9 +9,9 @@ from __future__ import annotations
 import pytest
 import structlog
 
-from pytest_airflow_in_a_box.fixtures.logging import _capture_structlog
-from pytest_airflow_in_a_box.logging import StructlogCapture
-from pytest_airflow_in_a_box.types import DagMaker
+from painbox.fixtures.logging import _capture_structlog
+from painbox.logging import StructlogCapture
+from painbox.types import DagMaker
 
 pytestmark = pytest.mark.db_test
 
@@ -38,7 +38,7 @@ def test_cap_structlog_survives_and_restores_mid_test_reconfigure(
         """
         import structlog
 
-        from pytest_airflow_in_a_box.logging import StructlogCapture
+        from painbox.logging import StructlogCapture
 
         _REPLACEMENT = [structlog.processors.KeyValueRenderer()]
 

@@ -16,19 +16,17 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import _airflow_home
-from pytest_airflow_in_a_box._airflow_home import RetentionPolicy
-from pytest_airflow_in_a_box.bootstrap import STATE_VERSION, BootstrapState
-from pytest_airflow_in_a_box.storage.locate import (
+from painbox import _airflow_home
+from painbox._airflow_home import RetentionPolicy
+from painbox.bootstrap import STATE_VERSION, BootstrapState
+from painbox.storage.locate import (
     RUN_DIRECTORY_PREFIX,
     SHARED_MEMORY_PATH,
     StorageReason,
 )
-from pytest_airflow_in_a_box.storage.provision import DbBackend
+from painbox.storage.provision import DbBackend
 
-HEADER_PATTERN = re.compile(
-    r"^pytest-airflow-in-a-box: AIRFLOW_HOME=(.+) \(storage: ", re.MULTILINE
-)
+HEADER_PATTERN = re.compile(r"^painbox: AIRFLOW_HOME=(.+) \(storage: ", re.MULTILINE)
 
 
 def _config(
@@ -74,7 +72,7 @@ def _config(
 
 def _state(
     *,
-    root: Path = Path("/tmp/pytest-airflow-in-a-box-fake"),
+    root: Path = Path("/tmp/painbox-fake"),
     storage_reason: object = StorageReason.SYSTEM_TEMP,
     db_backend: object = DbBackend.SQLITE,
     owner_pid: int | None = None,
@@ -596,11 +594,11 @@ def test_report_header_names_the_root_its_rung_and_its_backend(
         backend: DbBackend naming the metadata database backend under test.
     """
 
-    root = Path("/dev/shm/pytest-airflow-in-a-box-8f2a1c")
+    root = Path("/dev/shm/painbox-8f2a1c")
     state = _state(root=root, storage_reason=reason, db_backend=backend)
 
     assert _airflow_home.report_header(state) == [
-        f"pytest-airflow-in-a-box: AIRFLOW_HOME={root} (storage: {reason}, db: {backend})"
+        f"painbox: AIRFLOW_HOME={root} (storage: {reason}, db: {backend})"
     ]
 
 
@@ -624,7 +622,7 @@ def test_terminal_summary_reports_a_retained_root(tmp_path: Path) -> None:
     _airflow_home.terminal_summary(reporter, _config(stash=stash), _state(root=root))
 
     assert reporter.lines == [
-        "= airflow-in-a-box",
+        "= painbox",
         f"Retained AIRFLOW_HOME (retention policy: all; 0 other retained roots kept): {root}",
     ]
 
@@ -729,7 +727,7 @@ def test_announce_retained_root_names_the_directory_on_stderr(
     captured = capsys.readouterr()
     assert captured.out == ""
     assert (
-        f"pytest-airflow-in-a-box: Retained AIRFLOW_HOME "
+        f"painbox: Retained AIRFLOW_HOME "
         f"(retention policy: failed; 0 other retained roots kept): {root}" in captured.err
     )
     assert f"WARNING: '{SHARED_MEMORY_PATH}' is RAM-backed" in captured.err
@@ -941,7 +939,7 @@ def test_blank_ini_retention_count_is_rejected(pytester: pytest.Pytester) -> Non
 _CRASHING_SESSIONSTART_CONFTEST = """
     from pathlib import Path
 
-    from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+    from painbox.plugin import get_bootstrap_state
 
     RECORD = Path({record!r})
 
@@ -989,8 +987,8 @@ def test_a_crash_before_sessionfinish_retains_the_root(pytester: pytest.Pytester
 _RECORDING_PROVISIONER_PLUGIN = """
     from pathlib import Path
 
-    import pytest_airflow_in_a_box.bootstrap as bootstrap
-    from pytest_airflow_in_a_box.airflow_cfg import sqlite_url
+    import painbox.bootstrap as bootstrap
+    from painbox.airflow_cfg import sqlite_url
 
     MARKER = Path({marker!r})
 

@@ -116,7 +116,7 @@ def test_opting_out_reproduces_the_unshimmed_failure(pytester: pytest.Pytester) 
         """
         import pytest
 
-        from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily, installed_family
+        from painbox._compat.capabilities import AirflowFamily, installed_family
 
 
         @pytest.mark.skipif(

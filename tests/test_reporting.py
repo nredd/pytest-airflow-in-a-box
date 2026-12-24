@@ -8,7 +8,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import reporting
+from painbox import reporting
 
 
 def _config(

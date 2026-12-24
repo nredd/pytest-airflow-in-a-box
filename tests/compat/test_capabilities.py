@@ -10,9 +10,9 @@ from typing import NamedTuple
 
 import pytest
 
-from pytest_airflow_in_a_box import _compat
-from pytest_airflow_in_a_box._compat import capabilities as capability_module
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox import _compat
+from painbox._compat import capabilities as capability_module
+from painbox._compat.capabilities import (
     AIRFLOW_DISTRIBUTION,
     AirflowCapabilities,
     AirflowCompatibilityError,
@@ -359,10 +359,7 @@ def _reset_capability_cache() -> Iterator[None]:
 
 def test_compat_package_import_does_not_import_airflow() -> None:
     """Keep compatibility metadata import-safe before bootstrap."""
-    script = (
-        "import sys; import pytest_airflow_in_a_box._compat; "
-        "raise SystemExit('airflow' in sys.modules)"
-    )
+    script = "import sys; import painbox._compat; raise SystemExit('airflow' in sys.modules)"
 
     subprocess.check_output([sys.executable, "-c", script], text=True)
     assert _compat.resolve_capabilities is capability_module.resolve_capabilities
@@ -1958,7 +1955,7 @@ def test_real_current_airflow_resolves(pytester: pytest.Pytester) -> None:
 
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box._compat import resolve_capabilities
+        from painbox._compat import resolve_capabilities
 
         def test_current_airflow():
             capabilities = resolve_capabilities()

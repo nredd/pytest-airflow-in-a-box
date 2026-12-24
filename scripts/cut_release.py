@@ -31,7 +31,7 @@ from packaging.version import Version
 LOGGER = logging.getLogger(__name__)
 
 VERSION_PATTERN = re.compile(r"^\d+\.\d+\.\d+\Z")
-INIT_FILE = Path("src/pytest_airflow_in_a_box/__init__.py")
+INIT_FILE = Path("src/painbox/__init__.py")
 INIT_VERSION_PATTERN = re.compile(r'^__version__ = "(?P<version>.*)"$', re.MULTILINE)
 CHANGELOG_FRAGMENT_GLOB = "*.md"
 CHANGELOG_FRAGMENT_EXCLUDE = "README.md"

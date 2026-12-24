@@ -539,7 +539,7 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
           set -euo pipefail
-          marker='<!-- pytest-airflow-in-a-box-coverage-report -->'
+          marker='<!-- painbox-coverage-report -->'
           run_url="${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
           {
             echo "$marker"
@@ -557,7 +557,7 @@ jobs:
             echo '</details>'
           } > coverage-comment.md
           comment_id=$(gh api "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/comments" \
-            --jq '.[] | select(.body | contains("pytest-airflow-in-a-box-coverage-report")) | .id' \
+            --jq '.[] | select(.body | contains("painbox-coverage-report")) | .id' \
             | head -n 1)
           if [ -n "$comment_id" ]; then
             gh api --method PATCH "repos/${GITHUB_REPOSITORY}/issues/comments/${comment_id}" \

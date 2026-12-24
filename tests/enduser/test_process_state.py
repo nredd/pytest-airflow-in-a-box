@@ -14,7 +14,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.types import DagMaker, RunTask, TaskContext
+from painbox.types import DagMaker, RunTask, TaskContext
 
 pytestmark = pytest.mark.compat
 
@@ -39,18 +39,18 @@ def test_run_task_restores_process_state(
         fails: bool selecting a failing task body.
     """
 
-    monkeypatch.setenv("PIAB_EXISTING", "original")
-    monkeypatch.setenv("PIAB_REMOVED", "keep")
-    monkeypatch.delenv("PIAB_ADDED", raising=False)
+    monkeypatch.setenv("PAINBOX_EXISTING", "original")
+    monkeypatch.setenv("PAINBOX_REMOVED", "keep")
+    monkeypatch.delenv("PAINBOX_ADDED", raising=False)
     cwd, env = Path.cwd(), dict(os.environ)
 
     def mutate() -> None:
         """Change worker state and optionally fail during execution."""
 
         os.chdir(tmp_path)
-        os.environ["PIAB_EXISTING"] = "changed"
-        os.environ["PIAB_ADDED"] = "new"
-        del os.environ["PIAB_REMOVED"]
+        os.environ["PAINBOX_EXISTING"] = "changed"
+        os.environ["PAINBOX_ADDED"] = "new"
+        del os.environ["PAINBOX_REMOVED"]
         if fails:
             raise RuntimeError("task failure")
 
@@ -80,7 +80,7 @@ def test_run_ti_restores_process_state(dag_maker: DagMaker, tmp_path: Path, fail
         """Change the process state inside a persisted task body."""
 
         os.chdir(tmp_path)
-        os.environ["PIAB_TASK_LEAK"] = "1"
+        os.environ["PAINBOX_TASK_LEAK"] = "1"
         if fails:
             raise RuntimeError("task failure")
 
@@ -116,13 +116,13 @@ def test_whole_dag_isolates_neighboring_tasks(dag_maker: DagMaker, tmp_path: Pat
         """Contaminate process state before the downstream task runs."""
 
         os.chdir(tmp_path)
-        os.environ["PIAB_TASK_LEAK"] = "1"
+        os.environ["PAINBOX_TASK_LEAK"] = "1"
 
     def observe() -> None:
         """Assert that the previous task's process mutations were discarded."""
 
         assert Path.cwd() == cwd
-        assert "PIAB_TASK_LEAK" not in os.environ
+        assert "PAINBOX_TASK_LEAK" not in os.environ
 
     with dag_maker(dag_id="process_state_neighbors"):
         first = PythonOperator(task_id="first", python_callable=mutate)
@@ -155,7 +155,7 @@ def test_task_context_restores_process_state(
         """Change worker state while hand-driving a task."""
 
         os.chdir(tmp_path)
-        os.environ["PIAB_TASK_LEAK"] = "1"
+        os.environ["PAINBOX_TASK_LEAK"] = "1"
         if fails:
             raise RuntimeError("task failure")
 

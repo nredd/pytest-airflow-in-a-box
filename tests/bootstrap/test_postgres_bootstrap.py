@@ -20,7 +20,7 @@ import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.exc import OperationalError
 
-from pytest_airflow_in_a_box.storage.postgres import (
+from painbox.storage.postgres import (
     _docker_is_available,
     _import_postgres_container,
 )
@@ -60,7 +60,7 @@ def test_postgres_backend_provisions_a_real_metadata_database(
 
         from sqlalchemy import create_engine, text
 
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         @pytest.mark.db_test
         def test_state(pytestconfig):

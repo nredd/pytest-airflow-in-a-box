@@ -1,7 +1,7 @@
 name: pytest-airflow-in-a-box
 description: >-
-  Provision a constraints-pinned Apache Airflow environment with
-  pytest-airflow-in-a-box from PyPI, for a Dag repo's own CI.
+  Provision a constraints-pinned Apache Airflow environment with painbox from
+  PyPI, for a Dag repo's own CI.
 author: nredd
 
 branding:
@@ -17,12 +17,12 @@ inputs:
     required: true
   extra:
     description: >-
-      pytest-airflow-in-a-box extra to install: "airflow3" or "airflow2".
+      painbox extra to install: "airflow3" or "airflow2".
     required: false
     default: airflow3
   plugin-version:
     description: >-
-      Exact pytest-airflow-in-a-box version to install. Defaults to the
+      Exact painbox version to install. Defaults to the
       latest release on PyPI.
     required: false
     default: ""
@@ -123,7 +123,7 @@ runs:
         REPORT_DIR: ${{ inputs.report-dir }}
       run: |
         set -euo pipefail
-        uv venv --python "$PYTHON_VERSION" .venv-airflow-in-a-box
+        uv venv --python "$PYTHON_VERSION" .venv-painbox
 
         constraints_file="$(mktemp)"
         curl --fail --location --silent --show-error \
@@ -140,13 +140,13 @@ runs:
           # first under constraints, then the plugin unconstrained -- 2.x
           # constraints pin pytest as low as 7.4.4, below the plugin's
           # `pytest>=8` floor, so pytest gets an explicit ceiling instead.
-          uv pip install --python .venv-airflow-in-a-box/bin/python \
+          uv pip install --python .venv-painbox/bin/python \
             --constraint "$constraints_file" \
             "apache-airflow==${AIRFLOW_VERSION}"
-          uv pip install --python .venv-airflow-in-a-box/bin/python \
+          uv pip install --python .venv-painbox/bin/python \
             "$plugin_spec" "pytest>=8,<9"
         else
-          uv pip install --python .venv-airflow-in-a-box/bin/python \
+          uv pip install --python .venv-painbox/bin/python \
             --constraint "$constraints_file" \
             "$plugin_spec" \
             "apache-airflow-core==${AIRFLOW_VERSION}" \
@@ -154,10 +154,10 @@ runs:
         fi
 
         if [ -n "$REQUIREMENTS_FILE" ]; then
-          uv pip install --python .venv-airflow-in-a-box/bin/python -r "$REQUIREMENTS_FILE"
+          uv pip install --python .venv-painbox/bin/python -r "$REQUIREMENTS_FILE"
         fi
 
-        venv_path="$(pwd)/.venv-airflow-in-a-box"
+        venv_path="$(pwd)/.venv-painbox"
         echo "venv-path=${venv_path}" >> "$GITHUB_OUTPUT"
         echo "python-path=${venv_path}/bin/python" >> "$GITHUB_OUTPUT"
 

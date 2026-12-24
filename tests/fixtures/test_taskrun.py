@@ -20,10 +20,10 @@ from airflow.utils.state import TaskInstanceState
 from sqlalchemy import event, func, select
 from sqlalchemy.orm import Session
 
-from pytest_airflow_in_a_box._compat.dag import DagRunCreationError
-from pytest_airflow_in_a_box.fixtures.dag import RUN_ID_MAX_LENGTH
-from pytest_airflow_in_a_box.taskinstance import ordered_task_instances, run_task_instance
-from pytest_airflow_in_a_box.types import DagMaker
+from painbox._compat.dag import DagRunCreationError
+from painbox.fixtures.dag import RUN_ID_MAX_LENGTH
+from painbox.taskinstance import ordered_task_instances, run_task_instance
+from painbox.types import DagMaker
 
 try:
     from airflow.sdk.exceptions import AirflowSkipException
@@ -130,7 +130,7 @@ def test_run_ti_accepts_a_scoped_session_proxy(dag_maker: DagMaker) -> None:
     (issue #261).
 
     Parameters:
-        dag_maker: pytest_airflow_in_a_box.types.DagMaker building the Dag under test.
+        dag_maker: painbox.types.DagMaker building the Dag under test.
     """
 
     from airflow import settings
@@ -350,7 +350,7 @@ def test_dagrun_ti_and_xcom_cleanup_after_finalization(
     )
 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
-    result = pytester.runpytest_subprocess("-p", "pytest_airflow_in_a_box.plugin", "-q")
+    result = pytester.runpytest_subprocess("-p", "painbox.plugin", "-q")
 
     result.assert_outcomes(passed=2)
 

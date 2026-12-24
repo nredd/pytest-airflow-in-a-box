@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box import _compat
-from pytest_airflow_in_a_box._compat import database as database_module
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox import _compat
+from painbox._compat import database as database_module
+from painbox._compat.capabilities import (
     AirflowCapabilities,
     AirflowFamily,
     ApiSurface,
@@ -25,7 +25,7 @@ from pytest_airflow_in_a_box._compat.capabilities import (
     TaskInstanceStorage,
     TimezoneLocation,
 )
-from pytest_airflow_in_a_box._compat.database import DatabaseInitializationError
+from painbox._compat.database import DatabaseInitializationError
 
 
 @pytest.fixture(autouse=True)

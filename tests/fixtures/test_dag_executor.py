@@ -12,7 +12,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.fixtures.dag import _DagRunner, _executor_timeout
+from painbox.fixtures.dag import _DagRunner, _executor_timeout
 
 pytestmark = pytest.mark.requires_airflow3
 
@@ -100,7 +100,7 @@ def test_executor_timeout_falls_back_to_the_ini_option() -> None:
 def test_executor_timeout_carries_a_registered_default() -> None:
     """Keep the registered default and the documented one from drifting apart."""
 
-    from pytest_airflow_in_a_box._compat.executor import DEFAULT_EXECUTOR_TIMEOUT
+    from painbox._compat.executor import DEFAULT_EXECUTOR_TIMEOUT
 
     assert _executor_timeout(_config()) == DEFAULT_EXECUTOR_TIMEOUT
 

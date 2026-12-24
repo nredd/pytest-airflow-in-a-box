@@ -12,7 +12,7 @@ from typing import cast
 
 import pytest
 
-from pytest_airflow_in_a_box._pytest_compat import reconcile_xdist_node_ids
+from painbox._pytest_compat import reconcile_xdist_node_ids
 
 
 @dataclass(frozen=True)

@@ -28,7 +28,7 @@ import pytest
 REPO_ROOT = Path(__file__).parents[1]
 MAKEFILE_PATH = REPO_ROOT / "Makefile"
 SCRIPT_RELATIVE_PATH = Path("scripts") / "cut_release.py"
-INIT_RELATIVE_PATH = Path("src") / "pytest_airflow_in_a_box" / "__init__.py"
+INIT_RELATIVE_PATH = Path("src") / "painbox" / "__init__.py"
 STUB_VERSION = "9.9.9"
 STUB_TAG = f"v{STUB_VERSION}"
 # Inherited from an outer `make test`, these turn the nested `make` into a sub-make: GNU

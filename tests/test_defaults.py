@@ -9,7 +9,7 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import defaults
+from painbox import defaults
 
 
 def test_filterwarnings_prepend_below_user_lines() -> None:
@@ -178,7 +178,7 @@ def test_default_filterwarnings_override_replaces_default(pytester: pytest.Pytes
     )
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box.defaults import DEFAULT_FILTERWARNINGS
+        from painbox.defaults import DEFAULT_FILTERWARNINGS
 
         def test_override(request):
             lines = request.config.getini("filterwarnings")
@@ -216,7 +216,7 @@ def test_pytest_defaults_are_left_alone(pytester: pytest.Pytester) -> None:
 
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box.defaults import DEFAULT_FILTERWARNINGS
+        from painbox.defaults import DEFAULT_FILTERWARNINGS
 
         def test_defaults(request):
             cfg = request.config

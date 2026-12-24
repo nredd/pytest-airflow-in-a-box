@@ -10,16 +10,17 @@ from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
-from pytest_airflow_in_a_box._compat import dag as dag_compat
-from pytest_airflow_in_a_box._compat import registry
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox._compat import dag as dag_compat
+from painbox._compat import registry
+from painbox._compat.capabilities import (
     AirflowFamily,
     MappedExpansion,
     SecretsResolution,
     TimezoneLocation,
 )
-from pytest_airflow_in_a_box._compat.dag import (
+from painbox._compat.dag import (
     DagCleanupError,
     DagPersistenceError,
     DagPersistenceRecord,
@@ -1166,6 +1167,128 @@ def test_empty_operator_location_branching(
 
     assert dag_compat.empty_operator_class() is sentinel
     assert imported == [expected_module]
+
+
+class _BundleSession(_Session):
+    """Fake metadata session driving `ensure_shared_bundle` branch by branch."""
+
+    def __init__(self, *, existing: bool = False, commit_error: Exception | None = None) -> None:
+        """Configure the queried row and an optional commit failure.
+
+        Parameters:
+            existing: bool answering the absence check with a present row.
+            commit_error: Exception | None raised by the first commit call.
+        """
+
+        super().__init__()
+        self.existing = existing
+        self.commit_error = commit_error
+        self.added: list[Any] = []
+
+    def get(self, _model: Any, _name: str) -> Any | None:
+        """Answer the absence check from the configured state.
+
+        Parameters:
+            _model: Any ORM model class queried by the caller.
+            _name: str primary-key name looked up in the metadata session.
+
+        Returns:
+            Any | None sentinel object when `existing` is True, else None.
+        """
+
+        return object() if self.existing else None
+
+    def add(self, row: Any) -> None:
+        """Record one staged bundle row.
+
+        Parameters:
+            row: Any bundle row staged for commit.
+        """
+
+        self.added.append(row)
+
+    def commit(self) -> None:
+        """Record one commit, raising the configured failure first."""
+
+        if self.commit_error is not None:
+            error, self.commit_error = self.commit_error, None
+            raise error
+        super().commit()
+
+
+def test_ensure_shared_bundle_inserts_when_absent(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Insert and commit the shared row exactly once, then close the session.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing `open_dag_session`.
+    """
+
+    session = _BundleSession()
+    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
+
+    dag_compat.ensure_shared_bundle("testing")
+
+    assert len(session.added) == 1
+    assert session.commits == 1
+    assert session.closes == 1
+
+
+def test_ensure_shared_bundle_returns_on_present_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stage nothing when the shared row already exists.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing `open_dag_session`.
+    """
+
+    session = _BundleSession(existing=True)
+    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
+
+    dag_compat.ensure_shared_bundle("testing")
+
+    assert session.added == []
+    assert session.commits == 0
+    assert session.closes == 1
+
+
+def test_ensure_shared_bundle_absorbs_the_concurrent_insert_race(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Treat a concurrent worker's UNIQUE violation as the goal state.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing `open_dag_session`.
+    """
+
+    session = _BundleSession(
+        commit_error=IntegrityError("INSERT INTO dag_bundle", None, Exception("duplicate"))
+    )
+    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
+
+    dag_compat.ensure_shared_bundle("testing")
+
+    assert session.rollbacks == 1
+    assert session.closes == 1
+
+
+def test_ensure_shared_bundle_wraps_unexpected_failures(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Name the operation and retain the cause for any non-race failure.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing `open_dag_session`.
+    """
+
+    failure = RuntimeError("bundle table is broken")
+    session = _BundleSession(commit_error=failure)
+    monkeypatch.setattr(dag_compat, "open_dag_session", lambda _name: session)
+
+    with pytest.raises(DagPersistenceError, match="shared Dag bundle 'testing'") as caught:
+        dag_compat.ensure_shared_bundle("testing")
+
+    assert caught.value.__cause__ is failure
+    assert session.rollbacks == 1
+    assert session.closes == 1
 
 
 def test_create_dag_run_rejects_explicit_none_logical_date_on_v2(

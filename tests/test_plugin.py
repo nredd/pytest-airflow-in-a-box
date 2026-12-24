@@ -14,11 +14,11 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import plugin, smoke
-from pytest_airflow_in_a_box._compat import AirflowCompatibilityError
-from pytest_airflow_in_a_box.bootstrap import XDIST_WORKER_ENVIRONMENT_VARIABLE
-from pytest_airflow_in_a_box.fixtures.dagbag import DAG_BAG_XDIST_GROUP
-from pytest_airflow_in_a_box.fixtures.dagcorpus import DAG_CORPUS_XDIST_GROUP
+from painbox import plugin, smoke
+from painbox._compat import AirflowCompatibilityError
+from painbox.bootstrap import XDIST_WORKER_ENVIRONMENT_VARIABLE
+from painbox.fixtures.dagbag import DAG_BAG_XDIST_GROUP
+from painbox.fixtures.dagcorpus import DAG_CORPUS_XDIST_GROUP
 
 
 def test_database_incompatibility_renders_as_usage_error(
@@ -49,8 +49,8 @@ def test_database_incompatibility_renders_as_usage_error(
 
 
 _BROKEN_INSTALLATION_CONFTEST = """
-    import pytest_airflow_in_a_box.plugin as plugin
-    from pytest_airflow_in_a_box._compat import AirflowCompatibilityError
+    import painbox.plugin as plugin
+    from painbox._compat import AirflowCompatibilityError
 
     def _broken_database(root):
         raise AirflowCompatibilityError(
@@ -117,7 +117,7 @@ def test_incompatibility_renders_per_test_errors_under_xdist(
 _FAKE_WARNING_ENSURE_DATABASE_CONFTEST = """
     import warnings
 
-    import pytest_airflow_in_a_box.plugin as plugin
+    import painbox.plugin as plugin
 
 
     class FakeAirflowImportWarning(UserWarning):

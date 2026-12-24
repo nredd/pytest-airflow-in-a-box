@@ -1,174 +1,209 @@
 # Quickstart
 
-Install the plugin, point pytest at your `dags/` folder, and verify a real `DagRun` in one
-test.
+Get from an empty environment to a passing Airflow test suite in three steps.
 
 ## Install
 
-With `uv`:
+`painbox` is published on PyPI as `pytest-airflow-in-a-box`. Install it with the `airflow3` extra:
 
-```console
+```bash
 uv add --dev "pytest-airflow-in-a-box[airflow3]"
 ```
 
-With `pip`:
+Or with `pip`:
 
-```console
+```bash
 pip install "pytest-airflow-in-a-box[airflow3]"
 ```
 
-The `pytest11` entry point registers the plugin automatically. Confirm the installation:
+For reproducible constraints-pinned installs, Airflow 2.x installation, the `postgres` and `xdist` extras, and the certified Airflow and Python version matrix, see [Installation and compatibility](reference/compatibility.md#constrained-installation).
 
-```console
-pytest --airflow-doctor
+## Step 1 -- Your first passing test (zero repo setup)
+
+Drop this file into any empty directory -- no `conftest.py`, no `airflow.cfg`, and no manual database setup required:
+
+```python
+# test_routing.py
+from airflow.sdk import task
+from painbox.matchers import skipped, succeeded
+
+
+def test_branch_routes_high_value_order(dag_maker):
+    with dag_maker():
+
+        @task.branch
+        def route(amount: int) -> str:
+            return "fast_track" if amount >= 100 else "standard"
+
+        @task
+        def fast_track() -> str:
+            return "priority"
+
+        @task
+        def standard() -> str:
+            return "regular"
+
+        @task(trigger_rule="none_failed_min_one_success")
+        def dispatch(ti=None) -> str:
+            return ti.xcom_pull(task_ids="fast_track") or ti.xcom_pull(task_ids="standard")
+
+        branch = route(250)
+        fast = fast_track()
+        normal = standard()
+        branch >> [fast, normal] >> dispatch()
+
+    result = dag_maker.run()
+
+    assert result == {
+        "route": succeeded(),
+        "fast_track": succeeded("priority"),
+        "standard": skipped(),
+        "dispatch": succeeded("priority"),
+    }
+    assert result.xcoms["dispatch"] == "priority"
+    assert result.order == ["route", "fast_track", "dispatch"]
 ```
 
-If your project already pins Airflow, install the plugin without an Airflow extra. For Airflow
-2, Postgres, parallel testing, and common extra combinations, see
-[Dependencies and extras](reference/dependencies.md). Linux and macOS are supported; on
-Windows, use WSL2.
+Run it with plain `pytest`:
 
-## Run a Dag from your repository
+```bash
+pytest test_routing.py
+```
 
-<!-- --8<-- [start:quickstart] -->
+`painbox` provisions a disposable `AIRFLOW_HOME` on local storage, initializes SQLite on first DB-backed test, persists the Dag, runs every task instance in dependency order, and removes the temporary directory when the run passes. On Airflow 2.x, replace `from airflow.sdk import task` with `from airflow.decorators import task`.
+
+## Step 2 -- Test an existing `dags/` folder
+
+Point `painbox` at your Dag directory in `pyproject.toml`:
+
+```toml
+[tool.pytest.ini_options]
+airflow_dags_folder = "dags"
+```
+
+Suppose your repository contains a Dag file at `dags/orders.py`:
+
 ```python
-def test_my_dag(dag_bag, run_dag):
-    dag = dag_bag.dags["my_dag_id"]
+# dags/orders.py
+from datetime import UTC, datetime
+
+from airflow.sdk import DAG, task
+
+
+with DAG(
+    dag_id="orders",
+    start_date=datetime(2025, 1, 1, tzinfo=UTC),
+    schedule="@daily",
+    catchup=False,
+    default_args={"owner": "commerce"},
+    tags=["commerce"],
+):
+
+    @task
+    def extract() -> list[int]:
+        return [12, 18, 25]
+
+    @task
+    def total(amounts: list[int]) -> int:
+        return sum(amounts)
+
+    total(extract())
+```
+
+Run the bundled smoke catalog against `dags/` without writing a single smoke test -- it checks Dag import integrity, serialization round trips, schedule sanity, pool references, and import-time secret or I/O anti-patterns across every file in your Dag folder (see [Smoke checks and Dag policies](guide/smoke-and-corpus.md)):
+
+```bash
+pytest --airflow-smoke
+```
+
+Then write an end-to-end test in `tests/test_orders.py` that loads the real Dag from `dag_bag` and executes it with `run_dag`:
+
+```python
+# tests/test_orders.py
+from painbox.matchers import succeeded
+
+
+def test_orders_dag_runs_end_to_end(dag_bag, run_dag):
+    assert not dag_bag.import_errors
+    dag = dag_bag.get_dag("orders")
+    assert dag is not None
 
     result = run_dag(dag)
 
     assert result.success
-    assert result.xcoms["load"] == 42
-    assert result.order == ["extract", "load"]
+    assert result == {
+        "extract": succeeded([12, 18, 25]),
+        "total": succeeded(55),
+    }
+    assert result.xcoms["total"] == 55
 ```
 
-```console
-pytest --dag-folder=dags
+Run your test suite:
+
+```bash
+pytest
 ```
-<!-- --8<-- [end:quickstart] -->
 
-`dag_bag` parses the folder once per worker process. `run_dag` executes the selected Dag under
-its real `dag_id`; `result.xcoms` captures task return values, and `result.order` records
-execution order, not graph topology. Set `airflow_dags_folder` in pytest's ini configuration
-when `dags/` is your repository default. Cached parses cannot reliably identify every
-consumer for testmon selection; keep `dag_bag`/`dag_corpus` consumers out of testmon runs.
-See [per-test selection and cached fixtures](reference/fixtures.md#per-test-selection-and-cached-fixtures).
+## Step 3 -- Fast DB-free inner loop (Airflow 3)
 
-## Author a Dag in the test
-
-Use `dag_maker` when the Dag belongs in the test rather than a repository file:
+When iterating on Jinja templates or a single operator on Airflow 3, skip the metadata database completely with `render_task` and `run_task`:
 
 ```python
-from airflow.sdk import task
+# tests/test_billing_operator.py
+from datetime import UTC, datetime
+
+from airflow.sdk import BaseOperator, Variable
+from airflow.utils.state import TaskInstanceState
+from painbox.matchers import rendered
 
 
-def test_dag(dag_maker):
-    with dag_maker():
+class ExportReportOperator(BaseOperator):
+    template_fields = ("query",)
 
-        @task
-        def produce() -> int:
-            return 21
+    def __init__(self, *, query: str, **kwargs):
+        super().__init__(**kwargs)
+        self.query = query
 
-        @task
-        def consume(value: int) -> int:
-            return value * 2
+    def execute(self, context):
+        bucket = Variable.get("export_bucket")
+        return f"s3://{bucket}/{self.query}"
 
-        consume(produce())
 
-    result = dag_maker.run()
+def test_query_template_renders(render_task):
+    op = ExportReportOperator(
+        task_id="export",
+        query="SELECT * FROM orders WHERE ds = '{{ ds }}'",
+    )
 
-    assert result.success
-    assert result.xcoms == {"produce": 21, "consume": 42}
-    assert result.order == ["produce", "consume"]
+    assert rendered(
+        query="SELECT * FROM orders WHERE ds = '2025-06-15'",
+    ) == render_task(op, logical_date=datetime(2025, 6, 15, tzinfo=UTC))
+
+
+def test_operator_executes_without_database(run_task):
+    op = ExportReportOperator(
+        task_id="export",
+        query="orders-{{ ds }}",
+    )
+
+    result = run_task(
+        op,
+        logical_date=datetime(2025, 6, 15, tzinfo=UTC),
+        variables={"export_bucket": "analytics-prod"},
+    )
+
+    assert result.state == TaskInstanceState.SUCCESS
+    assert result.xcoms["return_value"] == "s3://analytics-prod/orders-2025-06-15"
 ```
 
-`run_dag()` and `dag_maker.run()` return the same inert `DagRunResult` snapshot. Outcome
-matchers keep whole-run assertions concise. `painbox` is a supported alias package shipped in
-the same wheel (the pattern `attrs` uses for `attr`/`attrs`): every public module of
-`pytest_airflow_in_a_box` is importable under the short name and resolves the same objects:
+Put `rendered(...)` on the **left** side of `==`: Airflow's `BaseOperator.__eq__` returns `False` instead of `NotImplemented` for non-operator objects, so putting the operator on the left prevents the matcher from running.
 
-```python
-from painbox.matchers import succeeded
+Notice also how `.xcoms` is keyed differently between single-task and whole-Dag results: `run_task` returns `TaskRunResult.xcoms` keyed by XCom key (for example `"return_value"`), while `dag_maker.run` and `run_dag` return `DagRunResult.xcoms` keyed by `task_id`.
 
-assert result == {"produce": succeeded(21), "consume": succeeded(42)}
-```
+## Next steps
 
-`from painbox.x import y` works because the `painbox` mirror package exists.
-`import pytest_airflow_in_a_box as painbox` is different: it only creates a local name, so
-`painbox.matchers.succeeded` works but `from painbox.x import y` does not come from that line.
-
-Two limits of the mirror:
-
-- Point `monkeypatch` targets at `pytest_airflow_in_a_box`. The mirror holds its own name
-  bindings, so patching through it does not reach the real module.
-- `painbox.plugin` registers nothing with pytest. The plugin loads through its own entry
-  point, so `-p painbox.plugin` is not needed and does not enable anything. With
-  `PYTEST_DISABLE_PLUGIN_AUTOLOAD` set, pass `-p pytest_airflow_in_a_box.plugin`.
-
-## Verify branching behavior
-
-Parsing a Dag and calling its Python functions cannot prove which branch runs or which tasks
-Airflow skips:
-
-```python
-from airflow.sdk import task
-
-from painbox.matchers import skipped
-
-
-def test_branch_skips_the_unselected_path(dag_maker):
-    with dag_maker(dag_id="branching"):
-
-        @task.branch
-        def choose() -> str:
-            return "chosen"
-
-        @task
-        def chosen() -> None: ...
-
-        @task
-        def rejected() -> None: ...
-
-        choose() >> [chosen(), rejected()]
-
-    result = dag_maker.run()
-
-    assert result.order == ["choose", "chosen"]
-    assert result["rejected"] == skipped()
-```
-
-This test verifies the branch choice, skip state, and execution order together. See
-[Whose fail is it anyway?](guide/testing-scope.md) for the boundary around worthwhile tests.
-
-## Run one operator without a database
-
-On Airflow 3, `run_task` executes one operator through the Task SDK without a metadata
-database, `DagRun`, or migration:
-
-```python
-from airflow.sdk import task
-
-
-@task
-def add(x: int, y: int) -> int:
-    return x + y
-
-
-def test_add(run_task):
-    result = run_task(add(1, 2).operator)
-
-    assert result.xcoms["return_value"] == 3
-```
-
-`render_task` and `task_context` stop earlier on the same machinery. The
-[fidelity ladder](guide/ladder.md) compares the runners and their limits.
-
-## Where next?
-
-- [The fidelity ladder](guide/ladder.md) chooses the cheapest sufficient runner.
-- [Cookbook](guide/cookbook.md) covers assets, hooks, templates, and retries.
-- [Smoke Tests](guide/smoke-tests.md) check properties of the whole Dag corpus.
-- [GitHub Actions and reports](guide/ci/github-action.md) puts the suite into CI.
-
-Disable the plugin for one run with `pytest -p no:pytest_airflow_in_a_box`. Airflow import and
-database migration remain lazy, so unrelated tests do not pay either cost.
+- Pick the right execution tier for every test in [Testing tasks and Dags](guide/fidelity-ladder.md).
+- Configure bundled smoke checks and write repo-wide Dag policies in [Smoke checks and Dag policies](guide/smoke-and-corpus.md).
+- Seed metastore `Variables` and `Connections`, tune storage, or switch to Postgres in [Environment, state, API, and xdist](guide/environments.md).
+- Run `painbox` in GitHub Actions with JUnit XML and debug log reports in [CI and GitHub Action](guide/ci.md).
+- Look up every fixture, option, and helper in [Fixtures](reference/fixtures.md) and [CLI and INI options](reference/cli-and-ini.md).

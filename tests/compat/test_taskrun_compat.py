@@ -11,13 +11,13 @@ from typing import Any
 import pytest
 from airflow.utils.state import TaskInstanceState
 
-from pytest_airflow_in_a_box._compat import taskrun
-from pytest_airflow_in_a_box._compat.capabilities import (
+from painbox._compat import taskrun
+from painbox._compat.capabilities import (
     AirflowFamily,
     TaskInstanceRunner,
     TaskInstanceStorage,
 )
-from pytest_airflow_in_a_box.taskinstance import (
+from painbox.taskinstance import (
     DEFAULT_TRIGGER_TIMEOUT,
     TaskResolutionError,
     TriggerExecutionError,

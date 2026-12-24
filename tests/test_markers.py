@@ -7,9 +7,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import markers
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
-from pytest_airflow_in_a_box.markers import read_bool_marker
+from painbox import markers
+from painbox._compat.capabilities import AirflowFamily
+from painbox.markers import read_bool_marker
 
 
 class _MarkedNode:

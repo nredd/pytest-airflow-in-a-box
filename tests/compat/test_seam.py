@@ -18,7 +18,7 @@ from pathlib import Path
 
 import pytest
 
-import pytest_airflow_in_a_box
+import painbox
 
 # Known leaks awaiting their own rerouting PR, keyed by path relative to the package
 # root. The assertion below exact-matches this set, so rerouting a leak without
@@ -197,7 +197,7 @@ def test_no_runtime_airflow_imports_outside_compat() -> None:
     its allowlist entry is pruned.
     """
 
-    package_root = Path(pytest_airflow_in_a_box.__file__).resolve().parent
+    package_root = Path(painbox.__file__).resolve().parent
     observed: set[tuple[str, str]] = set()
     for path in sorted(package_root.rglob("*.py")):
         relative = path.relative_to(package_root)

@@ -20,8 +20,8 @@ import pytest
 from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, create_engine
 from sqlalchemy.orm import Session, declarative_base, relationship
 
-from pytest_airflow_in_a_box._compat import asset_schedule as schedule_module
-from pytest_airflow_in_a_box._compat.capabilities import AirflowFamily
+from painbox._compat import asset_schedule as schedule_module
+from painbox._compat.capabilities import AirflowFamily
 
 # `declarative_base()`, not the SQLAlchemy 2.0-only `DeclarativeBase` class, since the
 # Airflow 3.1.x line's own constraints pin SQLAlchemy as low as 1.4.54.

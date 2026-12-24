@@ -9,7 +9,7 @@ from typing import Any, ClassVar
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import introspection
+from painbox._compat import introspection
 
 FAKE_MODULE_NAME = "fake_secrets_module"
 

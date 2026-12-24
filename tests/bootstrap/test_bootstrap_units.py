@@ -14,9 +14,9 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box import bootstrap
-from pytest_airflow_in_a_box.airflow_cfg import sqlite_url
-from pytest_airflow_in_a_box.bootstrap import (
+from painbox import bootstrap
+from painbox.airflow_cfg import sqlite_url
+from painbox.bootstrap import (
     STATE_ENVIRONMENT_VARIABLE,
     STATE_KEY,
     WORKER_INPUT_KEY,

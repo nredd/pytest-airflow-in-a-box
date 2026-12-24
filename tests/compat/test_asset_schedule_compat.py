@@ -16,8 +16,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from pytest_airflow_in_a_box._compat import asset_schedule as schedule_module
-from pytest_airflow_in_a_box._compat.capabilities import AssetUniqueKeyLocation
+from painbox._compat import asset_schedule as schedule_module
+from painbox._compat.capabilities import AssetUniqueKeyLocation
 
 
 def test_asset_unique_key_type_falls_back_to_the_sdk_location() -> None:

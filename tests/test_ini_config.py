@@ -19,12 +19,12 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.bootstrap import (
+from painbox.bootstrap import (
     ISOLATED_WORKER_ENVIRONMENT_VARIABLE,
     _environment_names,
 )
-from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX
-from pytest_airflow_in_a_box.ini_config import (
+from painbox.config import ENV_VAR_PREFIX
+from painbox.ini_config import (
     INI_HANDOFF_ENVIRONMENT_VARIABLE,
     INI_OPTION_NAME,
     INI_OVERRIDES_KEY,

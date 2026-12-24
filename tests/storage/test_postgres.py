@@ -11,8 +11,8 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.storage import postgres
-from pytest_airflow_in_a_box.storage.postgres import (
+from painbox.storage import postgres
+from painbox.storage.postgres import (
     DEFAULT_POSTGRES_IMAGE,
     ContainerHandle,
     PostgresProvisioner,

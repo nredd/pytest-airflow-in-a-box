@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-from pytest_airflow_in_a_box.airflow_cfg import sqlite_url
-from pytest_airflow_in_a_box.bootstrap import STATE_ENVIRONMENT_VARIABLE
-from pytest_airflow_in_a_box.storage import locate_storage
+from painbox.airflow_cfg import sqlite_url
+from painbox.bootstrap import STATE_ENVIRONMENT_VARIABLE
+from painbox.storage import locate_storage
 
 
 def test_serial_bootstrap_state_and_cleanup(pytester: pytest.Pytester) -> None:
@@ -25,7 +25,7 @@ def test_serial_bootstrap_state_and_cleanup(pytester: pytest.Pytester) -> None:
 
         import pytest
 
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         @pytest.mark.db_test
         def test_state(pytestconfig):
@@ -74,7 +74,7 @@ def test_airflow_plugins_folder_ini_symlinks_source_entries(pytester: pytest.Pyt
     pytester.makeini(f"[pytest]\nairflow_plugins_folder = {source}\n")
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         def test_plugins_are_linked(pytestconfig):
             state = get_bootstrap_state(pytestconfig)
@@ -113,7 +113,7 @@ def test_airflow_plugins_folder_ini_resolves_relative_to_the_rootdir(
     pytester.makeini("[pytest]\nairflow_plugins_folder = shared-plugins\n")
     pytester.makepyfile(
         """
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         def test_plugins_are_linked(pytestconfig):
             state = get_bootstrap_state(pytestconfig)
@@ -174,7 +174,7 @@ def test_airflow_metadata_engine_receives_sqlite_pragmas(pytester: pytest.Pytest
     pytester.makepyfile(
         """
         from airflow import settings
-        from pytest_airflow_in_a_box.storage import calculate_profile
+        from painbox.storage import calculate_profile
 
         def test_metadata_engine():
             profile = calculate_profile()
@@ -213,7 +213,7 @@ def test_explicit_local_base_gets_unique_owned_child(pytester: pytest.Pytester) 
     pytester.makepyfile(
         f"""
         from pathlib import Path
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         def test_explicit(pytestconfig):
             state = get_bootstrap_state(pytestconfig)
@@ -352,7 +352,7 @@ def test_preimported_airflow_is_rejected(pytester: pytest.Pytester) -> None:
     result = pytester.runpytest_subprocess("-q", "-p", "early_import")
 
     assert result.ret != 0
-    result.stderr.fnmatch_lines(["*Airflow was imported before pytest-airflow-in-a-box*"])
+    result.stderr.fnmatch_lines(["*Airflow was imported before painbox*"])
 
 
 def test_two_xdist_workers_share_controller_state(pytester: pytest.Pytester) -> None:
@@ -368,7 +368,7 @@ def test_two_xdist_workers_share_controller_state(pytester: pytest.Pytester) -> 
         from pathlib import Path
 
         import pytest
-        from pytest_airflow_in_a_box.plugin import get_bootstrap_state
+        from painbox.plugin import get_bootstrap_state
 
         @pytest.mark.parametrize("case", range(8))
         def test_shared(pytestconfig, case):

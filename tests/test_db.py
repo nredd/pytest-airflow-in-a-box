@@ -18,9 +18,9 @@ from airflow.sdk import task
 from airflow.utils.session import create_session
 from sqlalchemy import func, select
 
-from pytest_airflow_in_a_box._compat import db as compat_db
-from pytest_airflow_in_a_box.db import DatabaseCleanupError, TableGroup, clear_db
-from pytest_airflow_in_a_box.types import DagMaker
+from painbox._compat import db as compat_db
+from painbox.db import DatabaseCleanupError, TableGroup, clear_db
+from painbox.types import DagMaker
 
 pytestmark = pytest.mark.db_test
 
@@ -109,7 +109,7 @@ def test_clear_tables_wraps_resolution_failures(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(
         compat_db,
         "_TABLE_REGISTRY",
-        (("variables", (("pytest_airflow_in_a_box._missing", "Nope"),)),),
+        (("variables", (("painbox._missing", "Nope"),)),),
     )
 
     with pytest.raises(DatabaseCleanupError, match="`variables`") as caught:

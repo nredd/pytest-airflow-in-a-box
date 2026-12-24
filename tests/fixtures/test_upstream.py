@@ -1,4 +1,4 @@
-"""Test the upstream ``tests_common`` parity fixture against installed Airflow."""
+"""Test the upstream ``tests_common`` parity fixtures against installed Airflow."""
 
 from __future__ import annotations
 
@@ -6,7 +6,8 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
-from pytest_airflow_in_a_box.types import CreateTaskInstance, DagMaker
+from painbox.fixtures.upstream import TESTING_BUNDLE_NAME
+from painbox.types import CreateTaskInstance, DagMaker
 
 pytestmark = pytest.mark.db_test
 
@@ -233,3 +234,40 @@ def test_create_task_instance_forwards_dag_kwargs_and_serialized(
     assert task.dag.max_active_runs == 1
     assert dag_maker.serialized_dag is not None
     assert "op1" in dag_maker.serialized_dag.task_ids
+
+
+@pytest.mark.usefixtures("testing_dag_bundle")
+def test_testing_dag_bundle_registers_the_shared_row() -> None:
+    """Insert the shared ``testing`` bundle row upstream tests write against."""
+
+    from airflow.models.dagbundle import DagBundleModel
+    from airflow.utils.session import create_session
+
+    with create_session() as session:
+        assert session.get(DagBundleModel, TESTING_BUNDLE_NAME) is not None
+
+
+@pytest.mark.usefixtures("testing_dag_bundle")
+def test_testing_dag_bundle_satisfies_the_dag_model_foreign_key() -> None:
+    """Accept a ``DagModel`` write against ``bundle_name="testing"``.
+
+    The second consecutive test requesting the fixture also exercises its
+    idempotent already-present path against the run-shared metadata database.
+    """
+
+    from airflow.models.dag import DagModel
+    from airflow.utils.session import create_session
+
+    dag_id = "testing_bundle_fk_probe"
+    with create_session() as session:
+        session.add(DagModel(dag_id=dag_id, bundle_name=TESTING_BUNDLE_NAME))
+    try:
+        with create_session() as session:
+            written = session.get(DagModel, dag_id)
+            assert written is not None
+            assert written.bundle_name == TESTING_BUNDLE_NAME
+    finally:
+        with create_session() as session:
+            probe = session.get(DagModel, dag_id)
+            if probe is not None:
+                session.delete(probe)
