@@ -19,9 +19,13 @@ from typing import Any
 
 import pytest
 
-from pytest_airflow_in_a_box.bootstrap import _environment_names
+from pytest_airflow_in_a_box.bootstrap import (
+    ISOLATED_WORKER_ENVIRONMENT_VARIABLE,
+    _environment_names,
+)
 from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX
 from pytest_airflow_in_a_box.ini_config import (
+    INI_HANDOFF_ENVIRONMENT_VARIABLE,
     INI_OPTION_NAME,
     INI_OVERRIDES_KEY,
     apply_ini_overrides,
@@ -345,3 +349,24 @@ def test_a_rejected_line_never_echoes_its_value(lines: list[object]) -> None:
 
     assert "hunter2" not in str(raised.value)
     assert re.search(r"lines? [0-9]", str(raised.value))
+
+
+@pytest.mark.parametrize(("worker", "expected"), [(None, "2"), ("iso-1234abcd", "5")])
+def test_handoff_is_honoured_only_in_an_isolated_child(
+    monkeypatch: pytest.MonkeyPatch, worker: str | None, expected: str
+) -> None:
+    """Read handed-off lines in an isolated child and the ini file everywhere else.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch setting the handoff and worker variables.
+        worker: str | None isolated worker identifier, absent outside a child.
+        expected: str declared value the parse resolves.
+    """
+
+    monkeypatch.setenv(INI_HANDOFF_ENVIRONMENT_VARIABLE, '["core.default_task_retries = 5"]')
+    if worker is not None:
+        monkeypatch.setenv(ISOLATED_WORKER_ENVIRONMENT_VARIABLE, worker)
+
+    overrides = parse_ini_overrides(_config(["core.default_task_retries = 2"]))
+
+    assert overrides == {("core", "default_task_retries"): expected}

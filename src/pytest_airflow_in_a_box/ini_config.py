@@ -74,6 +74,7 @@ import pytest
 
 from pytest_airflow_in_a_box.bootstrap import (
     CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES,
+    ISOLATED_WORKER_ENVIRONMENT_VARIABLE,
     _environment_names,
 )
 from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX, airflow_config, env_var_name
@@ -167,7 +168,11 @@ def parse_ini_overrides(config: pytest.Config) -> dict[tuple[str, str], str]:
             variable, or a line sets an option this plugin's bootstrap owns.
     """
 
-    handoff = os.environ.get(INI_HANDOFF_ENVIRONMENT_VARIABLE)
+    handoff = (
+        os.environ.get(INI_HANDOFF_ENVIRONMENT_VARIABLE)
+        if os.environ.get(ISOLATED_WORKER_ENVIRONMENT_VARIABLE)
+        else None
+    )
     lines: object = config.getini(INI_OPTION_NAME) if handoff is None else json.loads(handoff)
     if not isinstance(lines, list):
         raise pytest.UsageError(f"Ini option `{INI_OPTION_NAME}` must be a list of lines")

@@ -170,6 +170,7 @@ def test_command_line_airflow_config_reaches_an_isolated_child(
             assert conf.get("core", "executor") == "LocalExecutor"
             assert secrets_backend_list[0].value == "a=b 'quoted'"
             assert "PYTEST_ADDOPTS" not in os.environ
+            assert "PYTEST_AIRFLOW_IN_A_BOX_AIRFLOW_CONFIG" not in os.environ
         """
     )
     declared = "\n".join(
