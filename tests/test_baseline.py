@@ -761,7 +761,12 @@ _NEW_INSTALL = "/new@venv/pytest_airflow_in_a_box/smoke.py::smoke::test_schedule
     ["smoke::test_schedule_sanity", "::smoke::test_schedule_sanity", _OLD_INSTALL],
 )
 def test_baseline_matches_the_catalog_across_install_paths(tmp_path: Path, recorded: str) -> None:
-    """Select and xfail a live catalog item recorded by another install or release."""
+    """Select and xfail a live catalog item recorded by another install or release.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the baseline artifacts.
+        recorded: str naming the node ID stored in both artifacts.
+    """
 
     base = tmp_path / "base.json"
     prior = tmp_path / "prior.json"

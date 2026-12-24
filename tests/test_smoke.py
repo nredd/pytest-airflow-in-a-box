@@ -688,7 +688,12 @@ def test_smoke_item_timeout_covers_parse_and_serialization(
 def test_corpus_timeout_is_resolved_once_per_session(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Reuse the first Dag folder walk for every later item's timeout."""
+    """Reuse the first Dag folder walk for every later item's timeout.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the Dag folder lookup.
+        tmp_path: pathlib.Path standing in for the Dag folder.
+    """
 
     (tmp_path / "a.py").write_text("", encoding="utf-8")
     monkeypatch.setattr(smoke, "_dag_folder", lambda _config: tmp_path)

@@ -720,7 +720,13 @@ def test_write_recorded_artifact_writes_the_live_artifact(tmp_path: Path) -> Non
 def test_handle_logreport_keys_the_catalog_independently_of_the_install_path(
     monkeypatch: pytest.MonkeyPatch, nodeid: str, key: str
 ) -> None:
-    """Record a catalog check under one key whatever prefix the plugin is installed in."""
+    """Record a catalog check under one key whatever prefix the plugin is installed in.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the xdist worker environment variable.
+        nodeid: str naming the reported node ID.
+        key: str expected as the recorded outcome key.
+    """
 
     monkeypatch.delenv("PYTEST_XDIST_WORKER", raising=False)
     config = _fake_config(airflow_record="out.json")
