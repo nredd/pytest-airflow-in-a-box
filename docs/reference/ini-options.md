@@ -60,13 +60,9 @@ one entry per line (an array of strings in `pyproject.toml`). Empty strings and 
 | `airflow_db_backend` | string | `sqlite` | `sqlite` or `postgres`; see [database backends](../internals/test-environments.md#the-disposable-metadata-database). |
 | `airflow_dags_folder` | string | `""` | Folder parsed by `dag_bag`, `dag_corpus`, and smoke checks, and exposed as the Dag bundle to `run_dag(executor=...)`. Does not set Airflow's `core.dags_folder`. |
 | `airflow_parse_secrets` | string | `metastore` | `metastore` or `off`; see [parse-time secrets](../internals/test-environments.md#parse-time-secret-resolution). |
-| `airflow_executor` | string | `""` | Value written to `[core] executor` before Airflow import. |
 | `airflow_executor_timeout` | string | `300` | Positive seconds allowed per task instance in an executor-driven run. |
 | `airflow_local_settings` | string | `""` | Dotted module composed into generated `airflow_local_settings.py`; see [cluster policies](../internals/test-environments.md#cluster-policies-and-airflow_local_settingspy). |
 | `airflow_plugins_folder` | string | `""` | Directory whose entries are symlinked into the run's plugins directory; see [registration](../guide/custom-components-wiring.md#session-configuration). |
-| `airflow_xcom_backend` | string | `""` | Value written to `[core] xcom_backend` before Airflow import. |
-| `airflow_secrets_backend` | string | `""` | Value written to `[secrets] backend` before Airflow import. |
-| `airflow_secrets_backend_kwargs` | string | `""` | Value written to `[secrets] backend_kwargs` before Airflow import. |
 | `airflow_pools` | linelist | `[]` | `name = slots` entries seeded before the pool-reference smoke check. |
 | `airflow_config` | linelist | `[]` | Early `section.key = value` overrides; grammar and ownership rules are [below](#airflow_config). |
 | `allow_network_airflow_home` | bool | `False` | Allows an explicit Airflow storage base on a network or unclassified filesystem. |
@@ -155,14 +151,19 @@ override is applied.
 
 The plugin applies these values as environment variables during
 `pytest_load_initial_conftests`, after bootstrap but before consumer conftests. They reach
-xdist workers and never modify generated `airflow.cfg`.
+xdist workers, isolated children, and executor task workers, and never modify generated
+`airflow.cfg`.
+
+This is where the executor, XCom backend, and secrets backend are selected:
+`core.executor`, `core.xcom_backend`, `secrets.backend`, and `secrets.backend_kwargs`. Ambient
+`AIRFLOW__CORE__XCOM_BACKEND`, `AIRFLOW__SECRETS__BACKEND`, and
+`AIRFLOW__SECRETS__BACKEND_KWARGS` shell values are removed before these apply.
 
 ### Bootstrap-owned keys
 
 `airflow_config` rejects keys the plugin must own to preserve isolation: the database URL and
-pool flag, Dag and plugins folders, log folder, XCom backend, secrets backend and kwargs, and
-the rest of bootstrap's environment surface. Each error names the supported plugin option.
-`core.executor` is deliberately allowed.
+pool flag, Dag and plugins folders, log folder, and the rest of bootstrap's environment
+surface. Each error names the supported alternative.
 
 `core.dagbag_import_timeout` is allowed on ordinary runs but rejected while the smoke catalog
 is enabled. Set `airflow_dag_parse_timeout` then, because it controls Airflow's import timeout,

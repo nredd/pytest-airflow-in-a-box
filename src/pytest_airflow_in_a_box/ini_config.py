@@ -26,9 +26,13 @@ inherited environment against ``_environment(state)``; an ini line touching an o
 abort every worker with a drift error naming a variable the consumer never typed. The list is
 *derived* from ``bootstrap._environment_names()`` rather than copied, so it cannot go stale.
 
-``AIRFLOW__CORE__EXECUTOR`` is deliberately not on it: bootstrap does not own that name (only the
-2.x branch assigns it, and only when it is absent), and ``--airflow-doctor`` already tells users
-to override it.
+The XCom backend, secrets backend, and secrets backend kwargs are the exception. Bootstrap
+scrubs their ambient values but never sets them, so they are not part of ``_environment(state)``
+and this option is their declaration surface.
+
+``AIRFLOW__CORE__EXECUTOR`` is deliberately not on it either: bootstrap does not own that name
+(only the 2.x branch assigns it, and only when it is absent), and ``--airflow-doctor`` already
+tells users to override it.
 
 Bootstrap is not the only writer, though, so a second and *conditional* denial exists.
 ``fixtures.dagbag._cached_dag_bag`` and ``dagcorpus._build_dag_corpus`` both pin
@@ -66,7 +70,10 @@ from typing import Final
 
 import pytest
 
-from pytest_airflow_in_a_box.bootstrap import _environment_names
+from pytest_airflow_in_a_box.bootstrap import (
+    CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES,
+    _environment_names,
+)
 from pytest_airflow_in_a_box.config import ENV_VAR_PREFIX, airflow_config, env_var_name
 
 INI_OPTION_NAME: Final[str] = "airflow_config"
@@ -93,9 +100,6 @@ _REMEDIES: Final[dict[str, str]] = {
         "set the `airflow_home` ini option or pass `--airflow-home`"
     ),
     "AIRFLOW__CORE__PLUGINS_FOLDER": "set the `airflow_plugins_folder` ini option",
-    "AIRFLOW__CORE__XCOM_BACKEND": "set the `airflow_xcom_backend` ini option",
-    "AIRFLOW__SECRETS__BACKEND": "set the `airflow_secrets_backend` ini option",
-    "AIRFLOW__SECRETS__BACKEND_KWARGS": "set the `airflow_secrets_backend_kwargs` ini option",
 }
 
 # The catalog pins this from `airflow_dag_parse_timeout`, which also scales the per-file parse
@@ -113,7 +117,8 @@ def owned_env_names() -> frozenset[str]:
     """List the Airflow configuration variables bootstrap owns, which the ini may not set.
 
     Derived from ``bootstrap._environment_names()`` rather than duplicated, so a name bootstrap
-    starts owning is denied here on the same commit. Names outside Airflow's configuration
+    starts owning is denied here on the same commit, minus
+    ``CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES``. Names outside Airflow's configuration
     namespace (``AIRFLOW_HOME``, ``AIRFLOW_CONFIG``, the state handoff variable) are filtered
     out because ``env_var_name`` can never produce one.
 
@@ -121,7 +126,8 @@ def owned_env_names() -> frozenset[str]:
         frozenset[str] containing owned ``AIRFLOW__SECTION__KEY`` variable names.
     """
 
-    return frozenset(name for name in _environment_names() if name.startswith(ENV_VAR_PREFIX))
+    owned = set(_environment_names()) - set(CONSUMER_CONFIGURABLE_ENVIRONMENT_NAMES)
+    return frozenset(name for name in owned if name.startswith(ENV_VAR_PREFIX))
 
 
 def parse_ini_overrides(config: pytest.Config) -> dict[tuple[str, str], str]:

@@ -59,6 +59,13 @@ SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
 
 # TODO(redd): Delete these and `reject_removed_options` after one release,
 # https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+# https://github.com/nredd/pytest-airflow-in-a-box/issues/421
+_REPLACED_INI_OPTIONS: Final[dict[str, str]] = {
+    "airflow_executor": "core.executor",
+    "airflow_xcom_backend": "core.xcom_backend",
+    "airflow_secrets_backend": "secrets.backend",
+    "airflow_secrets_backend_kwargs": "secrets.backend_kwargs",
+}
 _REMOVED_INI_OPTIONS: Final[tuple[str, ...]] = (
     "airflow_dag_snapshot_dir",
     "airflow_dag_id_pattern",
@@ -245,7 +252,7 @@ def register_options(parser: pytest.Parser) -> None:
     )
     # Registered so pytest reads them from ini files and `-o` alike; see
     # `reject_removed_options`.
-    for name in _REMOVED_INI_OPTIONS:
+    for name in (*_REMOVED_INI_OPTIONS, *_REPLACED_INI_OPTIONS):
         parser.addini(name, "Removed; setting it is an error.", default=_UNSET)
     for flag in _REMOVED_FLAGS:
         group.addoption(flag, action="store_true", help=argparse.SUPPRESS)
@@ -271,7 +278,7 @@ def _ini_is_set(config: pytest.Config, name: str) -> bool:
 
 
 def reject_removed_options(config: pytest.Config) -> None:
-    """Fail loudly on leftover configuration of a removed smoke feature.
+    """Fail loudly on leftover configuration of a removed option.
 
     Runs whether or not the catalog is enabled, so a stale setting never silently stops
     enforcing what it used to.
@@ -284,6 +291,7 @@ def reject_removed_options(config: pytest.Config) -> None:
 
     References:
         https://github.com/nredd/pytest-airflow-in-a-box/issues/416
+        https://github.com/nredd/pytest-airflow-in-a-box/issues/421
     """
 
     leftovers = [
@@ -294,6 +302,11 @@ def reject_removed_options(config: pytest.Config) -> None:
         for flag in _REMOVED_FLAGS
         if config.getoption(flag.lstrip("-").replace("-", "_"))
     ]
+    leftovers += [
+        f"ini option `{name}` (declare `{option}` in `airflow_config`)"
+        for name, option in _REPLACED_INI_OPTIONS.items()
+        if _ini_is_set(config, name)
+    ]
     disabled = config.getini("airflow_smoke_disable")
     leftovers += [
         f"`airflow_smoke_disable` name `{name}`"
@@ -303,8 +316,9 @@ def reject_removed_options(config: pytest.Config) -> None:
     if leftovers:
         raise pytest.UsageError(
             f"Delete removed configuration: {', '.join(leftovers)}; replacements are in "
-            "the changelog entry for "
-            "https://github.com/nredd/pytest-airflow-in-a-box/issues/416"
+            "the changelog entries for "
+            "https://github.com/nredd/pytest-airflow-in-a-box/issues/416 and "
+            "https://github.com/nredd/pytest-airflow-in-a-box/issues/421"
         )
 
 

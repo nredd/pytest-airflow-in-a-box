@@ -41,35 +41,147 @@ def test_overrides_reach_the_configuration_parser(pytester: pytest.Pytester) -> 
     result.assert_outcomes(passed=1)
 
 
-def test_executor_override_wins_over_airflow_executor_under_xdist(
-    pytester: pytest.Pytester,
-) -> None:
-    """Keep the documented ``airflow_config`` precedence on xdist workers.
+BACKENDS_INI = """
+[pytest]
+airflow_dags_folder = dags
+airflow_config =
+    core.executor = support_executor.ProbeExecutor
+    core.xcom_backend = support_xcom.ProbeXCom
+    secrets.backend = support_secrets.ProbeSecretsBackend
+    secrets.backend_kwargs = {"value": "declared"}
+"""
+
+
+def _make_backend_project(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Declare all three backends through `airflow_config` under stale ambient values.
 
     Parameters:
         pytester: pytest.Pytester owning the temporary project directory.
+        monkeypatch: pytest.MonkeyPatch exporting ambient values bootstrap must not keep.
     """
 
-    pytester.makefile(
-        ".ini",
-        pytest="""
-        [pytest]
-        airflow_executor = SequentialExecutor
-        airflow_config =
-            core.executor = LocalExecutor
+    monkeypatch.setenv("AIRFLOW__CORE__XCOM_BACKEND", "stale.XCom")
+    monkeypatch.setenv("AIRFLOW__SECRETS__BACKEND", "stale.Backend")
+    monkeypatch.setenv("AIRFLOW__SECRETS__BACKEND_KWARGS", "stale-kwargs")
+    pytester.makefile(".ini", pytest=BACKENDS_INI)
+    pytester.makepyfile(
+        support_executor="""
+        from airflow.executors.local_executor import LocalExecutor
+
+
+        class ProbeExecutor(LocalExecutor):
+            pass
         """,
+        support_xcom="""
+        from airflow.sdk.bases.xcom import BaseXCom
+
+
+        class ProbeXCom(BaseXCom):
+            pass
+        """,
+        # Import-light: Airflow loads it while `airflow.configuration` initializes.
+        support_secrets="""
+        from airflow.secrets.base_secrets import BaseSecretsBackend
+
+
+        class ProbeSecretsBackend(BaseSecretsBackend):
+            def __init__(self, value):
+                self.value = value
+
+            def get_variable(self, key, team_name=None):
+                return self.value if key == "probe" else None
+        """,
+    )
+
+
+@pytest.mark.parametrize(
+    ("args", "mark"),
+    [
+        ((), ""),
+        (("-n", "2"), ""),
+        (
+            (),
+            "@pytest.mark.airflow_isolated("
+            "environment={'AIRFLOW__CORE__DEFAULT_TASK_RETRIES': '1'})",
+        ),
+    ],
+    ids=["serial", "xdist", "isolated"],
+)
+def test_declared_backends_are_live_at_the_first_airflow_import(
+    pytester: pytest.Pytester,
+    monkeypatch: pytest.MonkeyPatch,
+    args: tuple[str, ...],
+    mark: str,
+) -> None:
+    """Resolve the same declared backends in every process that runs a test.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+        monkeypatch: pytest.MonkeyPatch exporting stale ambient values.
+        args: tuple[str, ...] selecting the process layout.
+        mark: str decorating the probe test.
+    """
+
+    _make_backend_project(pytester, monkeypatch)
+    pytester.makepyfile(
+        f"""
+        import pytest
+
+
+        {mark}
+        def test_backends_are_declared():
+            from airflow.configuration import conf, secrets_backend_list
+            from airflow.sdk.execution_time.xcom import XCom
+
+            assert conf.get("core", "executor") == "support_executor.ProbeExecutor"
+            assert XCom.__name__ == "ProbeXCom"
+            assert type(secrets_backend_list[0]).__name__ == "ProbeSecretsBackend"
+            assert secrets_backend_list[0].value == "declared"
+        """
+    )
+
+    result = pytester.runpytest_subprocess("-q", *args)
+
+    result.assert_outcomes(passed=1)
+
+
+def test_declared_backends_reach_a_task_worker_that_reimports_the_dag(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolve the declared XCom and secrets backends inside a real executor's task.
+
+    Parameters:
+        pytester: pytest.Pytester owning the temporary project directory.
+        monkeypatch: pytest.MonkeyPatch exporting stale ambient values.
+    """
+
+    _make_backend_project(pytester, monkeypatch)
+    dags = pytester.mkdir("dags")
+    (dags / "probe.py").write_text(
+        "from airflow.sdk import DAG, Variable, task\n"
+        "\n"
+        "with DAG(dag_id='probe', schedule=None):\n"
+        "\n"
+        "    @task\n"
+        "    def report():\n"
+        "        from airflow.sdk.execution_time.xcom import XCom\n"
+        "\n"
+        "        return f'{XCom.__name__}:{Variable.get(\"probe\")}'\n"
+        "\n"
+        "    report()\n",
+        encoding="utf-8",
     )
     pytester.makepyfile(
         """
-        from airflow.configuration import conf
+        def test_worker_resolves_the_backends(dag_bag, run_dag):
+            result = run_dag(dag_bag.dags["probe"], executor="support_executor.ProbeExecutor")
 
-
-        def test_declared_override_wins():
-            assert conf.get("core", "executor") == "LocalExecutor"
+            assert result.success, result.errors
+            assert result.xcoms["report"] == "ProbeXCom:declared"
         """
     )
 
-    result = pytester.runpytest_subprocess("-q", "-n", "2")
+    result = pytester.runpytest_subprocess("-q")
 
     result.assert_outcomes(passed=1)
 

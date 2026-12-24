@@ -47,7 +47,7 @@ REPORT_TITLE = "# pytest-airflow-in-a-box diagnostics"
 # setting. Airflow's own `sensitive_config_values` is the exact answer, but reading it
 # means importing the configuration parser, and this module is on `plugin.py`'s
 # import path. Over-redacting a `*_url` is the safe direction to be wrong in.
-_SENSITIVE_KEY_MARKERS = ("password", "secret", "key", "token", "conn", "url")
+_SENSITIVE_KEY_MARKERS = ("password", "secret", "key", "token", "conn", "url", "kwargs")
 # Airflow 2.x gates SQLite compatibility on `Executor.is_single_threaded`, not a name
 # list; `SequentialExecutor` and `DebugExecutor` are the two core executors setting it
 # True (`ExecutorLoader.validate_database_executor_compatibility`).

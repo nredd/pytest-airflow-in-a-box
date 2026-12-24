@@ -106,10 +106,6 @@ def _state(
         sql_alchemy_conn=sql_alchemy_conn or sqlite_url(root / "airflow.db"),
         db_backend=db_backend,
         family=family,
-        executor="",
-        xcom_backend="",
-        secrets_backend="",
-        secrets_backend_kwargs="",
     )
 
 
@@ -688,11 +684,23 @@ def test_overrides_section_lists_declared_overrides() -> None:
 
 @pytest.mark.parametrize(
     "key",
-    ["smtp_password", "broker_url", "jwt_secret", "fernet_key", "sql_alchemy_conn", "api_token"],
-    ids=["password", "url", "secret", "key", "conn", "token"],
+    [
+        "smtp_password",
+        "broker_url",
+        "jwt_secret",
+        "fernet_key",
+        "sql_alchemy_conn",
+        "api_token",
+        "backend_kwargs",
+    ],
+    ids=["password", "url", "secret", "key", "conn", "token", "kwargs"],
 )
 def test_overrides_section_redacts_a_credential_value(key: str) -> None:
-    """Keep a declared credential out of a report meant to be pasted into a bug report."""
+    """Keep a declared credential out of a report meant to be pasted into a bug report.
+
+    Parameters:
+        key: str naming a configuration option that carries a credential.
+    """
 
     lines = doctor._overrides_section({("some", key): "hunter2!"})
 

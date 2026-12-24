@@ -50,9 +50,6 @@ OWNED_NAMES = frozenset(
         "AIRFLOW__WEBSERVER__SECRET_KEY",
         "AIRFLOW__CORE__FERNET_KEY",
         "AIRFLOW__CORE__PLUGINS_FOLDER",
-        "AIRFLOW__CORE__XCOM_BACKEND",
-        "AIRFLOW__SECRETS__BACKEND",
-        "AIRFLOW__SECRETS__BACKEND_KWARGS",
     }
 )
 
@@ -205,9 +202,6 @@ def test_rejects_two_lines_naming_one_variable(lines: list[str]) -> None:
         ("logging.base_log_folder = /logs", "`airflow_home` ini option"),
         ("core.unit_test_mode = False", "this run's bootstrap owns it"),
         ("core.plugins_folder = /plugins", "`airflow_plugins_folder` ini option"),
-        ("core.xcom_backend = x.Y", "`airflow_xcom_backend` ini option"),
-        ("secrets.backend = x.Y", "`airflow_secrets_backend` ini option"),
-        ("secrets.backend_kwargs = {}", "`airflow_secrets_backend_kwargs` ini option"),
     ],
     ids=[
         "dags-folder",
@@ -216,13 +210,15 @@ def test_rejects_two_lines_naming_one_variable(lines: list[str]) -> None:
         "logs",
         "no-specific-remedy",
         "plugins-folder",
-        "xcom-backend",
-        "secrets-backend",
-        "secrets-backend-kwargs",
     ],
 )
 def test_rejects_an_option_bootstrap_owns(line: str, remedy: str) -> None:
-    """Name the supported knob rather than silently fighting bootstrap."""
+    """Name the supported knob rather than silently fighting bootstrap.
+
+    Parameters:
+        line: str declaring a bootstrap-owned option.
+        remedy: str expected in the usage error.
+    """
 
     with pytest.raises(pytest.UsageError, match=re.escape(remedy)):
         parse_ini_overrides(_config([line]))
@@ -234,16 +230,38 @@ def test_denied_names_are_derived_from_the_bootstrap_surface() -> None:
     assert owned_env_names() == OWNED_NAMES
     assert owned_env_names() == {
         name for name in _environment_names() if name.startswith(ENV_VAR_PREFIX)
+    } - {
+        "AIRFLOW__CORE__XCOM_BACKEND",
+        "AIRFLOW__SECRETS__BACKEND",
+        "AIRFLOW__SECRETS__BACKEND_KWARGS",
     }
 
 
 @pytest.mark.parametrize(
     "name",
-    ["AIRFLOW__CORE__EXECUTOR", TIMEOUT_NAME, RETRIES_NAME],
-    ids=["executor", "dagbag-import-timeout", "default-task-retries"],
+    [
+        "AIRFLOW__CORE__EXECUTOR",
+        "AIRFLOW__CORE__XCOM_BACKEND",
+        "AIRFLOW__SECRETS__BACKEND",
+        "AIRFLOW__SECRETS__BACKEND_KWARGS",
+        TIMEOUT_NAME,
+        RETRIES_NAME,
+    ],
+    ids=[
+        "executor",
+        "xcom-backend",
+        "secrets-backend",
+        "secrets-backend-kwargs",
+        "dagbag-import-timeout",
+        "default-task-retries",
+    ],
 )
 def test_overridable_options_are_not_denied(name: str) -> None:
-    """Keep consumer-owned options overridable; `--airflow-doctor` tells users to set them."""
+    """Keep consumer-owned options overridable; `--airflow-doctor` tells users to set them.
+
+    Parameters:
+        name: str naming a configuration variable consumers may declare.
+    """
 
     assert name not in owned_env_names()
 

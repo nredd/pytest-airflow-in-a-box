@@ -208,7 +208,7 @@ def test_a_sandbox_registered_alias_selects_the_executor(pytester: pytest.Pytest
 
     The sandbox registers an alias into `ExecutorLoader` for one test, and `run_dag`
     resolves aliases through that same registry. Before this, a sandbox-registered alias
-    had no configuration surface that could select it -- `airflow_executor` is resolved
+    had no configuration surface that could select it -- `core.executor` is resolved
     before the first Airflow import, when no alias exists yet.
 
     Parameters:

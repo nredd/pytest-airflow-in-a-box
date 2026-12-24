@@ -296,7 +296,7 @@ confirmed by reading the installed 3.3.0's `configuration.py` directly: with its
 with a non-default `default_backends` (the worker path) it always rebuilds. A sandbox-registered
 backend therefore stays visible through `ensure_secrets_loaded()` on the installed 3.3.0 --
 `register_secrets_backend` always grows the list past two (the two defaults plus the registration,
-one more when `airflow_secrets_backend` seeds a custom backend at position zero) -- which
+one more when `secrets.backend` in `airflow_config` seeds a custom backend at position zero) -- which
 `tests/fixtures/test_component_channel_interactions.py` pins with and without an ini backend across
 the certified matrix, so a heuristic drift on any certified release fails a test here rather than
 silently hiding registrations.

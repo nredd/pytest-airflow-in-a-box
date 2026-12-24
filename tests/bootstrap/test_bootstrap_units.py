@@ -66,10 +66,6 @@ def _artifact_state(root: Path, *, owner_pid: int = 1234) -> BootstrapState:
         sql_alchemy_conn=sqlite_url(root / "airflow.db"),
         db_backend="sqlite",
         family="apache-airflow-core",
-        executor="",
-        xcom_backend="",
-        secrets_backend="",
-        secrets_backend_kwargs="",
     )
 
 
@@ -105,29 +101,6 @@ def test_require_bool_rejects_bad_values(payload: dict[str, object]) -> None:
 
 
 @pytest.mark.parametrize(
-    ("payload", "expected"),
-    [
-        ({"key": "configured"}, "configured"),
-        ({"key": ""}, ""),
-        ({}, ""),
-    ],
-)
-def test_optional_string_accepts_valid_empty_and_absent(
-    payload: dict[str, object], expected: str
-) -> None:
-    """Return the configured value, the empty string, or the unset default."""
-
-    assert bootstrap._optional_string(payload, "key") == expected
-
-
-def test_optional_string_rejects_non_string_values() -> None:
-    """Reject a present field that is not a string."""
-
-    with pytest.raises(ValueError, match="`key` must be a string"):
-        bootstrap._optional_string({"key": 7}, "key")
-
-
-@pytest.mark.parametrize(
     ("mutate", "match"),
     [
         (lambda _payload: "not a dict", "must be a JSON object with string keys"),
@@ -150,10 +123,6 @@ def test_optional_string_rejects_non_string_values() -> None:
             lambda payload: {**payload, "dags_folder": str(Path(payload["root"]).parent / "dags")},
             "direct children of the run root",
         ),
-        (
-            lambda payload: {**payload, "executor": 7},
-            "`executor` must be a string",
-        ),
     ],
 )
 def test_state_from_payload_rejects_malformed_payloads(
@@ -161,7 +130,13 @@ def test_state_from_payload_rejects_malformed_payloads(
     mutate: Any,
     match: str,
 ) -> None:
-    """Reject structurally invalid payload shapes with named reasons."""
+    """Reject structurally invalid payload shapes with named reasons.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the run artifacts.
+        mutate: Any callable corrupting a valid payload.
+        match: str expected in the rejection.
+    """
 
     payload = _artifact_state(tmp_path / "run").to_payload()
 
@@ -284,7 +259,11 @@ def test_allow_network_rejects_non_boolean_ini() -> None:
 def test_owner_state_wraps_storage_selection_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Wrap storage-selection failures in one actionable usage error."""
+    """Wrap storage-selection failures in one actionable usage error.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing storage selection.
+    """
 
     def explode(**_kwargs: Any) -> Any:
         raise ValueError("no storage for you")
@@ -296,10 +275,6 @@ def test_owner_state_wraps_storage_selection_failures(
         "airflow_db_backend": "sqlite",
         "airflow_local_settings": "",
         "airflow_plugins_folder": "",
-        "airflow_executor": "",
-        "airflow_xcom_backend": "",
-        "airflow_secrets_backend": "",
-        "airflow_secrets_backend_kwargs": "",
     }
     config: Any = SimpleNamespace(
         getini=lambda name: ini_values[name], add_cleanup=lambda _callback: None
@@ -313,7 +288,12 @@ def test_owner_state_cleans_up_after_provisioning_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Remove the partial run directory and restore environment on failure."""
+    """Remove the partial run directory and restore environment on failure.
+
+    Parameters:
+        tmp_path: pathlib.Path receiving the run storage.
+        monkeypatch: pytest.MonkeyPatch failing the configuration write.
+    """
 
     base = tmp_path / "base"
     base.mkdir()
@@ -331,10 +311,6 @@ def test_owner_state_cleans_up_after_provisioning_failure(
             "airflow_db_backend": "sqlite",
             "airflow_local_settings": "",
             "airflow_plugins_folder": "",
-            "airflow_executor": "",
-            "airflow_xcom_backend": "",
-            "airflow_secrets_backend": "",
-            "airflow_secrets_backend_kwargs": "",
         }[name],
         add_cleanup=cleanups.append,
     )
@@ -400,10 +376,6 @@ def test_owner_state_cleans_up_after_a_provisioner_usage_error(
             "airflow_db_backend": "sqlite",
             "airflow_local_settings": "",
             "airflow_plugins_folder": "",
-            "airflow_executor": "",
-            "airflow_xcom_backend": "",
-            "airflow_secrets_backend": "",
-            "airflow_secrets_backend_kwargs": "",
         }[name],
         add_cleanup=cleanups.append,
     )
@@ -471,28 +443,6 @@ def test_worker_environment_mismatch_fails_loudly(
     config: Any = _drift_config()
 
     with pytest.raises(pytest.UsageError, match="disagrees with state: `AIRFLOW_HOME`"):
-        bootstrap.load_initial_state(config, [])
-
-
-def test_worker_executor_drift_without_an_override_fails_loudly(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """Report an executor change that no ``airflow_config`` line declares.
-
-    Parameters:
-        tmp_path: pathlib.Path receiving the run artifact layout.
-        monkeypatch: pytest.MonkeyPatch installing the mismatched environment.
-    """
-
-    state = replace(_artifact_state(tmp_path / "run"), executor="LocalExecutor")
-    _inherit(state, monkeypatch)
-    monkeypatch.setenv("AIRFLOW__CORE__EXECUTOR", "CeleryExecutor")
-
-    ini: dict[str, object] = {"airflow_config": [], "airflow_worker_env_drift": "error"}
-    config: Any = SimpleNamespace(getini=ini.__getitem__, stash=pytest.Stash())
-
-    with pytest.raises(pytest.UsageError, match="disagrees with state: `AIRFLOW__CORE__EXECUTOR`"):
         bootstrap.load_initial_state(config, [])
 
 
@@ -817,41 +767,21 @@ def test_environment_always_sets_the_plugins_folder(tmp_path: Path) -> None:
     assert variables["AIRFLOW__CORE__PLUGINS_FOLDER"] == str(state.plugins_folder)
 
 
-def test_configured_executor_overrides_the_v2_default_and_ambient_value(
+def test_cleanup_removes_the_v2_executor_pin(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Let an ini-configured executor win over both the 2.x default and an ambient value.
+    """Restore an unset `AIRFLOW__CORE__EXECUTOR` after the 2.x pin assigned it.
 
-    Unlike the automatic `SequentialExecutor` pin, an `airflow_executor` ini value is a
-    deliberate project fact and is not expected to defer to an ambient override.
+    The name is excluded from `_environment_names()`'s scrub set, so `cleanup()` only
+    restores it because `_owner_state` snapshots it separately.
+
+    Parameters:
+        tmp_path: pathlib.Path receiving the run storage.
+        monkeypatch: pytest.MonkeyPatch selecting the 2.x family with no ambient executor.
     """
 
-    monkeypatch.setenv("AIRFLOW__CORE__EXECUTOR", "AmbientExecutor")
-    state = replace(
-        _artifact_state(tmp_path / "run"),
-        family=bootstrap.AirflowFamily.V2.value,
-        executor="ConfiguredExecutor",
-    )
-
-    variables = bootstrap._environment(state)
-
-    assert variables["AIRFLOW__CORE__EXECUTOR"] == "ConfiguredExecutor"
-
-
-def test_cleanup_restores_an_ambient_executor_a_configured_value_overwrote(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    """Restore an ambient `AIRFLOW__CORE__EXECUTOR` that a configured executor overwrote.
-
-    `AIRFLOW__CORE__EXECUTOR` is deliberately excluded from `_environment_names()`'s scrub
-    set so an ambient 3.x choice survives bootstrap unscrubbed, but a configured
-    `state.executor` still overwrites it via `_install_environment`'s unconditional
-    `os.environ.update`. Regression test: `_owner_state`'s `original_environment` snapshot
-    must capture this name too, even though it stays out of the scrub set, or `cleanup()`
-    has no pre-bootstrap value to restore it from.
-    """
-
-    monkeypatch.setenv("AIRFLOW__CORE__EXECUTOR", "AmbientExecutor")
+    monkeypatch.delenv("AIRFLOW__CORE__EXECUTOR", raising=False)
+    monkeypatch.setattr(bootstrap, "installed_family", lambda: bootstrap.AirflowFamily.V2)
     base = tmp_path / "base"
     base.mkdir()
     ini_values = {
@@ -860,10 +790,6 @@ def test_cleanup_restores_an_ambient_executor_a_configured_value_overwrote(
         "airflow_db_backend": "sqlite",
         "airflow_local_settings": "",
         "airflow_plugins_folder": "",
-        "airflow_executor": "ConfiguredExecutor",
-        "airflow_xcom_backend": "",
-        "airflow_secrets_backend": "",
-        "airflow_secrets_backend_kwargs": "",
     }
     cleanups: list[Any] = []
     config: Any = SimpleNamespace(
@@ -872,86 +798,23 @@ def test_cleanup_restores_an_ambient_executor_a_configured_value_overwrote(
 
     bootstrap._owner_state(config, [])
 
-    assert os.environ["AIRFLOW__CORE__EXECUTOR"] == "ConfiguredExecutor"
+    assert os.environ["AIRFLOW__CORE__EXECUTOR"] == "SequentialExecutor"
     assert len(cleanups) == 1
 
     cleanups[0](retain=False)
 
-    assert os.environ["AIRFLOW__CORE__EXECUTOR"] == "AmbientExecutor"
-
-
-@pytest.mark.parametrize(
-    ("replacements", "env_name"),
-    [
-        ({"executor": "configured-value"}, "AIRFLOW__CORE__EXECUTOR"),
-        ({"xcom_backend": "configured-value"}, "AIRFLOW__CORE__XCOM_BACKEND"),
-        ({"secrets_backend": "configured-value"}, "AIRFLOW__SECRETS__BACKEND"),
-        (
-            {"secrets_backend": "backend-value", "secrets_backend_kwargs": "configured-value"},
-            "AIRFLOW__SECRETS__BACKEND_KWARGS",
-        ),
-    ],
-)
-def test_environment_sets_each_optional_value_when_configured(
-    tmp_path: Path, replacements: dict[str, str], env_name: str
-) -> None:
-    """Env-pin each optional field's variable when its state field is configured.
-
-    `secrets_backend_kwargs` also configures `secrets_backend`: the two are nested (see
-    `test_environment_drops_kwargs_without_a_configured_backend`), so kwargs alone would
-    not reach the environment at all.
-    """
-
-    state = replace(_artifact_state(tmp_path / "run"), **replacements)
-
-    variables = bootstrap._environment(state)
-
-    assert variables[env_name] == "configured-value"
-
-
-def test_environment_drops_kwargs_without_a_configured_backend(tmp_path: Path) -> None:
-    """Omit `AIRFLOW__SECRETS__BACKEND_KWARGS` when no backend is configured.
-
-    Regression test: nested under `state.secrets_backend`, matching
-    `write_airflow_config`'s own `[secrets]` section, which is written only when a
-    backend is configured -- a stray kwargs value with no backend must not leak into the
-    environment either, since that channel outranks the config file.
-    """
-
-    state = replace(_artifact_state(tmp_path / "run"), secrets_backend_kwargs="stray-value")
-
-    variables = bootstrap._environment(state)
-
-    assert "AIRFLOW__SECRETS__BACKEND_KWARGS" not in variables
-    assert "AIRFLOW__SECRETS__BACKEND" not in variables
-
-
-@pytest.mark.parametrize(
-    "env_name",
-    [
-        "AIRFLOW__CORE__XCOM_BACKEND",
-        "AIRFLOW__SECRETS__BACKEND",
-        "AIRFLOW__SECRETS__BACKEND_KWARGS",
-    ],
-)
-def test_environment_omits_each_optional_value_when_unset(tmp_path: Path, env_name: str) -> None:
-    """Omit each optional variable when its state field stays unset.
-
-    `AIRFLOW__CORE__EXECUTOR`'s own unset case is already covered by
-    `test_v2_environment_swaps_the_auth_surface` (V3) and
-    `test_v2_environment_defers_to_an_ambient_executor_choice` (V2 with an ambient
-    value), so it is not repeated here.
-    """
-
-    variables = bootstrap._environment(_artifact_state(tmp_path / "run"))
-
-    assert env_name not in variables
+    assert "AIRFLOW__CORE__EXECUTOR" not in os.environ
 
 
 def test_install_environment_owns_the_optional_backend_variables(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Evict a stale xcom/secrets backend variable when the current run no longer sets it."""
+    """Evict ambient xcom/secrets backend variables, which only `airflow_config` may set.
+
+    Parameters:
+        tmp_path: pathlib.Path holding the run artifacts.
+        monkeypatch: pytest.MonkeyPatch exporting stale ambient values.
+    """
 
     owned = (*bootstrap._environment_names(), bootstrap.STATE_ENVIRONMENT_VARIABLE)
     original = {name: os.environ.get(name) for name in owned}
@@ -979,7 +842,7 @@ def test_ini_string_treats_a_malformed_value_as_unset() -> None:
 
     config: Any = SimpleNamespace(getini=lambda _name: 7)
 
-    assert bootstrap._ini_string(config, "airflow_executor") == ""
+    assert bootstrap._ini_string(config, "airflow_plugins_folder") == ""
 
 
 def test_plugins_source_returns_none_when_unconfigured() -> None:

@@ -2307,12 +2307,20 @@ def test_top_level_io_modules_ini_replaces_the_builtin_list(
             (),
             "`test_dag_serialization_snapshot`",
         ),
+        ("airflow_executor = LocalExecutor\n", (), "`airflow_executor`*`core.executor`"),
+        ("airflow_xcom_backend = a.B\n", (), "`airflow_xcom_backend`*`core.xcom_backend`"),
+        ("airflow_secrets_backend = a.B\n", (), "`airflow_secrets_backend`*`secrets.backend`"),
+        (
+            "",
+            ("-o", "airflow_secrets_backend_kwargs={}"),
+            "`airflow_secrets_backend_kwargs`*`secrets.backend_kwargs`",
+        ),
     ],
 )
 def test_removed_smoke_settings_are_usage_errors(
     pytester: pytest.Pytester, ini: str, args: tuple[str, ...], named: str
 ) -> None:
-    """Fail loudly on leftover configuration of a removed check, even with smoke off.
+    """Fail loudly on leftover configuration of a removed setting, even with smoke off.
 
     Parameters:
         pytester: pytest.Pytester running the session with leftover configuration.

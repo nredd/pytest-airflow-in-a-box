@@ -40,7 +40,7 @@ LOGGER = logging.getLogger(__name__)
 # purpose -- it has no bare-component form, only `**hookname_to_callable` -- and so are
 # the remaining static-check-only kinds (`XCOM`, `NOTIFIER`), which
 # `ComponentRegistry` never registers at all: an XCom backend is configured once for
-# the whole run via the `airflow_xcom_backend` ini (#112), and a notifier is referenced
+# the whole run via the `airflow_config` ini (#112), and a notifier is referenced
 # directly in Dag code, never through a process-global registry a sandbox would need
 # to revert. `TIMETABLE` and `WEIGHT_STRATEGY` joined in #114: Dag
 # serialization resolves both by qualname through the plugins manager, so both have a
