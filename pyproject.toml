@@ -8,7 +8,7 @@ module-name = "painbox"
 
 [project]
 name = "pytest-airflow-in-a-box"
-version = "0.13.1"
+version = "0.14.0"
 description = "Pytest infrastructure for testing Apache Airflow DAGs without a live deployment"
 readme = "README.md"
 requires-python = ">=3.11"
