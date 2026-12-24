@@ -12,6 +12,7 @@ References:
 from __future__ import annotations
 
 import argparse
+import inspect
 import re
 from pathlib import Path
 from types import ModuleType
@@ -20,7 +21,9 @@ from urllib.parse import unquote, urlparse
 import pytest
 import yaml
 
+import painbox
 from painbox import (
+    assets,
     bootstrap,
     certification,
     db,
@@ -49,9 +52,39 @@ FIXTURES_PAGE = DOCS_DIR / "reference" / "fixtures.md"
 MARKERS_PAGE = DOCS_DIR / "reference" / "markers.md"
 CLI_AND_INI_PAGE = DOCS_DIR / "reference" / "cli-and-ini.md"
 PYTHON_API_PAGE = DOCS_DIR / "reference" / "python-api.md"
+CI_GUIDE_PAGE = DOCS_DIR / "guide" / "ci.md"
 
 DOCS_BASE_URL = "https://nredd.github.io/pytest-airflow-in-a-box/"
 EXCLUDED_DOC_PREFIXES: tuple[str, ...] = ("adr/", "PROVENANCE.md")
+
+HEADING_PATTERN = re.compile(r"^#{1,6} (.+?)\s*#*$")
+MARKDOWN_LINK_PATTERN = re.compile(r"\[([^]]+)]\([^)]*\)")
+INLINE_MARKUP_PATTERN = re.compile(r"[`*]")
+ANCHOR_STRIP_PATTERN = re.compile(r"[^\w\s-]")
+ANCHOR_DASH_PATTERN = re.compile(r"[-\s]+")
+README_DOCS_URL_PATTERN = re.compile(rf"{re.escape(DOCS_BASE_URL)}[^)\s]*")
+README_WHAT_SHIPS_PATTERN = re.compile(
+    r"^## What ships\n(.*?)(?=^## |\Z)", re.MULTILINE | re.DOTALL
+)
+INLINE_CODE_SPAN_PATTERN = re.compile(r"`([^`]+)`")
+CLI_FLAG_TOKEN_PATTERN = re.compile(r"^--[a-z0-9-]+$")
+MARKER_TOKEN_PATTERN = re.compile(r"^@pytest\.mark\.([a-z_][a-z0-9_]*)$")
+ATTR_TOKEN_PATTERN = re.compile(r"^([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)$")
+CALL_TOKEN_PATTERN = re.compile(r"^([a-z_][a-z0-9_]*)\((.*)\)$")
+KWARG_TOKEN_PATTERN = re.compile(r"^([a-z_][a-z0-9_]*)=.*$")
+KWARG_NAME_PATTERN = re.compile(r"\b([a-z_][a-z0-9_]*)=")
+IDENTIFIER_TOKEN_PATTERN = re.compile(r"^[a-z_][a-z0-9_]*$")
+PASCAL_CLASS_TOKEN_PATTERN = re.compile(r"^[A-Z][A-Za-z0-9_]*$")
+
+PUBLIC_HELPER_MODULES: tuple[ModuleType, ...] = (
+    assets,
+    components_module,
+    taskinstance,
+)
+FIXTURE_PROTOCOLS: dict[str, type[object]] = {
+    "dag_maker": types.DagMaker,
+    "run_dag": types.RunDag,
+}
 
 PUBLIC_DIAGNOSTIC_MODULES: tuple[ModuleType, ...] = (
     bootstrap,
@@ -77,7 +110,9 @@ def published_doc_paths() -> tuple[Path, ...]:
     paths: list[Path] = []
     for path in sorted(DOCS_DIR.rglob("*.md")):
         relative = path.relative_to(DOCS_DIR).as_posix()
-        if relative == "PROVENANCE.md" or relative.startswith("adr/"):
+        if any(
+            relative == prefix or relative.startswith(prefix) for prefix in EXCLUDED_DOC_PREFIXES
+        ):
             continue
         paths.append(path)
     return tuple(paths)
@@ -154,12 +189,14 @@ def heading_anchors(path: Path) -> set[str]:
             continue
         if in_fence:
             continue
-        match = re.match(r"^#{1,6} (.+?)\s*#*$", line)
+        match = HEADING_PATTERN.match(line)
         if not match:
             continue
-        heading = re.sub(r"\[([^]]+)]\([^)]*\)", r"\1", match.group(1))
-        heading = re.sub(r"[`*]", "", heading)
-        anchor = re.sub(r"[-\s]+", "-", re.sub(r"[^\w\s-]", "", heading).strip().lower())
+        heading = MARKDOWN_LINK_PATTERN.sub(r"\1", match.group(1))
+        heading = INLINE_MARKUP_PATTERN.sub("", heading)
+        anchor = ANCHOR_DASH_PATTERN.sub(
+            "-", ANCHOR_STRIP_PATTERN.sub("", heading).strip().lower()
+        )
         anchors.add(anchor)
     return anchors
 
@@ -174,7 +211,8 @@ def resolve_published_doc(relative_url: str) -> Path | None:
         relative_url: str site-relative URL path without leading or trailing slashes.
 
     Returns:
-        Path to the matching published Markdown file, or None when absent or excluded.
+        Path | None pointing to the matching published Markdown file, or None when absent
+        or excluded.
     """
     if not relative_url:
         return DOCS_HOME
@@ -267,7 +305,7 @@ def test_every_public_diagnostic_class_is_documented(name: str) -> None:
 def test_readme_documentation_links_resolve_to_sources() -> None:
     """Every published-docs link and anchor in `README.md` resolves to a published page."""
     readme = README.read_text(encoding="utf-8")
-    urls = re.findall(rf"{re.escape(DOCS_BASE_URL)}[^)\s]*", readme)
+    urls = README_DOCS_URL_PATTERN.findall(readme)
     assert urls, "README no longer links to the documentation site"
     for url in urls:
         parsed = urlparse(url)
@@ -303,3 +341,131 @@ def test_structlog_capture_is_a_public_typed_contract() -> None:
     """`StructlogCapture` is re-exported from `painbox.types` as documented."""
     assert "StructlogCapture" in types.__all__
     assert types.StructlogCapture is logging.StructlogCapture
+
+
+@pytest.mark.parametrize("name", sorted(painbox.__all__))
+def test_every_top_level_export_is_documented(name: str) -> None:
+    """Every symbol in `painbox.__all__` appears in the Python API reference.
+
+    Parameters:
+        name: str top-level attribute exported in `painbox.__all__`.
+    """
+    page = PYTHON_API_PAGE.read_text(encoding="utf-8")
+    assert f"`painbox.{name}`" in page, (
+        f"top-level export `painbox.{name}` is absent from "
+        f"{PYTHON_API_PAGE.relative_to(REPO_ROOT)}"
+    )
+
+
+def test_python_api_publishes_no_private_compat_import_paths() -> None:
+    """The Python API reference never publishes private `painbox._compat` import paths."""
+    page = PYTHON_API_PAGE.read_text(encoding="utf-8")
+    assert "`painbox._compat" not in page, (
+        f"{PYTHON_API_PAGE.relative_to(REPO_ROOT)} must not publish private "
+        "`painbox._compat` import paths"
+    )
+
+
+def test_readme_what_ships_names_real_public_surface() -> None:
+    """Every fixture, marker, CLI flag, and helper in `README.md`'s `What ships` exists."""
+    readme = README.read_text(encoding="utf-8")
+    section_match = README_WHAT_SHIPS_PATTERN.search(readme)
+    assert section_match is not None, "README.md is missing the `## What ships` section"
+    tokens = INLINE_CODE_SPAN_PATTERN.findall(section_match.group(1))
+    assert tokens, "README.md `## What ships` lists no inline-code symbols"
+
+    exported_fixtures = frozenset(fixtures_module.__all__)
+    exported_helpers = frozenset(
+        name for module in PUBLIC_HELPER_MODULES for name in module.__all__
+    )
+    public_identifiers = exported_fixtures | exported_helpers
+    registered_markers = frozenset(
+        description.split("(", 1)[0].split(":", 1)[0] for description in MARKER_DESCRIPTIONS
+    )
+    cli_flags, _ = active_cli_and_ini_options()
+    runner_kwargs = (
+        frozenset(inspect.signature(taskinstance.run_task_instance).parameters)
+        | frozenset(inspect.signature(taskinstance.execute_dag_run).parameters)
+        | frozenset(inspect.signature(types.DagMaker.run).parameters)
+        | frozenset(inspect.signature(types.DagMaker.run_ti).parameters)
+        | frozenset(inspect.signature(types.RunDag.__call__).parameters)
+    )
+
+    seen_flags = 0
+    seen_markers = 0
+    seen_identifiers = 0
+    unknown_tokens: list[str] = []
+
+    for token in tokens:
+        if CLI_FLAG_TOKEN_PATTERN.match(token):
+            seen_flags += 1
+            assert token in cli_flags, f"README `What ships` names unknown CLI flag `{token}`"
+        elif marker_match := MARKER_TOKEN_PATTERN.match(token):
+            seen_markers += 1
+            marker_name = marker_match.group(1)
+            assert marker_name in registered_markers, (
+                f"README `What ships` names unregistered marker `{token}`"
+            )
+        elif attr_match := ATTR_TOKEN_PATTERN.match(token):
+            seen_identifiers += 1
+            root_name, attr_name = attr_match.groups()
+            assert root_name in exported_fixtures, (
+                f"README `What ships` references unknown fixture `{root_name}` in `{token}`"
+            )
+            protocol = FIXTURE_PROTOCOLS.get(root_name)
+            assert protocol is not None, (
+                f"README `What ships` references fixture `{root_name}` without a mapped protocol"
+            )
+            assert hasattr(protocol, attr_name), (
+                f"README `What ships` references unknown attribute `{attr_name}` on `{root_name}`"
+            )
+        elif call_match := CALL_TOKEN_PATTERN.match(token):
+            seen_identifiers += 1
+            callee, raw_args = call_match.groups()
+            assert callee in public_identifiers, (
+                f"README `What ships` calls unknown public symbol `{callee}` in `{token}`"
+            )
+            for kwarg in KWARG_NAME_PATTERN.findall(raw_args):
+                assert kwarg in runner_kwargs, (
+                    f"README `What ships` passes unknown kwarg `{kwarg}` in `{token}`"
+                )
+        elif kwarg_match := KWARG_TOKEN_PATTERN.match(token):
+            kwarg = kwarg_match.group(1)
+            assert kwarg in runner_kwargs, (
+                f"README `What ships` names unknown runner kwarg `{token}`"
+            )
+        elif IDENTIFIER_TOKEN_PATTERN.match(token):
+            seen_identifiers += 1
+            assert token in public_identifiers, (
+                f"README `What ships` names unknown public fixture or helper `{token}`"
+            )
+        elif PASCAL_CLASS_TOKEN_PATTERN.match(token):
+            continue
+        else:
+            unknown_tokens.append(token)
+
+    assert not unknown_tokens, (
+        f"README `What ships` contains unrecognized tokens: {unknown_tokens}"
+    )
+    assert seen_flags > 0, "expected README `What ships` to verify at least one CLI flag"
+    assert seen_markers > 0, "expected README `What ships` to verify at least one marker"
+    assert seen_identifiers > 0, (
+        "expected README `What ships` to verify at least one fixture/helper"
+    )
+
+
+def test_ci_guide_documents_every_action_input_and_output() -> None:
+    """Every input and output key in `action.yml` appears in backticks in `docs/guide/ci.md`."""
+    metadata = yaml.safe_load(ACTION_METADATA.read_text(encoding="utf-8"))
+    inputs = metadata.get("inputs", {})
+    outputs = metadata.get("outputs", {})
+    assert inputs, "expected `action.yml` to declare inputs"
+    assert outputs, "expected `action.yml` to declare outputs"
+
+    page = CI_GUIDE_PAGE.read_text(encoding="utf-8")
+    missing_inputs = sorted(name for name in inputs if f"`{name}`" not in page)
+    missing_outputs = sorted(name for name in outputs if f"`{name}`" not in page)
+
+    ci_guide = CI_GUIDE_PAGE.relative_to(REPO_ROOT)
+    assert not missing_inputs, f"action.yml inputs missing from {ci_guide}: {missing_inputs}"
+    assert not missing_outputs, f"action.yml outputs missing from {ci_guide}: {missing_outputs}"

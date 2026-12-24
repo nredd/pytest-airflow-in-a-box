@@ -1450,26 +1450,18 @@ def test_corrupt_dual_family_environment_is_rejected(
     assert f"'{meta_version}'" in str(caught.value)
 
 
-@pytest.mark.parametrize(
-    "env_var",
-    [
-        capability_module.SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE,
-        capability_module.LEGACY_SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE,
-    ],
-)
 def test_corruption_check_escape_hatch_bypasses_the_rejection(
-    monkeypatch: pytest.MonkeyPatch, env_var: str
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Resolve a self-verified dual-metadata environment when either escape hatch is set.
+    """Resolve a self-verified dual-metadata environment when the escape hatch is set.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch isolating metadata and environment state.
-        env_var: str naming the primary or legacy corruption-check bypass variable.
     """
 
     modules = _fake_modules((3, 3, 0))
     _install_fake_environment(monkeypatch, "3.3.0", modules, meta_version="0.1.dev0+g1234567")
-    monkeypatch.setenv(env_var, "1")
+    monkeypatch.setenv(capability_module.SKIP_CORRUPTION_CHECK_ENVIRONMENT_VARIABLE, "1")
 
     resolved = capability_module.resolve_capabilities()
 

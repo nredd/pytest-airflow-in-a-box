@@ -10,6 +10,7 @@ from typing import Any, cast
 from unittest.mock import MagicMock
 
 import pytest
+from sqlalchemy.exc import IntegrityError
 
 from painbox._compat import dag as dag_compat
 from painbox._compat import registry
@@ -1185,12 +1186,24 @@ class _BundleSession(_Session):
         self.added: list[Any] = []
 
     def get(self, _model: Any, _name: str) -> Any | None:
-        """Answer the absence check from the configured state."""
+        """Answer the absence check from the configured state.
+
+        Parameters:
+            _model: Any ORM model class queried by the caller.
+            _name: str primary-key name looked up in the metadata session.
+
+        Returns:
+            Any | None sentinel object when `existing` is True, else None.
+        """
 
         return object() if self.existing else None
 
     def add(self, row: Any) -> None:
-        """Record one staged bundle row."""
+        """Record one staged bundle row.
+
+        Parameters:
+            row: Any bundle row staged for commit.
+        """
 
         self.added.append(row)
 
@@ -1245,8 +1258,6 @@ def test_ensure_shared_bundle_absorbs_the_concurrent_insert_race(
     Parameters:
         monkeypatch: pytest.MonkeyPatch replacing `open_dag_session`.
     """
-
-    from sqlalchemy.exc import IntegrityError
 
     session = _BundleSession(
         commit_error=IntegrityError("INSERT INTO dag_bundle", None, Exception("duplicate"))

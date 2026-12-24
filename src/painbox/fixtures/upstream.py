@@ -3,7 +3,7 @@
 Upstream Airflow's core unit tests request ``create_task_instance`` and
 ``testing_dag_bundle`` by name; these fixtures mirror the upstream names,
 parameters, and defaults so such tests call them the same way (documented
-deviations live in the task-execution guide), and double as conveniences for
+deviations live in the fixture reference), and double as conveniences for
 plugin users. Everything here is composition over ``dag_maker`` and the
 compatibility layer -- no new persistence machinery.
 

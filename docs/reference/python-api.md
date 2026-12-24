@@ -2,6 +2,13 @@
 
 All public Python modules live under `painbox`. Top-level `import painbox` resolves submodules lazily via PEP 562 `__getattr__`, keeping plugin startup import-light and pre-bootstrap safe.
 
+## `painbox`
+
+Top-level package exports and lazy submodule loader.
+
+- `painbox.__version__` (`str`): Installed `painbox` distribution version, exported in `painbox.__all__`.
+- Lazy submodule lookup (`painbox.__getattr__`): Accessing any public submodule off `painbox` (for example, `painbox.matchers`) imports it on first access via PEP 562, keeping `import painbox` import-light and pre-bootstrap safe. Underscore-prefixed private names and unknown attributes raise `AttributeError`.
+
 ## `painbox.matchers`
 
 Rich-equality matchers for `DagRunResult` and `render_task` assertions.
@@ -291,20 +298,13 @@ Typing protocols and sentinels for annotating test signatures:
 
 | Name | Module | Base class | When raised or emitted |
 | --- | --- | --- | --- |
-| `AirflowCompatibilityError` | `painbox._compat.capabilities` (re-exported via `painbox._compat`) | `RuntimeError` | Installed Airflow release, Python ceiling, or internal symbols are unsupported or drifted; translated to `pytest.UsageError` at database initialization (see [Installation and compatibility](compatibility.md#hard-fail-compatibility-conditions)). |
 | `ApiServerError` | `painbox.fixtures.api` | `RuntimeError` | Live `airflow api-server` fails to start, bind, authenticate, or respond to an HTTP request. |
 | `ComponentContractError` | `painbox.components` | `Exception` | `ComponentReport.raise_for_problems()` or `airflow_components.*` rejects a component with conformance problems. |
 | `ComponentSandboxError` | `painbox.components` | `Exception` | Invalid registration call in `airflow_components` (e.g., `listener(task=True)` on 3.1.x, empty `policy()`, non-module-scope executor, bare class passed to `serialization_round_trip()`, or ambiguous `round_trip()`). |
-| `DagCleanupError` | `painbox._compat.dag` | `RuntimeError` | `dag_maker` or `run_dag` teardown fails to remove one or more fixture-owned Dag metadata rows (aggregates cleanup failures). |
-| `DagPersistenceError` | `painbox._compat.dag` | `RuntimeError` | `dag_maker` or `run_dag` fails to create, serialize, or persist fixture-owned Dag or bundle metadata. |
-| `DagRunCreationError` | `painbox._compat.dag` | `RuntimeError` | `dag_maker.create_dagrun` or `run_dag` fails to create or verify persisted `DagRun` metadata. |
 | `DagRunDriveError` | `painbox.taskinstance` | `RuntimeError` | Base class for plugin-contract failures while driving a `DagRun` (re-raised rather than stored in `TaskResult.error`). |
 | `DatabaseCleanupError` | `painbox.db` | `RuntimeError` | `clear_db()` fails to resolve or delete a target table group. |
 | `ExecutorRunError` | `painbox.taskinstance` | `DagRunDriveError` | `run_dag(executor=...)` / `execute_dag_run_via_executor` cannot resolve, start, locate the Dag file for, or settle an executor within timeout. |
-| `SeedCleanupError` | `painbox._compat.seed` | `RuntimeError` | `airflow_variables` or `airflow_connections` teardown fails to delete fixture-owned metadata rows. |
-| `SeedPersistenceError` | `painbox._compat.seed` | `RuntimeError` | `airflow_variables`, `airflow_connections`, or parse-time metastore lookup fails to obtain a session or commit seeded rows. |
 | `SmokeCheckFailure` | `painbox.smoke` | `Exception` | A bundled `--airflow-smoke` check fails (formatted without pytest-internal tracebacks). |
-| `TaskInstanceCreationError` | `painbox._compat.dag` | `RuntimeError` | `dag_maker.create_ti` or `create_task_instance` fails to select, expand, or refresh task-instance metadata. |
 | `TaskResolutionError` | `painbox.taskinstance` | `DagRunDriveError` | `run_task_instance` cannot resolve the executable operator or persisted scheduler task for a `TaskInstance`. |
 | `TriggerExecutionError` | `painbox.taskinstance` | `DagRunDriveError` | `run_trigger` times out, raises, or finishes without yielding a `TriggerEvent`. |
 | `MigrationStrictNoOpWarning` | `painbox.migration_strict` | `UserWarning` | `--airflow-migration-strict` / `airflow_migration_strict` is enabled off the Airflow 2.x family. |
@@ -313,6 +313,20 @@ Typing protocols and sentinels for annotating test signatures:
 | `StorageFallbackWarning` | `painbox.storage.locate` (and `painbox.storage`) | `RuntimeWarning` | No verified local filesystem is writable, so storage falls back to a network or unknown filesystem. |
 | `UncertifiedAirflowWarning` | `painbox.certification` | `RuntimeWarning` | Installed Airflow `3.x >= 3.1.0` release has no certified contract row (`CertificationTier.PROBED`). |
 | `WorkerEnvironmentDriftWarning` | `painbox.bootstrap` | `RuntimeWarning` | An xdist worker or `airflow_isolated` child repaired drifted bootstrap `AIRFLOW__*` variables under `airflow_worker_env_drift = repair`. |
+
+### Internal runtime errors
+
+These internal `RuntimeError` subclasses are surfaced at runtime by compatibility operations and are not public import paths. `AirflowCompatibilityError` is translated to `pytest.UsageError` at database initialization; catch `RuntimeError` or `pytest.UsageError` in tests.
+
+| Name | Base class | When raised |
+| --- | --- | --- |
+| `AirflowCompatibilityError` | `RuntimeError` | Installed Airflow release, Python ceiling, or internal symbols are unsupported or drifted; translated to `pytest.UsageError` at database initialization (see [Installation and compatibility](compatibility.md#hard-fail-compatibility-conditions)). |
+| `DagCleanupError` | `RuntimeError` | `dag_maker` or `run_dag` teardown fails to remove one or more fixture-owned Dag metadata rows (aggregates cleanup failures). |
+| `DagPersistenceError` | `RuntimeError` | `dag_maker` or `run_dag` fails to create, serialize, or persist fixture-owned Dag or bundle metadata. |
+| `DagRunCreationError` | `RuntimeError` | `dag_maker.create_dagrun` or `run_dag` fails to create or verify persisted `DagRun` metadata. |
+| `SeedCleanupError` | `RuntimeError` | `airflow_variables` or `airflow_connections` teardown fails to delete fixture-owned metadata rows. |
+| `SeedPersistenceError` | `RuntimeError` | `airflow_variables`, `airflow_connections`, or parse-time metastore lookup fails to obtain a session or commit seeded rows. |
+| `TaskInstanceCreationError` | `RuntimeError` | `dag_maker.create_ti` or `create_task_instance` fails to select, expand, or refresh task-instance metadata. |
 
 ## Low-level plugin and plumbing modules
 
