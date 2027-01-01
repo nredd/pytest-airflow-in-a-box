@@ -927,8 +927,10 @@ def drive_dag_run(
             and task_is_mapped(dag.get_task(task_id))
         ):
             expansion_attempted.add(task_id)
-            if not _upstreams_settled(dag_run, dag, task_id, session) or not (
-                _try_expand_mapped_task(dag_run, task_id, session)
+            if (
+                not _upstreams_settled(dag_run, dag, task_id, session)
+                or not dependencies_met(ti, session=session)
+                or not _try_expand_mapped_task(dag_run, task_id, session)
             ):
                 attempted.add((task_id, map_index))
             continue

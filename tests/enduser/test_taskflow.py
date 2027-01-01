@@ -295,6 +295,94 @@ def test_mapped_group_expands_upstream_values(dag_maker: DagMaker, nested: bool)
 
 
 @pytest.mark.db_test
+@pytest.mark.parametrize("grouped", [False, True])
+@pytest.mark.parametrize("source_failed", [False, True])
+@pytest.mark.parametrize("trigger_rule", ["all_success", "all_done"])
+def test_skipped_mapping_source_skips_consumer(
+    dag_maker: DagMaker, grouped: bool, source_failed: bool, trigger_rule: str
+) -> None:
+    """Propagate a missing mapping source without dispatching its consumer.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        grouped: bool selecting a plain operator inside a mapped group.
+        source_failed: bool selecting failure instead of skip.
+        trigger_rule: str selecting the consumer's Airflow trigger rule.
+    """
+
+    AirflowSkipException = _resolve(
+        "airflow.sdk.exceptions", "airflow.exceptions"
+    ).AirflowSkipException
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id=f"compat_mapping_source_{grouped}_{source_failed}_{trigger_rule}"):
+
+        @task
+        def produce() -> list[int]:
+            """Skip when reached, or return a mapping value.
+
+            Returns:
+                list[int] containing the mapping value.
+
+            Raises:
+                AirflowSkipException: The skipped-source case was selected.
+            """
+
+            if source_failed:
+                return [1]
+            raise AirflowSkipException("skipped")
+
+        @task
+        def fail_upstream() -> None:
+            """Fail before the mapping source runs.
+
+            Raises:
+                ValueError: Always, to leave the source upstream-failed.
+            """
+
+            raise ValueError("failed")
+
+        @task(trigger_rule=trigger_rule)
+        def consume(value: int) -> int:
+            """Return one mapped value.
+
+            Parameters:
+                value: int containing the mapped value.
+
+            Returns:
+                int containing the value.
+            """
+
+            return value
+
+        source = produce()
+        if source_failed:
+            fail_upstream() >> source
+
+        if grouped:
+
+            @task_group
+            def group(value: int) -> None:
+                """Create a grouped consumer.
+
+                Parameters:
+                    value: int containing the mapped value.
+                """
+
+                consume(value)
+
+            group.expand(value=source)
+        else:
+            consume.expand(value=source)
+
+    result = dag_maker.run()
+    task_id = "group.consume" if grouped else "consume"
+    if source_failed:
+        assert str(result.states["produce"]) == "upstream_failed"
+    assert str(result.states[task_id]) == ("upstream_failed" if source_failed else "skipped")
+    assert result.success is not source_failed
+
+
+@pytest.mark.db_test
 def test_complete_taskflow_dag_reaches_success(dag_maker: DagMaker) -> None:
     """Execute all task instances through `dag_maker.run` and finish the DagRun."""
 

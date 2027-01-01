@@ -1477,6 +1477,19 @@ def _resolve_symbol(module_name: str, symbol_name: str, installed_version: str) 
         )
 
 
+def _dag_serializer_name(release: tuple[int, int, int]) -> str:
+    """Select the Airflow serializer class for a parsed release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the parsed Airflow release.
+
+    Returns:
+        str naming the serializer class in ``serialized_objects``.
+    """
+
+    return "SerializedDAG" if release < (3, 2, 0) else "DagSerialization"
+
+
 def _probe_mapping_and_serializer(
     version: str, release: tuple[int, int, int], family: AirflowFamily
 ) -> None:
@@ -1499,14 +1512,16 @@ def _probe_mapping_and_serializer(
     )
     method = "get_closest_mapped_task_group" if v2 else "get_needs_expansion"
     owners = [(operator_module, "AbstractOperator", method)]
-    if not v2:
+    if v2:
+        owners.append((operator_module, "AbstractOperator", "expand_mapped_task"))
+    else:
         scheduler_module = (
             "airflow.serialization.serialized_objects"
             if release < (3, 2, 0)
             else "airflow.serialization.definitions.baseoperator"
         )
         owners.append((scheduler_module, "SerializedBaseOperator", method))
-    serializer = "SerializedDAG" if release < (3, 2, 0) else "DagSerialization"
+    serializer = _dag_serializer_name(release)
     owners.extend(
         ("airflow.serialization.serialized_objects", serializer, name)
         for name in ("serialize_dag", "deserialize_dag")

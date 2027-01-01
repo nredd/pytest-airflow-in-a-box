@@ -221,6 +221,7 @@ def _fake_v2_modules() -> dict[str, SimpleNamespace]:
         (),
         {
             "get_closest_mapped_task_group": _callable_symbol,
+            "expand_mapped_task": _callable_symbol,
             "serialize_dag": _callable_symbol,
             "deserialize_dag": _callable_symbol,
         },
@@ -330,6 +331,14 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
             "airflow.models.abstractoperator",
             "AbstractOperator",
             "get_closest_mapped_task_group",
+        ),
+        (
+            "2.7.3",
+            (2, 7, 3),
+            AirflowFamily.V2,
+            "airflow.models.abstractoperator",
+            "AbstractOperator",
+            "expand_mapped_task",
         ),
         (
             "3.1.0",

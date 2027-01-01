@@ -219,9 +219,11 @@ def test_public_runner_rejects_unrestorable_sigterm(monkeypatch: pytest.MonkeyPa
         monkeypatch: pytest.MonkeyPatch simulating a handler installed outside Python.
     """
 
+    operator = HookOrderOperator(task_id="native")
     monkeypatch.setattr(signal, "getsignal", lambda _sig: None)
     with pytest.raises(RuntimeError, match="Cannot restore a SIGTERM handler"):
-        run_task_in_process(HookOrderOperator(task_id="native"), dag_id="native_handler")
+        run_task_in_process(operator, dag_id="native_handler")
+    assert not operator.has_dag()
 
 
 @pytest.mark.requires_airflow3
@@ -252,6 +254,23 @@ def test_public_runner_preserves_sdk_thread_failure(monkeypatch: pytest.MonkeyPa
         pool.submit(
             run_task_in_process, HookOrderOperator(task_id="thread"), dag_id="thread_runner"
         ).result()
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_preserves_unchanged_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave an unchanged SIGTERM handler alone after a successful SDK run.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the SDK runner.
+    """
+    runner = import_module("airflow.sdk.execution_time.task_runner")
+    previous = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(runner, "run", lambda *_args: (TaskInstanceState.SUCCESS, None, None))
+    result = run_task_in_process(
+        HookOrderOperator(task_id="unchanged"), dag_id="unchanged_handler", run_callbacks=False
+    )
+    assert result.state == TaskInstanceState.SUCCESS
+    assert signal.getsignal(signal.SIGTERM) == previous
 
 
 @pytest.mark.requires_airflow3

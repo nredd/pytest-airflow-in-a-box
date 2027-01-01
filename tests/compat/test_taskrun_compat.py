@@ -1212,6 +1212,7 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
         raise AssertionError("unexpandable placeholders must not run")
 
     monkeypatch.setattr(taskrun, "_try_expand_mapped_task", lambda *_args: False)
+    monkeypatch.setattr(taskrun, "dependencies_met", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(taskrun, "run_task_instance", fail_run)
 
     result = execute_dag_run(dag_run, dag, session=session)

@@ -557,6 +557,9 @@ def run_task_in_process(
         RuntimeError: A non-Python SIGTERM handler cannot be restored safely.
     """
 
+    if signal.getsignal(signal.SIGTERM) is None:
+        raise RuntimeError("Cannot restore a SIGTERM handler not installed by Python")
+
     task_runner, runtime_ti = _build_runtime_task_instance(
         task,
         dag_id=dag_id,
@@ -575,8 +578,6 @@ def run_task_in_process(
         context = runtime_ti.get_template_context()
         log = structlog.get_logger("painbox.run_task")
         previous_sigterm = signal.getsignal(signal.SIGTERM)
-        if previous_sigterm is None:
-            raise RuntimeError("Cannot restore a SIGTERM handler not installed by Python")
         try:
             state, msg, error = task_runner.run(runtime_ti, context, log)
             if run_callbacks:

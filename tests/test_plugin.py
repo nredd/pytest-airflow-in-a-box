@@ -47,6 +47,56 @@ def test_smoke_collection_count_includes_deselected_items(pytester: pytest.Pytes
     assert "7 deselected / 0 selected" in output
 
 
+@pytest.mark.parametrize(("keyword", "selected"), [("nomatch", 0), ("schedule_sanity", 1)])
+def test_smoke_collectors_emit_normal_hooks(
+    pytester: pytest.Pytester, keyword: str, selected: int
+) -> None:
+    """Report catalog and file items through pytest's collector and item hooks.
+
+    Parameters:
+        pytester: pytest.Pytester running a consumer suite.
+        keyword: str selecting all or part of the catalog.
+        selected: int containing the expected final selected count.
+    """
+
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "example.py").write_text("", encoding="utf-8")
+    pytester.makepyfile("def test_regular(): pass")
+    pytester.makeconftest("""
+import json
+from pathlib import Path
+items, reports = [], []
+def pytest_itemcollected(item):
+    items.append(item.nodeid)
+def pytest_collectreport(report):
+    reports.append(report.nodeid)
+def pytest_sessionfinish(session):
+    Path("events.json").write_text(json.dumps({"items": items, "reports": reports,
+                                              "selected": session.testscollected}))
+""")
+    result = pytester.runpytest_subprocess(
+        "--collect-only",
+        "--airflow-smoke",
+        "--dag-folder",
+        str(dag_folder),
+        "--airflow-record",
+        "record.json",
+        "-m",
+        "smoke",
+        "-k",
+        keyword,
+    )
+    assert result.ret == (pytest.ExitCode.OK if selected else pytest.ExitCode.NO_TESTS_COLLECTED)
+    events = json.loads((pytester.path / "events.json").read_text(encoding="utf-8"))
+    assert events["selected"] == selected
+    assert any(node.endswith("::smoke::dag-import") for node in events["items"])
+    assert any(node.endswith("::smoke::test_schedule_sanity") for node in events["items"])
+    assert any(node.endswith("example.py::smoke") for node in events["reports"])
+    assert any(node.endswith("smoke.py::smoke") for node in events["reports"])
+    assert "painbox-smoke" not in events["reports"]
+
+
 def test_database_incompatibility_renders_as_usage_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

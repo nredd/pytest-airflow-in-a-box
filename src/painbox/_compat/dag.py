@@ -20,6 +20,7 @@ from painbox._compat.capabilities import (
     AirflowFamily,
     MappedExpansion,
     TaskInstanceStorage,
+    _dag_serializer_name,
     resolve_capabilities,
 )
 from painbox._compat.components import _is_timetable
@@ -558,7 +559,7 @@ def _get_dag_serializer() -> Any:
 
     release = resolve_capabilities().release
     module = import_module("airflow.serialization.serialized_objects")
-    return module.SerializedDAG if release < (3, 2, 0) else module.DagSerialization
+    return getattr(module, _dag_serializer_name(release))
 
 
 def time_restriction_type() -> Any:
