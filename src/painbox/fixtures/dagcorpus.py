@@ -61,7 +61,7 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
     Dynamic fixture requests also receive a fully serialized corpus, though they are not
     visible to the collection-time co-location scan, nor to the catalog's decision to skip
     serialization: after the catalog built an unserialized corpus, the first dynamic request
-    parses the Dag folder again.
+    serializes it on demand.
 
     Parameters:
         request: pytest.FixtureRequest used to reach the session-scoped corpus cache.
