@@ -38,6 +38,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import signal
 from collections.abc import Generator
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -553,6 +554,7 @@ def run_task_in_process(
             ``dag_id`` conflicts with the synthetic Dag a prior call already
             bound to the task.
         AirflowCompatibilityError: The installed Airflow interface is unsupported.
+        RuntimeError: A non-Python SIGTERM handler cannot be restored safely.
     """
 
     task_runner, runtime_ti = _build_runtime_task_instance(
@@ -572,9 +574,16 @@ def run_task_in_process(
     with _installed_supervisor_comms(task_runner, comms) as active_comms:
         context = runtime_ti.get_template_context()
         log = structlog.get_logger("painbox.run_task")
-        state, msg, error = task_runner.run(runtime_ti, context, log)
-        if run_callbacks:
-            task_runner.finalize(runtime_ti, state, context, log, error)
+        previous_sigterm = signal.getsignal(signal.SIGTERM)
+        if previous_sigterm is None:
+            raise RuntimeError("Cannot restore a SIGTERM handler not installed by Python")
+        try:
+            state, msg, error = task_runner.run(runtime_ti, context, log)
+            if run_callbacks:
+                task_runner.finalize(runtime_ti, state, context, log, error)
+        finally:
+            if signal.getsignal(signal.SIGTERM) != previous_sigterm:
+                signal.signal(signal.SIGTERM, previous_sigterm)
 
     return InProcessRunResult(
         state=state,

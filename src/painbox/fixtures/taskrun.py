@@ -14,74 +14,14 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from painbox._compat.capabilities import require_v3
-from painbox._compat.in_process import (
-    DEFAULT_RUN_ID,
-    FakeSupervisorComms,
-    bound_dag_or_none,
-    run_task_in_process,
-)
+from painbox._compat.in_process import DEFAULT_RUN_ID, bound_dag_or_none
 from painbox.fixtures.dag import _default_dag_id
+from painbox.taskinstance import run_task_in_process as _run_task
 
 if TYPE_CHECKING:
     from datetime import datetime
 
     from painbox.types import RunTask, TaskRunResult
-
-
-def _run_task(
-    task: Any,
-    *,
-    dag_id: str | None = None,
-    fileloc: str | None = None,
-    run_id: str = DEFAULT_RUN_ID,
-    logical_date: datetime | None = None,
-    params: dict[str, Any] | None = None,
-    xcoms: dict[str, Any] | None = None,
-    variables: dict[str, str] | None = None,
-    connections: dict[str, dict[str, Any]] | None = None,
-    map_index: int = -1,
-    try_number: int = 1,
-    run_callbacks: bool = False,
-) -> TaskRunResult:
-    """Execute one operator in process with seeded fake supervisor state.
-
-    Parameters:
-        task: Any containing the Airflow operator or bound TaskFlow task.
-        dag_id: str | None overriding the Dag identifier and naming the
-            synthetic Dag auto-bound in place to an unbound task, or ``None``
-            to read it from the task's bound Dag.
-        fileloc: str | None naming the consumer test module, stamped on the
-            synthetic Dag so ``template_ext`` files resolve next to the test,
-            or ``None`` to keep Airflow's own default.
-        run_id: str identifying the synthetic manual run.
-        logical_date: datetime | None pinning the run's logical date.
-        params: dict[str, Any] | None overriding declared Dag params.
-        xcoms: dict[str, Any] | None seeding XCom values by key.
-        variables: dict[str, str] | None seeding Variable values by key.
-        connections: dict[str, dict[str, Any]] | None seeding connection
-            fields by connection id.
-        map_index: int selecting the mapped task index.
-        try_number: int selecting the synthetic task attempt number.
-        run_callbacks: bool dispatching task callbacks and listeners after
-            execution.
-
-    Returns:
-        TaskRunResult containing terminal state, error, and XCom values.
-    """
-
-    comms = FakeSupervisorComms(xcoms=xcoms, variables=variables, connections=connections)
-    return run_task_in_process(
-        task,
-        dag_id=dag_id,
-        fileloc=fileloc,
-        run_id=run_id,
-        logical_date=logical_date,
-        params=params,
-        comms=comms,
-        map_index=map_index,
-        try_number=try_number,
-        run_callbacks=run_callbacks,
-    )
 
 
 @pytest.fixture

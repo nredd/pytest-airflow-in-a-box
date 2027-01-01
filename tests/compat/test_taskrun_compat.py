@@ -1029,6 +1029,9 @@ def _execution_dag(*tasks: SimpleNamespace) -> SimpleNamespace:
         types.SimpleNamespace exposing ``topological_sort`` and ``get_task``.
     """
 
+    for task in tasks:
+        task.get_needs_expansion = lambda: False
+        task.get_closest_mapped_task_group = lambda: None
     by_id = {task.task_id: task for task in tasks}
     return SimpleNamespace(
         dag_id="execute_dag",

@@ -14,6 +14,7 @@ import signal
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from importlib import import_module
 from pathlib import Path
 from textwrap import dedent
@@ -24,6 +25,7 @@ from airflow.models.renderedtifields import RenderedTaskInstanceFields
 from airflow.utils.state import TaskInstanceState
 
 from painbox.matchers import rendered
+from painbox.taskinstance import run_task_in_process
 from painbox.types import DagMaker, RenderTask, RunTask
 
 pytestmark = pytest.mark.compat
@@ -57,10 +59,10 @@ from painbox.taskinstance import run_task_in_process
 
 ready, killed, result = map(Path, sys.argv[1:])
 class Operator(BaseOperator):
-    def execute(self, context):
+    def execute(self, context: object) -> None:
         ready.touch()
         signal.pause()
-    def on_kill(self):
+    def on_kill(self) -> None:
         killed.touch()
         raise RuntimeError("terminated")
 
@@ -156,6 +158,138 @@ class SkipOperator(BaseOperator):
     def execute(self, context: Any) -> None:
         del context
         raise AirflowSkipException("not applicable")
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_accepts_seeded_variables() -> None:
+    """Use public seeding arguments without a fixture or private imports."""
+
+    Variable = _resolve("airflow.sdk", "airflow.models").Variable
+
+    class VariableOperator(BaseOperator):
+        """Read one seeded Variable."""
+
+        def execute(self, context: Any) -> str:
+            """Return the seeded value.
+
+            Parameters:
+                context: Any containing task context.
+
+            Returns:
+                str containing the Variable value.
+            """
+
+            del context
+            return str(Variable.get("message"))
+
+    result = run_task_in_process(
+        VariableOperator(task_id="read"), dag_id="public_seed", variables={"message": "hello"}
+    )
+    assert result.xcoms["return_value"] == "hello"
+
+
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("fails", [False, True])
+def test_public_runner_restores_sigterm_handler(fails: bool) -> None:
+    """Restore the caller's SIGTERM handler after successful and failed tasks.
+
+    Parameters:
+        fails: bool selecting an operator that raises during execution.
+    """
+
+    previous = signal.getsignal(signal.SIGTERM)
+    operator = (
+        RaiseOperator(task_id="fail", airflow_error=False)
+        if fails
+        else HookOrderOperator(task_id="success")
+    )
+    try:
+        result = run_task_in_process(operator, dag_id=f"signal_restore_{fails}")
+        assert result.state == (TaskInstanceState.FAILED if fails else TaskInstanceState.SUCCESS)
+        assert signal.getsignal(signal.SIGTERM) == previous
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_rejects_unrestorable_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Refuse to overwrite a native handler Python cannot restore.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch simulating a handler installed outside Python.
+    """
+
+    monkeypatch.setattr(signal, "getsignal", lambda _sig: None)
+    with pytest.raises(RuntimeError, match="Cannot restore a SIGTERM handler"):
+        run_task_in_process(HookOrderOperator(task_id="native"), dag_id="native_handler")
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_preserves_sdk_thread_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Propagate an SDK error without trying to install a handler from a worker thread.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the simulated SDK runner.
+    """
+
+    def fail(*_args: Any) -> None:
+        """Raise as Airflow does when signal registration fails in a worker thread.
+
+        Parameters:
+            *_args: Any containing SDK runner arguments.
+
+        Raises:
+            ValueError: The simulated signal registration failure.
+        """
+
+        raise ValueError("signal registration failed")
+
+    monkeypatch.setattr(import_module("airflow.sdk.execution_time.task_runner"), "run", fail)
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        pytest.raises(ValueError, match="signal registration failed"),
+    ):
+        pool.submit(
+            run_task_in_process, HookOrderOperator(task_id="thread"), dag_id="thread_runner"
+        ).result()
+
+
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("installs_handler", [False, True])
+def test_public_runner_restores_sigterm_after_runner_error(
+    monkeypatch: pytest.MonkeyPatch, installs_handler: bool
+) -> None:
+    """Preserve the handler even when the SDK runner itself raises.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing a failing SDK runner.
+        installs_handler: bool indicating whether the SDK changed the handler first.
+    """
+
+    runner = import_module("airflow.sdk.execution_time.task_runner")
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def fail(*_args: Any) -> None:
+        """Optionally install a handler and raise before returning a result.
+
+        Parameters:
+            *_args: Any containing SDK runner arguments.
+
+        Raises:
+            RuntimeError: The simulated SDK failure.
+        """
+
+        if installs_handler:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise RuntimeError("runner failed")
+
+    monkeypatch.setattr(runner, "run", fail)
+    try:
+        with pytest.raises(RuntimeError, match="runner failed"):
+            run_task_in_process(HookOrderOperator(task_id="error"), dag_id="runner_error")
+        assert signal.getsignal(signal.SIGTERM) == previous
+    finally:
+        signal.signal(signal.SIGTERM, previous)
 
 
 @pytest.mark.db_test

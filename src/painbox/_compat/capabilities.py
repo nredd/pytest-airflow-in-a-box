@@ -1477,6 +1477,49 @@ def _resolve_symbol(module_name: str, symbol_name: str, installed_version: str) 
         )
 
 
+def _probe_mapping_and_serializer(
+    version: str, release: tuple[int, int, int], family: AirflowFamily
+) -> None:
+    """Require the mapping and serializer methods used by Dag execution.
+
+    Parameters:
+        version: str reported by package metadata.
+        release: tuple[int, int, int] containing the parsed release.
+        family: AirflowFamily identifying the installed family.
+
+    Raises:
+        AirflowCompatibilityError: A required method is absent or not callable.
+    """
+
+    v2 = family is AirflowFamily.V2
+    operator_module = (
+        "airflow.models.abstractoperator"
+        if v2
+        else "airflow.sdk.definitions._internal.abstractoperator"
+    )
+    method = "get_closest_mapped_task_group" if v2 else "get_needs_expansion"
+    owners = [(operator_module, "AbstractOperator", method)]
+    if not v2:
+        scheduler_module = (
+            "airflow.serialization.serialized_objects"
+            if release < (3, 2, 0)
+            else "airflow.serialization.definitions.baseoperator"
+        )
+        owners.append((scheduler_module, "SerializedBaseOperator", method))
+    serializer = "SerializedDAG" if release < (3, 2, 0) else "DagSerialization"
+    owners.extend(
+        ("airflow.serialization.serialized_objects", serializer, name)
+        for name in ("serialize_dag", "deserialize_dag")
+    )
+    for module, symbol, name in owners:
+        owner = _resolve_symbol(module, symbol, version)
+        if not callable(getattr(owner, name, None)):
+            error = TypeError("required method is not callable")
+            _raise_compatibility_error(
+                version, "resolving required Airflow method", f"{module}.{symbol}.{name}", error
+            )
+
+
 def _signature_has_parameter(
     symbol: object, qualified_name: str, parameter: str, version: str
 ) -> bool:
@@ -2017,6 +2060,7 @@ def _resolve_uncached(
 
     if tier is CertificationTier.CERTIFIED:
         _verify_contract(observed, serialized_dag_location, installed_version)
+    _probe_mapping_and_serializer(installed_version, release, family)
     return observed
 
 

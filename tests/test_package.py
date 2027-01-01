@@ -300,6 +300,18 @@ def test_public_surface_is_explicit() -> None:
     )
 
 
+def test_public_in_process_runner_rejects_v2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give direct callers an actionable error rather than importing the absent SDK.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch simulating the Airflow 2.x gate.
+    """
+
+    monkeypatch.setattr(taskinstance, "v2_gate_message", lambda *_args: "Airflow 2.x unsupported")
+    with pytest.raises(_compat.AirflowCompatibilityError, match=r"Airflow 2\.x unsupported"):
+        taskinstance.run_task_in_process(object())
+
+
 def test_pytest_entry_point_loads_plugin() -> None:
     """Publish one loadable pytest entry point."""
     matching = entry_points(group="pytest11", name="painbox")

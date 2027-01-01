@@ -863,7 +863,7 @@ def test_expand_mapped_task_uses_the_operator_method_on_v2(
     assert session.committed is True
 
     calls.clear()
-    unmapped_task: Any = SimpleNamespace(is_mapped=True)
+    unmapped_task: Any = SimpleNamespace(get_closest_mapped_task_group=lambda: None)
     dag_module.expand_mapped_task_instances(unmapped_task, "run-1", fake_session)
 
     assert calls == []
@@ -872,9 +872,22 @@ def test_expand_mapped_task_uses_the_operator_method_on_v2(
         """Expose 2.x's group-based expansion seam on an ordinary operator."""
 
         def get_closest_mapped_task_group(self) -> object:
+            """Return a fake mapped group.
+
+            Returns:
+                object representing a mapped group.
+            """
+
             return object()
 
         def expand_mapped_task(self, run_id: str, session: Any = None) -> None:
+            """Record expansion arguments.
+
+            Parameters:
+                run_id: str identifying the DagRun.
+                session: Any containing the fake session.
+            """
+
             calls.append((run_id, session))
 
     dag_module.expand_mapped_task_instances(FakeGroupedOperator(), "run-2", fake_session)

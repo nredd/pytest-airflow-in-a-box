@@ -856,7 +856,8 @@ def test_mapped_expansion_is_a_noop_for_regular_tasks() -> None:
 
     session: Any = _Session()
 
-    dag_compat.expand_mapped_task_instances(object(), "run", session)
+    task = SimpleNamespace(get_needs_expansion=lambda: False)
+    dag_compat.expand_mapped_task_instances(task, "run", session)
 
     assert session.commits == 0
 

@@ -154,8 +154,19 @@ def _base_modules() -> dict[str, SimpleNamespace]:
         dict[str, types.SimpleNamespace] keyed by private module path.
     """
 
-    generic_class = type("GenericAirflowSymbol", (), {})
+    generic_class = type(
+        "GenericAirflowSymbol",
+        (),
+        {"get_needs_expansion": _callable_symbol},
+    )
+    serialized_operator = type("SerializedOperator", (), {"get_needs_expansion": _callable_symbol})
     return {
+        "airflow.sdk.definitions._internal.abstractoperator": SimpleNamespace(
+            AbstractOperator=generic_class
+        ),
+        "airflow.serialization.definitions.baseoperator": SimpleNamespace(
+            SerializedBaseOperator=serialized_operator
+        ),
         "airflow.sdk": SimpleNamespace(DAG=generic_class),
         "airflow.sdk.definitions.asset": SimpleNamespace(AssetUniqueKey=generic_class),
         "airflow.sdk.timezone": SimpleNamespace(utcnow=_callable_symbol),
@@ -167,6 +178,7 @@ def _base_modules() -> dict[str, SimpleNamespace]:
         "airflow.models.dag_version": SimpleNamespace(DagVersion=generic_class),
         "airflow.models.dagbundle": SimpleNamespace(DagBundleModel=generic_class),
         "airflow.serialization.serialized_objects": SimpleNamespace(
+            SerializedBaseOperator=serialized_operator,
             LazyDeserializedDAG=generic_class,
             encode_timetable=_callable_symbol,
             decode_timetable=_callable_symbol,
@@ -204,8 +216,17 @@ def _fake_v2_modules() -> dict[str, SimpleNamespace]:
         is uniform across all certified releases, so no release parameter exists.
     """
 
-    generic_class = type("GenericAirflowSymbol", (), {})
+    generic_class = type(
+        "GenericAirflowSymbol",
+        (),
+        {
+            "get_closest_mapped_task_group": _callable_symbol,
+            "serialize_dag": _callable_symbol,
+            "deserialize_dag": _callable_symbol,
+        },
+    )
     return {
+        "airflow.models.abstractoperator": SimpleNamespace(AbstractOperator=generic_class),
         "airflow.utils.db": SimpleNamespace(initdb=_callable_symbol),
         "airflow.utils.session": SimpleNamespace(create_session=_callable_symbol),
         "airflow.models.dagrun": SimpleNamespace(DagRun=generic_class),
@@ -246,7 +267,12 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
     modules["airflow.models.taskmap"] = SimpleNamespace(
         TaskMap=SimpleNamespace(expand_mapped_task=_callable_symbol)
     )
-    generic_class = type("GenericGeneratedSymbol", (), {})
+    generic_class = type(
+        "GenericGeneratedSymbol",
+        (),
+        {"serialize_dag": _callable_symbol, "deserialize_dag": _callable_symbol},
+    )
+    modules["airflow.serialization.serialized_objects"].DagSerialization = generic_class
     generated_fields = ("queue",) if release[:2] == (3, 3) else ()
     modules["airflow.sdk.api.datamodels._generated"] = SimpleNamespace(
         DagRun=generic_class,
@@ -292,6 +318,95 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         )
     )
     return modules
+
+
+@pytest.mark.parametrize(
+    ("version", "release", "family", "module", "symbol", "method"),
+    [
+        (
+            "2.7.3",
+            (2, 7, 3),
+            AirflowFamily.V2,
+            "airflow.models.abstractoperator",
+            "AbstractOperator",
+            "get_closest_mapped_task_group",
+        ),
+        (
+            "3.1.0",
+            (3, 1, 0),
+            AirflowFamily.V3,
+            "airflow.sdk.definitions._internal.abstractoperator",
+            "AbstractOperator",
+            "get_needs_expansion",
+        ),
+        (
+            "3.1.0",
+            (3, 1, 0),
+            AirflowFamily.V3,
+            "airflow.serialization.serialized_objects",
+            "SerializedBaseOperator",
+            "get_needs_expansion",
+        ),
+        (
+            "3.2.0",
+            (3, 2, 0),
+            AirflowFamily.V3,
+            "airflow.serialization.definitions.baseoperator",
+            "SerializedBaseOperator",
+            "get_needs_expansion",
+        ),
+        (
+            "2.7.3",
+            (2, 7, 3),
+            AirflowFamily.V2,
+            "airflow.serialization.serialized_objects",
+            "SerializedDAG",
+            "serialize_dag",
+        ),
+        (
+            "3.1.0",
+            (3, 1, 0),
+            AirflowFamily.V3,
+            "airflow.serialization.serialized_objects",
+            "SerializedDAG",
+            "deserialize_dag",
+        ),
+        (
+            "3.2.0",
+            (3, 2, 0),
+            AirflowFamily.V3,
+            "airflow.serialization.serialized_objects",
+            "DagSerialization",
+            "deserialize_dag",
+        ),
+    ],
+)
+def test_mapping_and_serializer_probes_reject_missing_methods(
+    monkeypatch: pytest.MonkeyPatch,
+    version: str,
+    release: tuple[int, int, int],
+    family: AirflowFamily,
+    module: str,
+    symbol: str,
+    method: str,
+) -> None:
+    """Reject missing mapping or serialization methods on every compatibility seam.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake Airflow surface.
+        version: str containing the installed version.
+        release: tuple[int, int, int] containing the parsed release.
+        family: AirflowFamily selecting the fake surface.
+        module: str naming the method's module.
+        symbol: str naming its owner.
+        method: str naming the missing method.
+    """
+
+    modules = _fake_v2_modules() if family is AirflowFamily.V2 else _fake_modules(release)
+    monkeypatch.setattr(getattr(modules[module], symbol), method, None)
+    monkeypatch.setattr(capability_module, "import_module", lambda name: modules[name])
+    with pytest.raises(AirflowCompatibilityError, match=method):
+        capability_module._probe_mapping_and_serializer(version, release, family)
 
 
 def _install_fake_environment(

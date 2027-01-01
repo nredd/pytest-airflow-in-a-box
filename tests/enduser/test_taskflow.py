@@ -199,8 +199,23 @@ def test_mapped_group_expands_plain_tasks(dag_maker: DagMaker, nested: bool) -> 
 
         @task_group
         def group(value: int) -> None:
+            """Create the grouped consumer.
+
+            Parameters:
+                value: int containing the mapped value.
+            """
+
             @task
             def consume(value: int) -> int:
+                """Double a mapped value.
+
+                Parameters:
+                    value: int containing the mapped value.
+
+                Returns:
+                    int containing twice the input.
+                """
+
                 return value * 2
 
             if nested:
@@ -218,33 +233,65 @@ def test_mapped_group_expands_plain_tasks(dag_maker: DagMaker, nested: bool) -> 
 
 
 @pytest.mark.db_test
-def test_mapped_group_expands_upstream_values(dag_maker: DagMaker) -> None:
+@pytest.mark.parametrize("nested", [False, True])
+def test_mapped_group_expands_upstream_values(dag_maker: DagMaker, nested: bool) -> None:
     """Expand plain grouped operators after their upstream XCom is available.
 
     Parameters:
         dag_maker: DagMaker providing the persisted Dag and runner.
+        nested: bool indicating whether the operator is nested in another group.
     """
 
     task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
-    with dag_maker(dag_id="compat_mapped_group_xcom"):
+    TaskGroup = _resolve("airflow.sdk", "airflow.utils.task_group").TaskGroup
+    with dag_maker(dag_id=f"compat_mapped_group_xcom_{nested}"):
 
         @task
         def produce() -> list[int]:
+            """Produce mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
             return [10, 20]
 
         @task_group
         def group(value: int) -> None:
+            """Create the grouped consumer.
+
+            Parameters:
+                value: int containing the mapped value.
+            """
+
             @task
             def consume(value: int) -> int:
+                """Double a mapped value.
+
+                Parameters:
+                    value: int containing the mapped value.
+
+                Returns:
+                    int containing twice the input.
+                """
+
                 return value * 2
 
-            consume(value)
+            if nested:
+                with TaskGroup("inner"):
+                    consume(value)
+            else:
+                consume(value)
 
         group.expand(value=produce())
 
-    result = dag_maker.run()
+    task_id = "group.inner.consume" if nested else "group.consume"
+    dag_run = dag_maker.create_dagrun()
+    instances = dag_run.get_task_instances(session=dag_maker.session)
+    assert [ti.map_index for ti in instances if ti.task_id == task_id] == [-1]
+    result = dag_maker.run(dag_run)
     assert result.success
-    assert result.xcoms["group.consume"] == [20, 40]
+    assert result.xcoms[task_id] == [20, 40]
 
 
 @pytest.mark.db_test

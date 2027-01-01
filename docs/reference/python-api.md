@@ -67,20 +67,24 @@ Frozen dataclass (`eq=False`) representing one executed `DagRun`:
 ## `painbox.dag`
 
 `get_dag_serializer()` returns the installed Airflow release's serializer class, exposing
-`serialize_dag(dag)` and `deserialize_dag(payload)` across Airflow 3.1 and newer.
+`serialize_dag(dag)` and `deserialize_dag(payload)` across the supported Airflow 2.x
+and 3.x compatibility tiers.
 
 ## `painbox.taskinstance`
 
 Direct task-instance, trigger, and Dag-run execution helpers.
 
 `run_task_in_process(task, *, dag_id=None, fileloc=None, run_id="in-process-test",
-logical_date=None, params=None, comms=None, map_index=-1, try_number=1,
-run_callbacks=False)` runs one operator with the Airflow 3 Task SDK without a metadata
-database or pytest fixture. It returns an `InProcessRunResult`, including `state`, `error`,
-`xcoms`, and sent messages. An unbound task is bound in place to a synthetic Dag and needs
-`dag_id`; a bound task keeps its Dag. The helper can be called in a spawned process for
-signal tests. Signal behavior and the outcome depend on Airflow and the operator's
-`on_kill()` implementation; the caller owns process startup, timeouts, and cleanup.
+logical_date=None, params=None, xcoms=None, variables=None, connections=None, map_index=-1,
+try_number=1, run_callbacks=False)` runs one operator with the Airflow 3 Task SDK without a
+metadata database or pytest fixture. It returns a `painbox.types.TaskRunResult`, including
+`state`, `error`, `xcoms`, and sent messages. The optional mappings seed fake supervisor
+state. An unbound task is bound in place to a synthetic Dag and needs `dag_id`; a bound task
+keeps its Dag. The helper can be called in a spawned process for signal tests. Signal behavior
+and the outcome depend on Airflow and the operator's `on_kill()` implementation; the caller
+owns process startup, timeouts, and cleanup. The caller's SIGTERM handler is restored after the
+task returns. A handler not installed by Python cannot be restored, so the helper raises
+`RuntimeError` instead of running the task when one is present.
 
 - `DEFAULT_TRIGGER_TIMEOUT: float = 10.0`
 - `DEFAULT_EXECUTOR_TIMEOUT: float = 300.0`
