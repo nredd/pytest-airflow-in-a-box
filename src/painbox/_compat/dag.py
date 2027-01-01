@@ -1395,15 +1395,19 @@ def task_is_mapped(task: Any) -> bool:
         task: Any containing an authoring or serialized operator.
 
     Returns:
-        bool marking the task as a mapped operator on the installed family.
+        bool marking an operator or its enclosing task group as dynamically mapped.
     """
 
     if _is_v2():
         # 2.x `MappedOperator` predates the `is_mapped` attribute, so an attribute
         # probe is always False there; detect by class instead.
         mapped_module = import_module("airflow.models.mappedoperator")
-        return isinstance(task, mapped_module.MappedOperator)
-    return bool(getattr(task, "is_mapped", False))
+        closest_group = getattr(task, "get_closest_mapped_task_group", None)
+        return isinstance(task, mapped_module.MappedOperator) or bool(
+            closest_group and closest_group() is not None
+        )
+    needs_expansion = getattr(task, "get_needs_expansion", None)
+    return bool(getattr(task, "is_mapped", False)) or bool(needs_expansion and needs_expansion())
 
 
 def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> None:

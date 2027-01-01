@@ -21,6 +21,32 @@ from painbox.fixtures.dagbag import DAG_BAG_XDIST_GROUP
 from painbox.fixtures.dagcorpus import DAG_CORPUS_XDIST_GROUP
 
 
+def test_smoke_collection_count_includes_deselected_items(pytester: pytest.Pytester) -> None:
+    """Keep the collection summary nonnegative when every smoke item is deselected.
+
+    Parameters:
+        pytester: pytest.Pytester running the generated suite in a subprocess.
+    """
+
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    pytester.makepyfile("def test_regular(): pass")
+    result = pytester.runpytest_subprocess(
+        "--collect-only",
+        "--airflow-smoke",
+        "--dag-folder",
+        str(dag_folder),
+        "-m",
+        "smoke",
+        "-k",
+        "does_not_match",
+    )
+    assert result.ret == pytest.ExitCode.NO_TESTS_COLLECTED
+    output = result.stdout.str()
+    assert "-6 selected" not in output
+    assert "7 deselected / 0 selected" in output
+
+
 def test_database_incompatibility_renders_as_usage_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

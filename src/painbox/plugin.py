@@ -452,6 +452,14 @@ def pytest_collection_modifyitems(
 
     smoke_start = len(items)
     smoke.collect_smoke_items(session, config, items)
+    # Pytest's terminal reporter counts items from collection reports, not from
+    # the list amended by this hook. Report the synthetic items before deselection.
+    if len(items) > smoke_start:
+        collected: list[pytest.Item | pytest.Collector] = list(items[smoke_start:])
+        report = pytest.CollectReport(
+            nodeid="painbox-smoke", outcome="passed", longrepr=None, result=collected
+        )
+        config.hook.pytest_collectreport(report=report)
     # `collect_smoke_items` only ever appends (`items.extend(...)`), so the smoke
     # catalog is exactly this tail slice -- captured by id here, before
     # `apply_selection_and_xfail` can deselect some of it, and re-filtered against the

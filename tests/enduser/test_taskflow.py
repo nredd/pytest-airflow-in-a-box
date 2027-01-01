@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
 
+from painbox.dag import get_dag_serializer
 from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
@@ -27,6 +28,16 @@ _resolve = import_module("_authoring")._resolve
 
 DAG = _resolve("airflow.sdk", "airflow.models").DAG
 task = _resolve("airflow.sdk", "airflow.decorators").task
+
+
+def test_public_dag_serializer_round_trip() -> None:
+    """Resolve the installed Airflow serializer through the public interface."""
+
+    with DAG(dag_id="compat_serializer", schedule=None) as dag:
+        pass
+    serializer = get_dag_serializer()
+    restored = serializer.deserialize_dag(serializer.serialize_dag(dag))
+    assert restored.dag_id == dag.dag_id
 
 
 @pytest.mark.db_test
@@ -169,6 +180,71 @@ def test_nested_task_group_ids_survive_persistence(dag_maker: DagMaker) -> None:
 
     assert ti.state == TaskInstanceState.SUCCESS
     assert ti.xcom_pull(task_ids="outer.inner.grouped", session=dag_maker.session) == 42
+
+
+@pytest.mark.db_test
+@pytest.mark.parametrize("nested", [False, True])
+def test_mapped_group_expands_plain_tasks(dag_maker: DagMaker, nested: bool) -> None:
+    """Expand ordinary operators inside mapped groups, including nested groups.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        nested: bool indicating whether the operator is nested in another group.
+    """
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    TaskGroup = _resolve("airflow.sdk", "airflow.utils.task_group").TaskGroup
+
+    with dag_maker(dag_id=f"compat_mapped_group_{nested}"):
+
+        @task_group
+        def group(value: int) -> None:
+            @task
+            def consume(value: int) -> int:
+                return value * 2
+
+            if nested:
+                with TaskGroup("inner"):
+                    consume(value)
+            else:
+                consume(value)
+
+        group.expand(value=[10, 20])
+
+    result = dag_maker.run()
+    task_id = "group.inner.consume" if nested else "group.consume"
+    assert result.success
+    assert result.xcoms == {task_id: [20, 40]}
+
+
+@pytest.mark.db_test
+def test_mapped_group_expands_upstream_values(dag_maker: DagMaker) -> None:
+    """Expand plain grouped operators after their upstream XCom is available.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+    """
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id="compat_mapped_group_xcom"):
+
+        @task
+        def produce() -> list[int]:
+            return [10, 20]
+
+        @task_group
+        def group(value: int) -> None:
+            @task
+            def consume(value: int) -> int:
+                return value * 2
+
+            consume(value)
+
+        group.expand(value=produce())
+
+    result = dag_maker.run()
+    assert result.success
+    assert result.xcoms["group.consume"] == [20, 40]
 
 
 @pytest.mark.db_test

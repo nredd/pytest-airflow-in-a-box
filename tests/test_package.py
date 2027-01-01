@@ -212,6 +212,7 @@ def test_public_surface_is_explicit() -> None:
         "execute_dag_run",
         "execute_dag_run_via_executor",
         "ordered_task_instances",
+        "run_task_in_process",
         "run_task_instance",
         "run_trigger",
     )

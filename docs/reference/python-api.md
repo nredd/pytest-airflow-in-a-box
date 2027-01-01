@@ -64,9 +64,23 @@ Frozen dataclass (`eq=False`) representing one executed `DagRun`:
   - `task_key(task_id: str, map_index: int) -> str`: Returns `task_id` when `map_index < 0`, else `f"{task_id}[{map_index}]"`.
   - `assertrepr_compare(op: str, left: object, right: object) -> list[str] | None`: Hooked via `pytest_assertrepr_compare` to render per-task diffs for failed `DagRunResult == Mapping` assertions.
 
+## `painbox.dag`
+
+`get_dag_serializer()` returns the installed Airflow release's serializer class, exposing
+`serialize_dag(dag)` and `deserialize_dag(payload)` across Airflow 3.1 and newer.
+
 ## `painbox.taskinstance`
 
 Direct task-instance, trigger, and Dag-run execution helpers.
+
+`run_task_in_process(task, *, dag_id=None, fileloc=None, run_id="in-process-test",
+logical_date=None, params=None, comms=None, map_index=-1, try_number=1,
+run_callbacks=False)` runs one operator with the Airflow 3 Task SDK without a metadata
+database or pytest fixture. It returns an `InProcessRunResult`, including `state`, `error`,
+`xcoms`, and sent messages. An unbound task is bound in place to a synthetic Dag and needs
+`dag_id`; a bound task keeps its Dag. The helper can be called in a spawned process for
+signal tests. Signal behavior and the outcome depend on Airflow and the operator's
+`on_kill()` implementation; the caller owns process startup, timeouts, and cleanup.
 
 - `DEFAULT_TRIGGER_TIMEOUT: float = 10.0`
 - `DEFAULT_EXECUTOR_TIMEOUT: float = 300.0`
@@ -105,7 +119,7 @@ execute_dag_run(
 ) -> DagRunResult
 ```
 
-Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion and trigger rules) and returns `DagRunResult`.
+Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion, including plain operators inside mapped task groups, and trigger rules) and returns `DagRunResult`.
 
 ```python
 execute_dag_run_via_executor(

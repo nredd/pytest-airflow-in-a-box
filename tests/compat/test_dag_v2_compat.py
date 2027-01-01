@@ -868,6 +868,21 @@ def test_expand_mapped_task_uses_the_operator_method_on_v2(
 
     assert calls == []
 
+    class FakeGroupedOperator:
+        """Expose 2.x's group-based expansion seam on an ordinary operator."""
+
+        def get_closest_mapped_task_group(self) -> object:
+            return object()
+
+        def expand_mapped_task(self, run_id: str, session: Any = None) -> None:
+            calls.append((run_id, session))
+
+    dag_module.expand_mapped_task_instances(FakeGroupedOperator(), "run-2", fake_session)
+    assert calls == [("run-2", session)]
+    assert not dag_module.task_is_mapped(
+        SimpleNamespace(get_closest_mapped_task_group=lambda: None)
+    )
+
 
 class _FakeV2CleanupSession:
     """Record ORM and core delete traffic for v2 `_cleanup_dag` probes.

@@ -17,6 +17,7 @@ from painbox._compat.executor import (
     ExecutorRunError,
     execute_dag_run_via_executor,
 )
+from painbox._compat.in_process import run_task_in_process
 from painbox._compat.taskrun import (
     DEFAULT_TRIGGER_TIMEOUT,
     DagRunDriveError,
@@ -38,6 +39,7 @@ __all__ = (
     "execute_dag_run",
     "execute_dag_run_via_executor",
     "ordered_task_instances",
+    "run_task_in_process",
     "run_task_instance",
     "run_trigger",
 )

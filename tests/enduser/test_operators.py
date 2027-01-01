@@ -10,8 +10,13 @@ need the Task SDK's `run_task` runner, so they alone carry `requires_airflow3`.
 
 from __future__ import annotations
 
+import signal
+import subprocess
+import sys
+import time
 from importlib import import_module
 from pathlib import Path
+from textwrap import dedent
 from typing import Any, ClassVar
 
 import pytest
@@ -33,6 +38,56 @@ DAG = _authoring.DAG
 BaseOperator = _authoring.BaseOperator
 AirflowException = _resolve_exception("AirflowException")
 AirflowSkipException = _resolve_exception("AirflowSkipException")
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_in_spawned_process_handles_sigterm(tmp_path: Path) -> None:
+    """Run a task in a fresh process and observe its SIGTERM cleanup and failure.
+
+    Parameters:
+        tmp_path: Path holding child-process synchronization files.
+    """
+
+    script = dedent("""
+import signal
+import sys
+from pathlib import Path
+from airflow.sdk import BaseOperator
+from painbox.taskinstance import run_task_in_process
+
+ready, killed, result = map(Path, sys.argv[1:])
+class Operator(BaseOperator):
+    def execute(self, context):
+        ready.touch()
+        signal.pause()
+    def on_kill(self):
+        killed.touch()
+        raise RuntimeError("terminated")
+
+outcome = run_task_in_process(Operator(task_id="signal"), dag_id="signal_test")
+result.write_text(str(outcome.state))
+""")
+    ready, killed, result = (tmp_path / name for name in ("ready", "killed", "result"))
+    process = subprocess.Popen(
+        [sys.executable, "-c", script, str(ready), str(killed), str(result)],
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
+    try:
+        deadline = time.monotonic() + 30
+        while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert ready.exists(), "child did not reach operator execution"
+        process.send_signal(signal.SIGTERM)
+        _, stderr = process.communicate(timeout=30)
+        assert process.returncode == 0, stderr
+        assert killed.exists()
+        assert result.read_text().lower().endswith("failed")
+    finally:
+        if process.poll() is None:
+            process.kill()
+            process.communicate()
 
 
 class ContextOperator(BaseOperator):
