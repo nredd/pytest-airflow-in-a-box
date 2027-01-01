@@ -112,6 +112,8 @@ def test_serialized_dag_json_is_deterministic(dag_corpus):
         assert dag_id in encoded
 ```
 
+Running the catalog without its serialization checks? See [when the corpus is serialized](../reference/fixtures.md#dag_corpus) before requesting `dag_corpus` dynamically.
+
 Treat `dag.serialized` as read-only: it is a plain `dict` shared by reference across every consumer of `dag_corpus` in the same worker process, including the bundled smoke catalog.
 
 ### Dag version inflation checking (Airflow 3.2+)

@@ -70,6 +70,7 @@ from painbox.fixtures.dagbag import (
 from painbox.fixtures.dagcorpus import (
     DAG_CORPUS_FIXTURE_NAME,
     DAG_CORPUS_XDIST_GROUP,
+    requires_dag_corpus,
 )
 from painbox.ini_config import apply_ini_overrides, validate_smoke_conflict
 from painbox.isolated import (
@@ -478,20 +479,6 @@ def _requires_dag_bag(item: pytest.Item) -> bool:
     return DAG_BAG_FIXTURE_NAME in fixturenames
 
 
-def _requires_dag_corpus(item: pytest.Item) -> bool:
-    """Report whether one collected test consumes the `dag_corpus` fixture.
-
-    Parameters:
-        item: pytest.Item inspected for `dag_corpus` fixture usage.
-
-    Returns:
-        bool reporting whether the item requires `dag_corpus`.
-    """
-
-    fixturenames: tuple[str, ...] = tuple(getattr(item, "fixturenames", ()))
-    return DAG_CORPUS_FIXTURE_NAME in fixturenames
-
-
 def _survives_markexpr(item: pytest.Item, config: pytest.Config) -> bool:
     """Predict whether an active `-m` expression would keep one item selected.
 
@@ -717,13 +704,13 @@ def _colocate_dag_corpus_consumers(
         must never both claim the same smoke item.
     """
 
-    corpus_requested = any(_requires_dag_corpus(item) for item in items)
+    corpus_requested = any(requires_dag_corpus(item) for item in items)
     if not corpus_requested or not _loadgroup_dist_active(config):
         return False
     consumers: list[pytest.Item] = []
     disqualifications: list[str] = []
     for item in items:
-        if not _requires_dag_corpus(item):
+        if not requires_dag_corpus(item):
             continue
         reason = _anchor_disqualification(item, config)
         if reason is None:

@@ -624,6 +624,30 @@ def test_serialized_dag_cache_maps_the_corpus_once_per_session(
     assert first["fine"].payload() == {"dag_id": "fine"}
 
 
+@pytest.mark.parametrize(
+    ("fixturenames", "expected"),
+    [((), "metadata"), (("dag_corpus",), "serialized")],
+)
+def test_smoke_context_serializes_for_a_corpus_consumer(
+    monkeypatch: pytest.MonkeyPatch, fixturenames: tuple[str, ...], expected: str
+) -> None:
+    """Pick the serialized corpus for a selected `dag_corpus` consumer (issue #444).
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing both corpus lookups.
+        fixturenames: tuple[str, ...] containing one collected test's fixtures.
+        expected: str naming the lookup the context must use.
+    """
+
+    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: "serialized")
+    monkeypatch.setattr(smoke, "_get_metadata_corpus", lambda _session, _config: "metadata")
+    session: Any = SimpleNamespace(
+        stash=pytest.Stash(), items=[SimpleNamespace(fixturenames=fixturenames), object()]
+    )
+
+    assert smoke.SmokeContext(session=session, config=_config()).corpus == expected
+
+
 def test_corpus_timeout_scales_with_file_count(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -1621,10 +1645,10 @@ def test_smoke_disable_drops_one_item_but_keeps_serializing(pytester: pytest.Pyt
     result.stdout.fnmatch_lines(["*Serialized Dag*"])
 
 
-def test_smoke_disable_every_serialization_item_still_serializes(
+def test_smoke_disable_every_serialization_item_skips_serialization(
     pytester: pytest.Pytester,
 ) -> None:
-    """Always serialize the shared corpus even when no smoke item needs it.
+    """Skip serialization when nothing collected reads it (issue #444).
 
     Parameters:
         pytester: pytest.Pytester running the smoke catalog.
@@ -1646,8 +1670,25 @@ def test_smoke_disable_every_serialization_item_still_serializes(
     result.assert_outcomes(passed=4)
     assert "::smoke::test_dag_serialization_roundtrip" not in result.stdout.str()
     assert "::smoke::test_schedule_sanity" not in result.stdout.str()
-    assert "Serialized Dag" in result.stdout.str()
-    assert "Serializing a deterministic sample" not in result.stdout.str()
+    assert "Serialized Dag" not in result.stdout.str()
+
+
+def test_selecting_no_serialization_check_skips_serialization(pytester: pytest.Pytester) -> None:
+    """Skip serialization when `-k` deselects every check that reads it (issue #444).
+
+    Parameters:
+        pytester: pytest.Pytester running one metadata-only check.
+    """
+
+    _write_dags(pytester, valid=VALID_DAG)
+    pytester.makeini("[pytest]\nairflow_smoke = true\n")
+
+    result = pytester.runpytest_subprocess(
+        "-q", "--dag-folder=dags", "-k", "test_dag_bag_integrity", "--log-cli-level=INFO"
+    )
+
+    result.assert_outcomes(passed=1, deselected=5)
+    assert "Serialized Dag" not in result.stdout.str()
 
 
 def test_smoke_disable_drops_every_non_serialization_item(pytester: pytest.Pytester) -> None:
@@ -2381,6 +2422,7 @@ def test_smoke_check_keeps_its_positional_field_order() -> None:
         "enable",
         "marks",
         "run",
+        "reads_serialized",
     ]
 
 

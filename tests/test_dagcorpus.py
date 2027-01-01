@@ -575,7 +575,7 @@ def test_dag_corpus_is_built_once_and_cached_per_process(
     monkeypatch.setattr(
         dagcorpus,
         "_build_dag_corpus",
-        lambda _session, config: (builds.append(config), corpus)[1],
+        lambda _session, config, **_kwargs: (builds.append(config), corpus)[1],
     )
     first_session: Any = SimpleNamespace(stash=pytest.Stash())
 
@@ -588,6 +588,329 @@ def test_dag_corpus_is_built_once_and_cached_per_process(
     assert builds == [config]
     assert loaded == corpus
     assert loaded is not corpus
+
+
+def test_dag_corpus_build_without_serialization_never_resolves_the_serializer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Build every metadata field while leaving each Dag unserialized (issue #444).
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+    """
+
+    dag = SimpleNamespace(
+        tags={"team-a"},
+        tasks=[_task("only")],
+        timetable=SimpleNamespace(can_be_scheduled=True),
+    )
+    dag_bag = SimpleNamespace(dags={"only": dag}, import_errors={}, dagbag_stats=[])
+    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
+    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
+    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
+    monkeypatch.setattr(
+        "painbox.dagcorpus._get_dag_serializer",
+        lambda: pytest.fail("the serializer must not be resolved"),
+    )
+
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+    corpus = dagcorpus._build_dag_corpus(session, _config(parse_timeout="1"), serialize=False)
+
+    built = corpus.dags["only"]
+    assert built.tags == frozenset({"team-a"})
+    assert built.tasks[0].task_id == "only"
+    assert built.serialized is None
+    assert built.serialization_error is None
+    assert built.serialization_seconds == 0.0
+
+
+def _counting_builder(builds: list[bool]) -> Any:
+    """Create a corpus builder double recording each requested `serialize` flag.
+
+    Parameters:
+        builds: list[bool] receiving one flag per build.
+
+    Returns:
+        Any containing the replacement for `dagcorpus._build_dag_corpus`.
+    """
+
+    def build(_session: object, _config: object, *, serialize: bool) -> dagcorpus.DagCorpus:
+        """Record one build and return a sample corpus.
+
+        Parameters:
+            _session: object, unused.
+            _config: object, unused.
+            serialize: bool containing the requested serialization flag.
+
+        Returns:
+            painbox.dagcorpus.DagCorpus containing one Dag.
+        """
+        builds.append(serialize)
+        return _sample_corpus()
+
+    return build
+
+
+def test_metadata_corpus_never_satisfies_a_serialized_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Rebuild for `get_dag_corpus`, in this process or another, after a metadata build.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    builds: list[bool] = []
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
+    )
+    monkeypatch.setattr(dagcorpus, "_build_dag_corpus", _counting_builder(builds))
+    config = _config()
+    first: Any = SimpleNamespace(stash=pytest.Stash())
+    second: Any = SimpleNamespace(stash=pytest.Stash())
+    third: Any = SimpleNamespace(stash=pytest.Stash())
+
+    metadata = dagcorpus._get_metadata_corpus(first, config)
+    assert dagcorpus._get_metadata_corpus(first, config) is metadata
+    dagcorpus._get_metadata_corpus(second, config)
+    assert builds == [False]
+
+    serialized = dagcorpus.get_dag_corpus(first, config)
+    assert builds == [False, True]
+    assert dagcorpus._get_metadata_corpus(first, config) is serialized
+
+    dagcorpus.get_dag_corpus(second, config)
+    dagcorpus._get_metadata_corpus(third, config)
+    assert builds == [False, True]
+
+
+def _live_parse(monkeypatch: pytest.MonkeyPatch, root: Path) -> list[Path]:
+    """Replace the parse with one live Dag, recording each parse.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and run root.
+        root: pathlib.Path containing the shared artifacts.
+
+    Returns:
+        list[pathlib.Path] receiving one Dag folder per parse.
+    """
+
+    parses: list[Path] = []
+    dag = SimpleNamespace(tags=set(), tasks=[], timetable=SimpleNamespace(can_be_scheduled=True))
+    dag_bag = SimpleNamespace(dags={"only": dag}, import_errors={}, dagbag_stats=[])
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=root)
+    )
+    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
+    monkeypatch.setattr(
+        dagcorpus, "build_dag_bag", lambda folder, **_kwargs: (parses.append(folder), dag_bag)[1]
+    )
+    monkeypatch.setattr(dagcorpus, "parse_time_comms", lambda _config: None)
+    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
+    return parses
+
+
+def _serializer(outcome: Exception | None = None) -> Any:
+    """Create a serializer lookup that succeeds, or fails per Dag.
+
+    Parameters:
+        outcome: Exception | None to raise from `serialize_dag`.
+
+    Returns:
+        Any containing the replacement for `dagcorpus._get_dag_serializer`.
+    """
+
+    def serialize_dag(_dag: object) -> dict[str, Any]:
+        """Serialize or fail.
+
+        Parameters:
+            _dag: object, unused.
+
+        Returns:
+            dict[str, Any] containing the serialized Dag.
+
+        Raises:
+            Exception: The configured outcome.
+        """
+        if outcome is not None:
+            raise outcome
+        return {"dag_id": "only"}
+
+    return lambda: SimpleNamespace(serialize_dag=serialize_dag)
+
+
+@pytest.mark.parametrize("outcome", [None, ValueError("cannot serialize")], ids=["ok", "fails"])
+def test_serialization_on_demand_reuses_and_releases_the_parse(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, outcome: Exception | None
+) -> None:
+    """Serialize a metadata build from its own parse, then drop the live objects.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+        tmp_path: pathlib.Path containing the shared artifacts.
+        outcome: Exception | None raised by the serializer for the Dag.
+    """
+
+    parses = _live_parse(monkeypatch, tmp_path)
+    monkeypatch.setattr(dagcorpus, "_get_dag_serializer", _serializer(outcome))
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+
+    dagcorpus._get_metadata_corpus(session, _config())
+    assert dagcorpus._PARSE_KEY in session.stash
+    corpus = dagcorpus.get_dag_corpus(session, _config())
+
+    assert len(parses) == 1
+    assert dagcorpus._PARSE_KEY not in session.stash
+    assert corpus.dags["only"].serialized == (None if outcome else {"dag_id": "only"})
+    assert corpus.dags["only"].serialization_error == (str(outcome) if outcome else None)
+
+
+def test_serialization_on_demand_retries_without_reparsing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keep the parse when building the serialized corpus raises.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    parses = _live_parse(monkeypatch, tmp_path)
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+    dagcorpus._get_metadata_corpus(session, _config())
+
+    def broken() -> Any:
+        """Fail to resolve the serializer.
+
+        Raises:
+            RuntimeError: Always.
+        """
+        raise RuntimeError("no serializer")
+
+    monkeypatch.setattr(dagcorpus, "_get_dag_serializer", broken)
+    with pytest.raises(RuntimeError, match="no serializer"):
+        dagcorpus.get_dag_corpus(session, _config())
+    monkeypatch.setattr(dagcorpus, "_get_dag_serializer", _serializer())
+
+    assert dagcorpus.get_dag_corpus(session, _config()).dags["only"].serialized
+    assert len(parses) == 1
+
+
+def test_another_workers_serialized_corpus_releases_the_kept_parse(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Load a serialized corpus another worker published, dropping the live objects.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    parses = _live_parse(monkeypatch, tmp_path)
+    monkeypatch.setattr(dagcorpus, "_get_dag_serializer", _serializer())
+    producer: Any = SimpleNamespace(stash=pytest.Stash())
+    other: Any = SimpleNamespace(stash=pytest.Stash())
+
+    dagcorpus._get_metadata_corpus(producer, _config())
+    dagcorpus.get_dag_corpus(other, _config())
+    assert len(parses) == 2
+    assert dagcorpus._PARSE_KEY in producer.stash
+    assert dagcorpus._PARSE_KEY not in other.stash
+
+    assert dagcorpus.get_dag_corpus(producer, _config()).dags["only"].serialized
+    assert len(parses) == 2
+    assert dagcorpus._PARSE_KEY not in producer.stash
+
+
+def _publish_metadata_then_serialize(
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    metadata: dagcorpus.DagCorpus,
+    reparse: dagcorpus.DagCorpus,
+) -> dagcorpus.DagCorpus:
+    """Publish one metadata corpus, then serialize in a session without its parse.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        root: pathlib.Path containing the shared artifacts.
+        metadata: painbox.dagcorpus.DagCorpus built by the producer.
+        reparse: painbox.dagcorpus.DagCorpus built by the other worker.
+
+    Returns:
+        painbox.dagcorpus.DagCorpus the other worker receives.
+    """
+
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=root)
+    )
+    monkeypatch.setattr(
+        dagcorpus,
+        "_build_dag_corpus",
+        lambda _session, _config, *, serialize: reparse if serialize else metadata,
+    )
+    producer: Any = SimpleNamespace(stash=pytest.Stash())
+    other: Any = SimpleNamespace(stash=pytest.Stash())
+    dagcorpus._get_metadata_corpus(producer, _config())
+    return dagcorpus.get_dag_corpus(other, _config())
+
+
+def test_second_parse_supplies_only_serialization_results(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keep the metadata snapshot's observations and take the reparse's serialization.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    sample = _sample_corpus()
+    metadata = dataclasses.replace(
+        sample,
+        dags=MappingProxyType(
+            {
+                "sample": dataclasses.replace(
+                    sample.dags["sample"],
+                    serialized=None,
+                    serialization_error=None,
+                    serialization_seconds=0.0,
+                )
+            }
+        ),
+    )
+    reparse = dataclasses.replace(
+        sample,
+        dags=MappingProxyType(
+            {"sample": dataclasses.replace(sample.dags["sample"], tags=frozenset({"later"}))}
+        ),
+        import_errors=MappingProxyType({}),
+        dagbag_stats=(),
+        runtime_lookups=(),
+    )
+
+    corpus = _publish_metadata_then_serialize(monkeypatch, tmp_path, metadata, reparse)
+
+    assert corpus == sample
+
+
+def test_second_parse_with_other_dags_publishes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Name the missing and extra Dags instead of publishing a different corpus.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    sample = _sample_corpus()
+    reparse = dataclasses.replace(sample, dags=MappingProxyType({"other": sample.dags["sample"]}))
+
+    with pytest.raises(pytest.UsageError, match=r"missing \['sample'\].*extra \['other'\]"):
+        _publish_metadata_then_serialize(monkeypatch, tmp_path, sample, reparse)
+
+    assert not (tmp_path / dagcorpus.DAG_CORPUS_ARTIFACT_NAME).exists()
 
 
 def test_dags_under_filters_by_subdirectory(tmp_path: Path) -> None:

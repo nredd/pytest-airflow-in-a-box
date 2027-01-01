@@ -40,10 +40,12 @@ from painbox.antipatterns import (
 from painbox.dagcorpus import (
     CorpusDag,
     DagCorpus,
+    _get_metadata_corpus,
     _parse_timeout,
     get_dag_corpus,
 )
 from painbox.fixtures.dagbag import _dag_folder
+from painbox.fixtures.dagcorpus import requires_dag_corpus
 from painbox.record import _is_recording_active
 
 if TYPE_CHECKING:
@@ -1282,11 +1284,19 @@ class SmokeContext:
     def corpus(self) -> DagCorpus:
         """Return the process-cached portable Dag corpus.
 
+        Serialization is skipped only when no selected check reads it and no selected test
+        requests `dag_corpus`.
+
         Returns:
             DagCorpus containing every parsed Dag's portable smoke-check data.
         """
 
-        return get_dag_corpus(self.session, self.config)
+        if any(
+            (isinstance(item, _CatalogItem) and item.reads_serialized) or requires_dag_corpus(item)
+            for item in self.session.items
+        ):
+            return get_dag_corpus(self.session, self.config)
+        return _get_metadata_corpus(self.session, self.config)
 
     @cached_property
     def dag_folder(self) -> Path:
@@ -1336,12 +1346,15 @@ class SmokeCheck(Generic[T]):
             carries (e.g. ``{"db_test"}``).
         run: Callable[[SmokeContext, T], None] executing the check; raises `SmokeCheckFailure`
             on failure.
+        reads_serialized: bool declaring that `run` reads the serialized Dags, so the
+            shared corpus is serialized whenever this check is selected.
     """
 
     name: str
     enable: Callable[[pytest.Config], T | None]
     marks: frozenset[str]
     run: Callable[[SmokeContext, T], None]
+    reads_serialized: bool = False
 
 
 class _CatalogItem(pytest.Item):
@@ -1355,6 +1368,7 @@ class _CatalogItem(pytest.Item):
         marks: frozenset[str],
         run: Callable[[SmokeContext, Any], None],
         payload: Any,
+        reads_serialized: bool = False,
     ) -> None:
         """Create the item, apply its marks, and store its callable and resolved payload.
 
@@ -1364,11 +1378,13 @@ class _CatalogItem(pytest.Item):
             marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
             run: Callable[[SmokeContext, Any], None] executing the check.
             payload: Any containing the value handed to `run`.
+            reads_serialized: bool reporting whether `run` reads the serialized Dags.
         """
 
         super().__init__(name=name, parent=parent)
         self.check_run = run
         self.payload = payload
+        self.reads_serialized = reads_serialized
         self.add_marker(pytest.mark.smoke)
         self.add_marker(pytest.mark.timeout(_smoke_item_timeout(self.config)))
         for mark in marks:
@@ -1425,12 +1441,14 @@ SMOKE_CATALOG: tuple[SmokeCheck[Any], ...] = (
         enable=_always_enabled,
         marks=frozenset(),
         run=_run_dag_serialization_roundtrip,
+        reads_serialized=True,
     ),
     SmokeCheck(
         name="test_schedule_sanity",
         enable=_always_enabled,
         marks=frozenset(),
         run=_run_schedule_sanity,
+        reads_serialized=True,
     ),
     SmokeCheck(
         name="test_pool_references_exist",
@@ -1490,7 +1508,12 @@ class SmokeCollector(pytest.Collector):
             if check.name in disabled or payload is None:
                 continue
             yield _CatalogItem.from_parent(
-                self, name=check.name, marks=check.marks, run=check.run, payload=payload
+                self,
+                name=check.name,
+                marks=check.marks,
+                run=check.run,
+                payload=payload,
+                reads_serialized=check.reads_serialized,
             )
 
 

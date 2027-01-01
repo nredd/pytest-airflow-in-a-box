@@ -17,11 +17,24 @@ DAG_CORPUS_FIXTURE_NAME: Final[str] = "dag_corpus"
 DAG_CORPUS_XDIST_GROUP: Final[str] = "painbox::dag-corpus"
 
 
+def requires_dag_corpus(item: pytest.Item) -> bool:
+    """Report whether one collected test consumes the `dag_corpus` fixture.
+
+    Parameters:
+        item: pytest.Item inspected for `dag_corpus` fixture usage.
+
+    Returns:
+        bool reporting whether the item requires `dag_corpus`.
+    """
+
+    return DAG_CORPUS_FIXTURE_NAME in getattr(item, "fixturenames", ())
+
+
 @pytest.fixture(scope="session")
 def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> DagCorpus:
     """Return the portable Dag corpus, once per worker process.
 
-    Backed by the exact same builder and cross-process cache the bundled smoke catalog
+    Backed by the same builder and cross-process cache the bundled smoke catalog
     uses (`dagcorpus.get_dag_corpus`), so a repository-defined whole-corpus check (e.g.
     "every Dag must carry an `owner` tag") reuses cross-worker sharing for
     free instead of parsing the Dag folder itself. Unlike `dag_bag`, this fixture never
@@ -45,8 +58,10 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
     the underlying `get_dag_corpus` cross-worker cache is populated once and reused
     rather than rebuilt per worker.
 
-    Dynamic fixture requests share the same fully serialized corpus, though they are not
-    visible to the collection-time co-location scan.
+    Dynamic fixture requests also receive a fully serialized corpus, though they are not
+    visible to the collection-time co-location scan, nor to the catalog's decision to skip
+    serialization: after the catalog built an unserialized corpus, the first dynamic request
+    serializes it on demand.
 
     Parameters:
         request: pytest.FixtureRequest used to reach the session-scoped corpus cache.
