@@ -115,6 +115,7 @@ def _run_smoke_first(
     dag_source: str = _ONE_DAG,
     helper_source: str = "",
     first: tuple[str, ...] = (),
+    conftest_extra: str = "",
 ) -> pytest.RunResult:
     """Run a test beside a smoke catalog whose serialization checks are both disabled.
 
@@ -125,6 +126,7 @@ def _run_smoke_first(
         dag_source: str containing the Dag file.
         helper_source: str containing `include/helper_module.py`, importable from Dags.
         first: tuple[str, ...] naming items to run first; by default the whole catalog.
+        conftest_extra: str containing unindented code appended to the conftest.
 
     Returns:
         pytest.RunResult of the subprocess run.
@@ -157,6 +159,8 @@ def _run_smoke_first(
                 items.sort(key=lambda i: "::smoke::" not in i.nodeid)
         """
     )
+    conftest = pytester.path / "conftest.py"
+    conftest.write_text(conftest.read_text(encoding="utf-8") + conftest_extra, encoding="utf-8")
     pytester.makepyfile(test_source)
     return pytester.runpytest_subprocess(
         "-q", "--airflow-smoke", "--dag-folder", str(dag_folder), *args
@@ -254,6 +258,78 @@ def test_dynamic_request_outside_the_producer_worker_keeps_a_helper_dag(
         "each",
         dag_source="import helper_module\n",
         helper_source=_HELPER_DAG_SOURCE,
+    )
+    result.assert_outcomes(passed=10)
+
+
+_WAIT_FOR_MARKER: Final[str] = """
+import os
+import time
+
+
+def wait_for(name):
+    marker = Path(__file__).parent / name
+    deadline = time.monotonic() + 60
+    while not marker.exists():
+        assert time.monotonic() < deadline, f"timed out waiting for {name}"
+        time.sleep(0.05)
+
+
+def pytest_runtest_setup(item):
+    # Hold `gw1` back so that `gw0` is the producer.
+    if os.environ.get("PYTEST_XDIST_WORKER") == "gw1":
+        wait_for("produced")
+"""
+
+
+def test_non_producer_that_imported_a_helper_fails_instead_of_losing_its_dag(
+    pytester: pytest.Pytester,
+) -> None:
+    """Refuse to publish a serialized corpus missing Dags the catalog saw (issue #444).
+
+    Parameters:
+        pytester: pytest.Pytester running two workers, one of which pre-imports a helper.
+    """
+    result = _run_smoke_first(
+        pytester,
+        """
+        import os
+        from pathlib import Path
+
+        import pytest
+
+        from conftest import wait_for
+        from painbox.bootstrap import get_bootstrap_state
+        from painbox.dagcorpus import DAG_CORPUS_ARTIFACT_NAME
+
+        def test_dynamic(request):
+            root = Path(__file__).parent
+            if os.environ["PYTEST_XDIST_WORKER"] == "gw0":
+                (root / "produced").touch()
+                wait_for("refused")
+                corpus = request.getfixturevalue("dag_corpus")
+                assert corpus.dags["from_helper"].serialized is not None
+                return
+            import helper_module
+
+            artifact = get_bootstrap_state(request.config).root / DAG_CORPUS_ARTIFACT_NAME
+            try:
+                for _ in range(2):
+                    with pytest.raises(
+                        pytest.UsageError, match="missing.*from_helper.*test argument"
+                    ):
+                        request.getfixturevalue("dag_corpus")
+                    assert not artifact.exists()
+            finally:
+                (root / "refused").touch()
+        """,
+        "-n",
+        "2",
+        "--dist",
+        "each",
+        dag_source="import helper_module\n",
+        helper_source=_HELPER_DAG_SOURCE,
+        conftest_extra=_WAIT_FOR_MARKER,
     )
     result.assert_outcomes(passed=10)
 

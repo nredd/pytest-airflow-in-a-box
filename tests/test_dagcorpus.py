@@ -823,6 +823,96 @@ def test_another_workers_serialized_corpus_releases_the_kept_parse(
     assert dagcorpus._PARSE_KEY not in producer.stash
 
 
+def _publish_metadata_then_serialize(
+    monkeypatch: pytest.MonkeyPatch,
+    root: Path,
+    metadata: dagcorpus.DagCorpus,
+    reparse: dagcorpus.DagCorpus,
+) -> dagcorpus.DagCorpus:
+    """Publish one metadata corpus, then serialize in a session without its parse.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        root: pathlib.Path containing the shared artifacts.
+        metadata: painbox.dagcorpus.DagCorpus built by the producer.
+        reparse: painbox.dagcorpus.DagCorpus built by the other worker.
+
+    Returns:
+        painbox.dagcorpus.DagCorpus the other worker receives.
+    """
+
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=root)
+    )
+    monkeypatch.setattr(
+        dagcorpus,
+        "_build_dag_corpus",
+        lambda _session, _config, *, serialize: reparse if serialize else metadata,
+    )
+    producer: Any = SimpleNamespace(stash=pytest.Stash())
+    other: Any = SimpleNamespace(stash=pytest.Stash())
+    dagcorpus._get_metadata_corpus(producer, _config())
+    return dagcorpus.get_dag_corpus(other, _config())
+
+
+def test_second_parse_supplies_only_serialization_results(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Keep the metadata snapshot's observations and take the reparse's serialization.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    sample = _sample_corpus()
+    metadata = dataclasses.replace(
+        sample,
+        dags=MappingProxyType(
+            {
+                "sample": dataclasses.replace(
+                    sample.dags["sample"],
+                    serialized=None,
+                    serialization_error=None,
+                    serialization_seconds=0.0,
+                )
+            }
+        ),
+    )
+    reparse = dataclasses.replace(
+        sample,
+        dags=MappingProxyType(
+            {"sample": dataclasses.replace(sample.dags["sample"], tags=frozenset({"later"}))}
+        ),
+        import_errors=MappingProxyType({}),
+        dagbag_stats=(),
+        runtime_lookups=(),
+    )
+
+    corpus = _publish_metadata_then_serialize(monkeypatch, tmp_path, metadata, reparse)
+
+    assert corpus == sample
+
+
+def test_second_parse_with_other_dags_publishes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Name the missing and extra Dags instead of publishing a different corpus.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    sample = _sample_corpus()
+    reparse = dataclasses.replace(sample, dags=MappingProxyType({"other": sample.dags["sample"]}))
+
+    with pytest.raises(pytest.UsageError, match=r"missing \['sample'\].*extra \['other'\]"):
+        _publish_metadata_then_serialize(monkeypatch, tmp_path, sample, reparse)
+
+    assert not (tmp_path / dagcorpus.DAG_CORPUS_ARTIFACT_NAME).exists()
+
+
 def test_dags_under_filters_by_subdirectory(tmp_path: Path) -> None:
     """Keep only Dags whose file lives under the requested subdirectory.
 

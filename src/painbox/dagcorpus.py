@@ -19,7 +19,7 @@ import logging
 import math
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
 from pathlib import Path
 from types import MappingProxyType
@@ -483,6 +483,49 @@ def _write_dag_corpus(path: Path, corpus: DagCorpus) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _serialization_onto(first: DagCorpus, later: DagCorpus) -> DagCorpus:
+    """Add a later parse's serialization results to the corpus smoke already read.
+
+    Another xdist worker's interpreter may have imported a helper module before parsing,
+    and so found different Dags.
+
+    Parameters:
+        first: DagCorpus holding the published unserialized snapshot.
+        later: DagCorpus produced by the serializing parse.
+
+    Returns:
+        DagCorpus equal to `first` plus each Dag's serialization outcome from `later`.
+
+    Raises:
+        pytest.UsageError: The two parses found different Dag IDs.
+    """
+
+    missing = sorted(first.dags.keys() - later.dags.keys())
+    extra = sorted(later.dags.keys() - first.dags.keys())
+    if missing or extra:
+        raise pytest.UsageError(
+            "`dag_corpus` cannot serialize the Dags the smoke catalog parsed, because this "
+            f"process's parse differs: missing {missing}, extra {extra}. Declare "
+            "`dag_corpus` as a test argument so one parse serves both"
+        )
+    return replace(
+        first,
+        dags=MappingProxyType(
+            {
+                dag_id: replace(
+                    dag,
+                    serialized=later.dags[dag_id].serialized,
+                    serialization_error=later.dags[dag_id].serialization_error,
+                    serialization_seconds=later.dags[dag_id].serialization_seconds,
+                )
+                for dag_id, dag in first.dags.items()
+            }
+        ),
+        producer_pid=later.producer_pid,
+        producer_worker=later.producer_worker,
+    )
+
+
 def _shared_dag_corpus(
     session: pytest.Session, config: pytest.Config, *, serialize: bool = True
 ) -> DagCorpus:
@@ -496,6 +539,10 @@ def _shared_dag_corpus(
 
     Returns:
         DagCorpus loaded from or published to the shared run root.
+
+    Raises:
+        pytest.UsageError: The serializing parse found other Dags than the published
+            unserialized one.
     """
 
     # Deferred because Airflow only supports POSIX platforms and the plugin's
@@ -504,16 +551,21 @@ def _shared_dag_corpus(
 
     root = get_bootstrap_state(config).root
     lock_path = root / DAG_CORPUS_LOCK_NAME
+    metadata_artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
     with lock_path.open("ab") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             artifact = root / DAG_CORPUS_ARTIFACT_NAME
             if not serialize and not artifact.is_file():
-                artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
+                artifact = metadata_artifact
             if artifact.is_file():
                 payload = json.loads(artifact.read_text(encoding="utf-8"))
                 return _dag_corpus_from_payload(payload)
             corpus = _build_dag_corpus(session, config, serialize=serialize)
+            # Only a serializing build can find it: otherwise it was loaded above.
+            if metadata_artifact.is_file():
+                payload = json.loads(metadata_artifact.read_text(encoding="utf-8"))
+                corpus = _serialization_onto(_dag_corpus_from_payload(payload), corpus)
             _write_dag_corpus(artifact, corpus)
             LOGGER.info(
                 f"Worker `{corpus.producer_worker}` PID {corpus.producer_pid} "
@@ -537,6 +589,10 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
 
     Returns:
         DagCorpus containing every parsed Dag's portable metadata.
+
+    Raises:
+        pytest.UsageError: This worker's parse found other Dags than the one the smoke
+            catalog read.
     """
 
     if DAG_CORPUS_KEY not in session.stash:
