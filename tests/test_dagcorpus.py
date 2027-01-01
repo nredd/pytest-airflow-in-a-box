@@ -671,18 +671,73 @@ def test_metadata_corpus_never_satisfies_a_serialized_request(
     second: Any = SimpleNamespace(stash=pytest.Stash())
     third: Any = SimpleNamespace(stash=pytest.Stash())
 
-    metadata = dagcorpus.get_metadata_corpus(first, config)
-    assert dagcorpus.get_metadata_corpus(first, config) is metadata
-    dagcorpus.get_metadata_corpus(second, config)
+    metadata = dagcorpus._get_metadata_corpus(first, config)
+    assert dagcorpus._get_metadata_corpus(first, config) is metadata
+    dagcorpus._get_metadata_corpus(second, config)
     assert builds == [False]
 
     serialized = dagcorpus.get_dag_corpus(first, config)
     assert builds == [False, True]
-    assert dagcorpus.get_metadata_corpus(first, config) is serialized
+    assert dagcorpus._get_metadata_corpus(first, config) is serialized
 
     dagcorpus.get_dag_corpus(second, config)
-    dagcorpus.get_metadata_corpus(third, config)
+    dagcorpus._get_metadata_corpus(third, config)
     assert builds == [False, True]
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "expected"),
+    [
+        (None, None, None),
+        ((), None, ()),
+        (("a",), ("a", "b"), ("a", "b")),
+        (None, ("b",), ("b",)),
+    ],
+)
+def test_second_parse_keeps_first_parse_observations(
+    first: tuple[str, ...] | None,
+    second: tuple[str, ...] | None,
+    expected: tuple[str, ...] | None,
+) -> None:
+    """Union import errors and lookups, and keep the first parse's statistics.
+
+    Parameters:
+        first: tuple[str, ...] | None naming the first parse's looked-up keys.
+        second: tuple[str, ...] | None naming the second parse's looked-up keys.
+        expected: tuple[str, ...] | None naming the merged keys.
+    """
+
+    def lookups(keys: tuple[str, ...] | None) -> tuple[SecretsLookup, ...] | None:
+        """Build lookups for the given keys.
+
+        Parameters:
+            keys: tuple[str, ...] | None naming the looked-up keys.
+
+        Returns:
+            tuple[SecretsLookup, ...] | None containing one lookup per key.
+        """
+        if keys is None:
+            return None
+        return tuple(SecretsLookup(kind="variable", key=k, file=None, line=None) for k in keys)
+
+    earlier = dataclasses.replace(
+        _sample_corpus(),
+        import_errors=MappingProxyType({"first.py": "boom"}),
+        dagbag_stats=(),
+        runtime_lookups=lookups(first),
+    )
+    later = dataclasses.replace(
+        _sample_corpus(),
+        import_errors=MappingProxyType({"second.py": "bang"}),
+        runtime_lookups=lookups(second),
+    )
+
+    merged = dagcorpus._with_first_parse(later, earlier)
+
+    assert merged.dags == later.dags
+    assert dict(merged.import_errors) == {"first.py": "boom", "second.py": "bang"}
+    assert merged.dagbag_stats == ()
+    assert merged.runtime_lookups == lookups(expected)
 
 
 def test_dags_under_filters_by_subdirectory(tmp_path: Path) -> None:

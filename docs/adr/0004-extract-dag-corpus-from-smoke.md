@@ -109,8 +109,10 @@ Parse fan-out is removed: `parallel_dagbag.py`, its child script and their paylo
 ## Amendment (issue #444)
 
 Serializing for every catalog run made `airflow_smoke_disable` useless on large Dag folders.
-The catalog now skips serialization when `test_dag_serialization_roundtrip` and
-`test_schedule_sanity` are both disabled and no collected test requests `dag_corpus`. The #406
+The catalog now skips serialization when no selected check declares `reads_serialized` and no
+selected test requests `dag_corpus`. The #406
 guarantee stays: the unserialized corpus has its own artifact and cache key, which
 `get_dag_corpus` never reads, so a dynamic request builds the serialized one. That costs a
 second parse. Retaining the live `DagBag` to avoid it was rejected for its memory cost (issue #85).
+The second corpus keeps the first parse's statistics, and both parses' import errors and
+runtime lookups, because already imported helper modules do not run again.

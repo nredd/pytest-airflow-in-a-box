@@ -190,6 +190,58 @@ def test_static_corpus_consumer_makes_smoke_serialize_in_one_parse(
     result.assert_outcomes(passed=5)
 
 
+def test_second_parse_keeps_runtime_lookups_of_an_imported_helper(
+    pytester: pytest.Pytester,
+) -> None:
+    """Keep failing on a lookup that a reparse cannot observe again (issue #444).
+
+    Parameters:
+        pytester: pytest.Pytester running a dynamic request between two smoke items.
+    """
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(
+        'from airflow.sdk import DAG\nimport helper_settings\nsome_dag = DAG(dag_id="some_dag")\n',
+        encoding="utf-8",
+    )
+    include = pytester.path / "include"
+    include.mkdir()
+    (include / "helper_settings.py").write_text(
+        'from airflow.sdk import Variable\nVALUE = Variable.get("k", default="x")\n',
+        encoding="utf-8",
+    )
+    pytester.makeini(
+        "[pytest]\nairflow_smoke_disable =\n"
+        "    test_dag_serialization_roundtrip\n    test_schedule_sanity\n"
+    )
+    pytester.makeconftest(
+        """
+        import sys
+        from pathlib import Path
+
+        import pytest
+
+        sys.path.insert(0, str(Path(__file__).parent / "include"))
+
+        @pytest.hookimpl(trylast=True)
+        def pytest_collection_modifyitems(items):
+            order = ["test_dag_bag_integrity", "test_dynamic"]
+            items.sort(key=lambda item: order.index(item.name) if item.name in order else 2)
+        """
+    )
+    pytester.makepyfile(
+        """
+        def test_dynamic(request):
+            assert request.getfixturevalue("dag_corpus").dags["some_dag"].serialized
+        """
+    )
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
+    )
+    result.assert_outcomes(passed=4, failed=1)
+    result.stdout.fnmatch_lines(["*fetched variable 'k'*"])
+
+
 def test_dag_bag_first_restores_timeout_before_corpus_serialization(
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch
 ) -> None:

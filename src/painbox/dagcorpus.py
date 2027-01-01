@@ -3,7 +3,7 @@
 Shared foundation for the public `dag_corpus` fixture and the bundled `smoke.py`
 catalog's corpus-wide checks. Both are built once per worker process and shared with local
 xdist workers through a flock-guarded JSON artifact. `get_dag_corpus` always returns a fully
-serialized corpus; `get_metadata_corpus` skips serialization for catalog checks when nothing
+serialized corpus; `_get_metadata_corpus` skips serialization for catalog checks when nothing
 collected reads it.
 
 References:
@@ -19,8 +19,9 @@ import logging
 import math
 import os
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import timedelta
+from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
@@ -478,6 +479,34 @@ def _write_dag_corpus(path: Path, corpus: DagCorpus) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _with_first_parse(corpus: DagCorpus, first: DagCorpus) -> DagCorpus:
+    """Carry an earlier parse's observations into a later parse of the same folder.
+
+    A second parse in one interpreter finds helper modules already imported, so their
+    import-time secrets lookups, failures and duration do not recur.
+
+    Parameters:
+        corpus: DagCorpus produced by the later, serializing parse.
+        first: DagCorpus produced by the earlier, unserialized parse.
+
+    Returns:
+        DagCorpus with the later parse's Dags, both parses' import errors and runtime
+        lookups, and the earlier parse's statistics.
+    """
+
+    observed = [
+        lookups
+        for lookups in (first.runtime_lookups, corpus.runtime_lookups)
+        if lookups is not None
+    ]
+    return replace(
+        corpus,
+        import_errors=MappingProxyType({**corpus.import_errors, **first.import_errors}),
+        dagbag_stats=first.dagbag_stats,
+        runtime_lookups=tuple(dict.fromkeys(chain.from_iterable(observed))) if observed else None,
+    )
+
+
 def _shared_dag_corpus(
     session: pytest.Session, config: pytest.Config, *, serialize: bool = True
 ) -> DagCorpus:
@@ -503,12 +532,16 @@ def _shared_dag_corpus(
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             artifact = root / DAG_CORPUS_ARTIFACT_NAME
+            metadata_artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
             if not serialize and not artifact.is_file():
-                artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
+                artifact = metadata_artifact
             if artifact.is_file():
                 payload = json.loads(artifact.read_text(encoding="utf-8"))
                 return _dag_corpus_from_payload(payload)
             corpus = _build_dag_corpus(session, config, serialize=serialize)
+            if serialize and metadata_artifact.is_file():
+                payload = json.loads(metadata_artifact.read_text(encoding="utf-8"))
+                corpus = _with_first_parse(corpus, _dag_corpus_from_payload(payload))
             _write_dag_corpus(artifact, corpus)
             LOGGER.info(
                 f"Worker `{corpus.producer_worker}` PID {corpus.producer_pid} "
@@ -524,7 +557,8 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
 
     Backs the public `dag_corpus` fixture and the bundled smoke catalog. Consumers in one
     worker process share one parse, except that a dynamic `dag_corpus` request made after
-    `get_metadata_corpus` published an unserialized corpus parses the Dag folder again.
+    `_get_metadata_corpus` published an unserialized corpus parses the Dag folder again,
+    keeping what the first parse observed.
 
     Parameters:
         session: pytest.Session used to cache the decoded corpus.
@@ -539,7 +573,7 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
     return session.stash[DAG_CORPUS_KEY]
 
 
-def get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
+def _get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
     """Load a corpus for a caller that never reads serialization results.
 
     Reuses a serialized corpus when one already exists, and otherwise builds one without
