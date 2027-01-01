@@ -134,10 +134,54 @@ def test_dynamic_corpus_request_serializes_when_smoke_serialization_is_disabled(
     pytester.makepyfile(
         """
         def test_dynamic(request):
-            from painbox.dagcorpus import DAG_CORPUS_KEY
-            assert DAG_CORPUS_KEY in request.session.stash
+            from painbox.dagcorpus import DAG_CORPUS_KEY, DAG_CORPUS_METADATA_KEY
+            assert DAG_CORPUS_METADATA_KEY in request.session.stash
+            assert DAG_CORPUS_KEY not in request.session.stash
+            metadata = request.session.stash[DAG_CORPUS_METADATA_KEY]
+            assert metadata.dags["some_dag"].serialized is None
             corpus = request.getfixturevalue("dag_corpus")
             assert corpus.dags["some_dag"].serialized is not None
+        """
+    )
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
+    )
+    result.assert_outcomes(passed=5)
+
+
+def test_static_corpus_consumer_makes_smoke_serialize_in_one_parse(
+    pytester: pytest.Pytester,
+) -> None:
+    """Serialize up front when a collected test requests `dag_corpus` (issue #444).
+
+    Parameters:
+        pytester: pytest.Pytester running a smoke-first static fixture request.
+    """
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(
+        'from airflow.sdk import DAG\nsome_dag = DAG(dag_id="some_dag")\n', encoding="utf-8"
+    )
+    pytester.makeini(
+        "[pytest]\nairflow_smoke_disable =\n"
+        "    test_dag_serialization_roundtrip\n    test_schedule_sanity\n"
+    )
+    pytester.makeconftest(
+        """
+        import pytest
+
+        @pytest.hookimpl(trylast=True)
+        def pytest_collection_modifyitems(items):
+            items.sort(key=lambda item: "::smoke::" not in item.nodeid)
+        """
+    )
+    pytester.makepyfile(
+        """
+        def test_static(dag_corpus, request):
+            from painbox.dagcorpus import DAG_CORPUS_METADATA_KEY
+
+            assert DAG_CORPUS_METADATA_KEY not in request.session.stash
+            assert dag_corpus.dags["some_dag"].serialized is not None
         """
     )
     result = pytester.runpytest_subprocess(

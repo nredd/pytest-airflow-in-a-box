@@ -42,8 +42,10 @@ from painbox.dagcorpus import (
     DagCorpus,
     _parse_timeout,
     get_dag_corpus,
+    get_metadata_corpus,
 )
 from painbox.fixtures.dagbag import _dag_folder
+from painbox.fixtures.dagcorpus import DAG_CORPUS_FIXTURE_NAME
 from painbox.record import _is_recording_active
 
 if TYPE_CHECKING:
@@ -56,6 +58,9 @@ LOGGER = logging.getLogger(__name__)
 SMOKE_ENABLED_KEY = pytest.StashKey[bool]()
 SERIALIZED_DAG_CACHE_KEY = pytest.StashKey[dict[str, "SerializedDagEntry"]]()
 SERIALIZATION_TIMEOUT_FLOOR_SECONDS = 30.0
+_SERIALIZING_SMOKE_ITEMS: Final[frozenset[str]] = frozenset(
+    {"test_dag_serialization_roundtrip", "test_schedule_sanity"}
+)
 
 # TODO(redd): Delete these and `reject_removed_options` after one release,
 # https://github.com/nredd/pytest-airflow-in-a-box/issues/406
@@ -1282,10 +1287,18 @@ class SmokeContext:
     def corpus(self) -> DagCorpus:
         """Return the process-cached portable Dag corpus.
 
+        Serialization is skipped only when every check reading it is disabled and no
+        collected test requests `dag_corpus`.
+
         Returns:
             DagCorpus containing every parsed Dag's portable smoke-check data.
         """
 
+        if self.disabled >= _SERIALIZING_SMOKE_ITEMS and not any(
+            DAG_CORPUS_FIXTURE_NAME in getattr(item, "fixturenames", ())
+            for item in self.session.items
+        ):
+            return get_metadata_corpus(self.session, self.config)
         return get_dag_corpus(self.session, self.config)
 
     @cached_property

@@ -624,6 +624,46 @@ def test_serialized_dag_cache_maps_the_corpus_once_per_session(
     assert first["fine"].payload() == {"dag_id": "fine"}
 
 
+@pytest.mark.parametrize(
+    ("disable", "fixturenames", "expected"),
+    [
+        ([], (), "serialized"),
+        (["test_schedule_sanity"], (), "serialized"),
+        (["test_dag_serialization_roundtrip"], (), "serialized"),
+        (["test_schedule_sanity", "test_dag_serialization_roundtrip"], (), "metadata"),
+        (
+            ["test_schedule_sanity", "test_dag_serialization_roundtrip"],
+            ("dag_corpus",),
+            "serialized",
+        ),
+    ],
+)
+def test_smoke_context_serializes_only_when_something_reads_it(
+    monkeypatch: pytest.MonkeyPatch,
+    disable: list[str],
+    fixturenames: tuple[str, ...],
+    expected: str,
+) -> None:
+    """Pick the metadata corpus only with no serialization reader collected (issue #444).
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing both corpus lookups.
+        disable: list[str] containing the disabled smoke items.
+        fixturenames: tuple[str, ...] containing one collected test's fixtures.
+        expected: str naming the lookup the context must use.
+    """
+
+    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: "serialized")
+    monkeypatch.setattr(smoke, "get_metadata_corpus", lambda _session, _config: "metadata")
+    session: Any = SimpleNamespace(
+        stash=pytest.Stash(), items=[SimpleNamespace(fixturenames=fixturenames), object()]
+    )
+
+    context = smoke.SmokeContext(session=session, config=_config(disable=disable))
+
+    assert context.corpus == expected
+
+
 def test_corpus_timeout_scales_with_file_count(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -1621,10 +1661,10 @@ def test_smoke_disable_drops_one_item_but_keeps_serializing(pytester: pytest.Pyt
     result.stdout.fnmatch_lines(["*Serialized Dag*"])
 
 
-def test_smoke_disable_every_serialization_item_still_serializes(
+def test_smoke_disable_every_serialization_item_skips_serialization(
     pytester: pytest.Pytester,
 ) -> None:
-    """Always serialize the shared corpus even when no smoke item needs it.
+    """Skip serialization when nothing collected reads it (issue #444).
 
     Parameters:
         pytester: pytest.Pytester running the smoke catalog.
@@ -1646,8 +1686,7 @@ def test_smoke_disable_every_serialization_item_still_serializes(
     result.assert_outcomes(passed=4)
     assert "::smoke::test_dag_serialization_roundtrip" not in result.stdout.str()
     assert "::smoke::test_schedule_sanity" not in result.stdout.str()
-    assert "Serialized Dag" in result.stdout.str()
-    assert "Serializing a deterministic sample" not in result.stdout.str()
+    assert "Serialized Dag" not in result.stdout.str()
 
 
 def test_smoke_disable_drops_every_non_serialization_item(pytester: pytest.Pytester) -> None:

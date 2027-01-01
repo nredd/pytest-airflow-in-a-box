@@ -575,7 +575,7 @@ def test_dag_corpus_is_built_once_and_cached_per_process(
     monkeypatch.setattr(
         dagcorpus,
         "_build_dag_corpus",
-        lambda _session, config: (builds.append(config), corpus)[1],
+        lambda _session, config, **_kwargs: (builds.append(config), corpus)[1],
     )
     first_session: Any = SimpleNamespace(stash=pytest.Stash())
 
@@ -588,6 +588,101 @@ def test_dag_corpus_is_built_once_and_cached_per_process(
     assert builds == [config]
     assert loaded == corpus
     assert loaded is not corpus
+
+
+def test_dag_corpus_build_without_serialization_never_resolves_the_serializer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Build every metadata field while leaving each Dag unserialized (issue #444).
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+    """
+
+    dag = SimpleNamespace(
+        tags={"team-a"},
+        tasks=[_task("only")],
+        timetable=SimpleNamespace(can_be_scheduled=True),
+    )
+    dag_bag = SimpleNamespace(dags={"only": dag}, import_errors={}, dagbag_stats=[])
+    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
+    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
+    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
+    monkeypatch.setattr(
+        "painbox.dagcorpus._get_dag_serializer",
+        lambda: pytest.fail("the serializer must not be resolved"),
+    )
+
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+    corpus = dagcorpus._build_dag_corpus(session, _config(parse_timeout="1"), serialize=False)
+
+    built = corpus.dags["only"]
+    assert built.tags == frozenset({"team-a"})
+    assert built.tasks[0].task_id == "only"
+    assert built.serialized is None
+    assert built.serialization_error is None
+    assert built.serialization_seconds == 0.0
+
+
+def _counting_builder(builds: list[bool]) -> Any:
+    """Create a corpus builder double recording each requested `serialize` flag.
+
+    Parameters:
+        builds: list[bool] receiving one flag per build.
+
+    Returns:
+        Any containing the replacement for `dagcorpus._build_dag_corpus`.
+    """
+
+    def build(_session: object, _config: object, *, serialize: bool) -> dagcorpus.DagCorpus:
+        """Record one build and return a sample corpus.
+
+        Parameters:
+            _session: object, unused.
+            _config: object, unused.
+            serialize: bool containing the requested serialization flag.
+
+        Returns:
+            painbox.dagcorpus.DagCorpus containing one Dag.
+        """
+        builds.append(serialize)
+        return _sample_corpus()
+
+    return build
+
+
+def test_metadata_corpus_never_satisfies_a_serialized_request(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Rebuild for `get_dag_corpus`, in this process or another, after a metadata build.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    builds: list[bool] = []
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=tmp_path)
+    )
+    monkeypatch.setattr(dagcorpus, "_build_dag_corpus", _counting_builder(builds))
+    config = _config()
+    first: Any = SimpleNamespace(stash=pytest.Stash())
+    second: Any = SimpleNamespace(stash=pytest.Stash())
+    third: Any = SimpleNamespace(stash=pytest.Stash())
+
+    metadata = dagcorpus.get_metadata_corpus(first, config)
+    assert dagcorpus.get_metadata_corpus(first, config) is metadata
+    dagcorpus.get_metadata_corpus(second, config)
+    assert builds == [False]
+
+    serialized = dagcorpus.get_dag_corpus(first, config)
+    assert builds == [False, True]
+    assert dagcorpus.get_metadata_corpus(first, config) is serialized
+
+    dagcorpus.get_dag_corpus(second, config)
+    dagcorpus.get_metadata_corpus(third, config)
+    assert builds == [False, True]
 
 
 def test_dags_under_filters_by_subdirectory(tmp_path: Path) -> None:

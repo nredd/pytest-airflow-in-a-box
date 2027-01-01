@@ -105,3 +105,12 @@ carrying.
 ## Amendment (issue #416)
 
 Parse fan-out is removed: `parallel_dagbag.py`, its child script and their payload merge are gone, and the corpus is one in-process parse. The portable codec now lives in `dagcorpus.py`. `CorpusTask` no longer carries mapping fields and `DAG_CORPUS_VERSION` is 3. The extraction decision above still holds; read its fan-out references as historical.
+
+## Amendment (issue #444)
+
+Serializing for every catalog run made `airflow_smoke_disable` useless on large Dag folders.
+The catalog now skips serialization when `test_dag_serialization_roundtrip` and
+`test_schedule_sanity` are both disabled and no collected test requests `dag_corpus`. The #406
+guarantee stays: the unserialized corpus has its own artifact and cache key, which
+`get_dag_corpus` never reads, so a dynamic request builds the serialized one. That costs a
+second parse. Retaining the live `DagBag` to avoid it was rejected for its memory cost (issue #85).

@@ -112,6 +112,8 @@ def test_serialized_dag_json_is_deterministic(dag_corpus):
         assert dag_id in encoded
 ```
 
+If you disable both `test_dag_serialization_roundtrip` and `test_schedule_sanity` to avoid serialization cost, request `dag_corpus` as a test argument or with `usefixtures`, not through `request.getfixturevalue`, which [parses the folder twice](../reference/fixtures.md#dag_corpus).
+
 Treat `dag.serialized` as read-only: it is a plain `dict` shared by reference across every consumer of `dag_corpus` in the same worker process, including the bundled smoke catalog.
 
 ### Dag version inflation checking (Airflow 3.2+)

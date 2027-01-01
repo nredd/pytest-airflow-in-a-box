@@ -277,6 +277,7 @@ Session-scoped fixture returning a `painbox.dagcorpus.DagCorpus` (built once per
 
 - **DB-free under `--airflow-parse-secrets=off`**: Unlike `dag_bag`, `dag_corpus` is not in `DATABASE_FIXTURE_NAMES`. Its builder initializes the metadata database only when parse-time secrets resolution is active (`--airflow-parse-secrets=metastore`).
 - **Immutability contract**: `corpus.dags` and `corpus.import_errors` are read-only `MappingProxyType` views (mutation raises `TypeError`). **Warning**: `CorpusDag.serialized` is a plain `dict` shared by reference across every consumer in the worker process (including bundled smoke checks) -- treat it as strictly read-only and copy before mutating.
+- **Always serialized**: However the fixture is requested, every `CorpusDag` carries its serialization outcome. With `test_dag_serialization_roundtrip` and `test_schedule_sanity` both in `airflow_smoke_disable`, the smoke catalog skips serialization unless a collected test requests `dag_corpus`; one requested only through `request.getfixturevalue` then parses the Dag folder a second time.
 - **xdist co-location**: Under `--dist loadgroup`, all surviving ungrouped `dag_corpus` consumers and the bundled smoke catalog are grouped into `painbox::dag-corpus`.
 
 ### `dag_bag`
