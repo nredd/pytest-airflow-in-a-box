@@ -90,6 +90,8 @@ def run_task_in_process(
         TaskRunResult containing terminal state, error, and XCom values.
 
     Raises:
+        TypeError: The task does not expose a string ``task_id``.
+        ValueError: Task identity, run ID, or attempt number is invalid.
         AirflowCompatibilityError: The installed Airflow family lacks the Task SDK.
         RuntimeError: A non-Python SIGTERM handler cannot be restored safely.
     """

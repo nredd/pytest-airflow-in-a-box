@@ -1351,7 +1351,7 @@ class _CatalogItem(pytest.Item):
         self,
         *,
         name: str,
-        parent: SmokeCollector,
+        parent: pytest.Collector,
         marks: frozenset[str],
         run: Callable[[SmokeContext, Any], None],
         payload: Any,
@@ -1360,7 +1360,7 @@ class _CatalogItem(pytest.Item):
 
         Parameters:
             name: str containing the pytest item name.
-            parent: SmokeCollector that collected this item.
+            parent: pytest.Collector that collected this item.
             marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
             run: Callable[[SmokeContext, Any], None] executing the check.
             payload: Any containing the value handed to `run`.

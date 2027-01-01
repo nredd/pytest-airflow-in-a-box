@@ -11,10 +11,12 @@ and carry `requires_airflow3`.
 from __future__ import annotations
 
 from importlib import import_module
+from importlib.metadata import version
 from typing import Any
 
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
+from packaging.version import Version
 
 from painbox.dag import get_dag_serializer
 from painbox.types import DagMaker, RunTask
@@ -378,8 +380,12 @@ def test_skipped_mapping_source_skips_consumer(
     task_id = "group.consume" if grouped else "consume"
     if source_failed:
         assert str(result.states["produce"]) == "upstream_failed"
-    assert str(result.states[task_id]) == ("upstream_failed" if source_failed else "skipped")
-    assert result.success is not source_failed
+    legacy_missing_input = (
+        Version(version("apache-airflow")) < Version("2.9") and trigger_rule == "all_done"
+    )
+    failed = source_failed or legacy_missing_input
+    assert str(result.states[task_id]) == ("upstream_failed" if failed else "skipped")
+    assert result.success is not failed
 
 
 @pytest.mark.db_test

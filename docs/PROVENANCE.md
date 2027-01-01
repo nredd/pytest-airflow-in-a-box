@@ -330,6 +330,10 @@ may be included in this project.
 
 ## Airflow 3.4 adaptations
 
+- `_compat/dag.py::task_is_mapped` detects expansion through `get_needs_expansion` on
+  3.4.1, including mapped groups; on 2.8.4 it checks the closest mapped task group
+  alongside mapped operators. See [abstractoperator.py (3.4.1)](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/abstractoperator.py)
+  and [abstractoperator.py (2.8.4)](https://github.com/apache/airflow/blob/2.8.4/airflow/models/abstractoperator.py).
 - `_compat/dag.py::expand_mapped_task_instances` follows
   `DagRun.schedule_tis`' expansion through `TaskInstance.expand_mapped_task` (3.4.1).
 - `_compat/db.py` follows 3.4.1's storage split: `XComModel` is a read-only union of

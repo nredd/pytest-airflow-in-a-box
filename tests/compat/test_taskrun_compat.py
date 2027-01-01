@@ -930,6 +930,7 @@ class _ExecutionTaskInstance:
         """
 
         self.task_id = task_id
+        self.task: Any = None
         self.map_index = map_index
         self.state = state
         self.xcom = xcom
@@ -1157,6 +1158,7 @@ def test_execute_dag_run_expands_mapped_placeholders(
     """Replace one mapped placeholder mid-run and execute every expanded instance."""
 
     placeholder = _ExecutionTaskInstance("double")
+    placeholder.task = SimpleNamespace(task_id="double")
     dag_run: Any = _ExecutionDagRun(
         [placeholder],
         settle=lambda run: setattr(run, "state", "success"),
@@ -1198,6 +1200,7 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
     """Record a placeholder whose expansion failed without executing it."""
 
     placeholder = _ExecutionTaskInstance("double")
+    placeholder.task = SimpleNamespace(task_id="double")
     dag_run: Any = _ExecutionDagRun(
         [placeholder],
         settle=lambda _run: setattr(placeholder, "state", "upstream_failed"),
@@ -1281,25 +1284,25 @@ def test_try_expand_mapped_task_requires_a_session() -> None:
     dag_run: Any = SimpleNamespace(dag_id="execute_dag", run_id="execute_run")
 
     with pytest.raises(ValueError, match="requires a metadata `session`"):
-        taskrun._try_expand_mapped_task(dag_run, "double", None)
+        taskrun._try_expand_mapped_task(dag_run, SimpleNamespace(task_id="double"), None)
 
 
 def test_try_expand_mapped_task_reports_a_missing_scheduler_dag(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Roll back and report failure when the persisted scheduler Dag is absent."""
+    """Roll back and report failure when expansion raises."""
 
-    from airflow.models.serialized_dag import SerializedDagModel
+    def fail(*_args: Any) -> None:
+        raise RuntimeError("expansion failed")
 
-    monkeypatch.setattr(
-        SerializedDagModel,
-        "get_dag",
-        classmethod(lambda *_args, **_kwargs: None),
-    )
+    monkeypatch.setattr(taskrun, "expand_mapped_task_instances", fail)
     dag_run: Any = SimpleNamespace(dag_id="execute_dag", run_id="execute_run")
     session: Any = _ExecutionSession()
 
-    assert taskrun._try_expand_mapped_task(dag_run, "double", session) is False
+    assert (
+        taskrun._try_expand_mapped_task(dag_run, SimpleNamespace(task_id="double"), session)
+        is False
+    )
     assert session.rollbacks == 1
 
 
@@ -1308,15 +1311,7 @@ def test_try_expand_mapped_task_expands_the_scheduler_task(
 ) -> None:
     """Expand through the persisted scheduler Dag's task."""
 
-    from airflow.models.serialized_dag import SerializedDagModel
-
-    scheduler_task = object()
-    scheduler_dag = SimpleNamespace(get_task=lambda _task_id: scheduler_task)
-    monkeypatch.setattr(
-        SerializedDagModel,
-        "get_dag",
-        classmethod(lambda *_args, **_kwargs: scheduler_dag),
-    )
+    scheduler_task = SimpleNamespace(task_id="double")
     calls: list[tuple[Any, str, Any]] = []
     monkeypatch.setattr(
         taskrun,
@@ -1326,7 +1321,7 @@ def test_try_expand_mapped_task_expands_the_scheduler_task(
     dag_run: Any = SimpleNamespace(dag_id="execute_dag", run_id="execute_run")
     session: Any = _ExecutionSession()
 
-    assert taskrun._try_expand_mapped_task(dag_run, "double", session) is True
+    assert taskrun._try_expand_mapped_task(dag_run, scheduler_task, session) is True
     assert calls == [(scheduler_task, "execute_run", session)]
     assert session.rollbacks == 0
 
@@ -1394,6 +1389,7 @@ def test_dependencies_met_refreshes_through_the_certified_signature(
     ti.are_dependencies_met = evaluate_dependencies
 
     assert taskrun.dependencies_met(ti, session=session) is (settled_state is None)
+    assert ti.task is scheduler_task
     assert refreshes == [
         ((ti, scheduler_task, dag_run) if dag_run_refresh else (ti, scheduler_task))
     ]

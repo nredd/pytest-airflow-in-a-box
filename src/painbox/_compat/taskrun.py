@@ -612,6 +612,7 @@ def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:
     else:
         _refresh_from_task(ti, scheduler_task)
     instance: Any = ti
+    instance.task = scheduler_task
     met = bool(
         instance.are_dependencies_met(
             dep_context=DepContext(flag_upstream_failed=True),
@@ -668,7 +669,7 @@ def _next_pending_task_instance(
     return None
 
 
-def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | None) -> bool:
+def _try_expand_mapped_task(dag_run: DagRun, task: Any, session: Session | None) -> bool:
     """Expand one persisted mapped task once its upstream values exist.
 
     Expansion failure is expected when an upstream the mapping depends on did
@@ -677,7 +678,7 @@ def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | No
 
     Parameters:
         dag_run: airflow.models.dagrun.DagRun owning the mapped placeholder.
-        task_id: str identifying the mapped task.
+        task: Any containing the scheduler task used for dependency evaluation.
         session: sqlalchemy.orm.Session | None owning the persisted metadata.
 
     Returns:
@@ -688,17 +689,12 @@ def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | No
     """
 
     if session is None:
-        raise ValueError(f"Mapped task '{task_id}' requires a metadata `session` to expand")
+        raise ValueError(f"Mapped task '{task.task_id}' requires a metadata `session` to expand")
     try:
-        from airflow.models.serialized_dag import SerializedDagModel
-
-        scheduler_dag = SerializedDagModel.get_dag(str(dag_run.dag_id), session=session)
-        if scheduler_dag is None:
-            raise RuntimeError("Airflow did not return the persisted scheduler Dag")
-        expand_mapped_task_instances(scheduler_dag.get_task(task_id), str(dag_run.run_id), session)
+        expand_mapped_task_instances(task, str(dag_run.run_id), session)
     except Exception as error:
         LOGGER.warning(
-            f"Could not expand mapped task '{task_id}' for DagRun '{dag_run.run_id}': {error}"
+            f"Could not expand mapped task '{task.task_id}' for DagRun '{dag_run.run_id}': {error}"
         )
         session.rollback()
         return False
@@ -930,7 +926,7 @@ def drive_dag_run(
             if (
                 not _upstreams_settled(dag_run, dag, task_id, session)
                 or not dependencies_met(ti, session=session)
-                or not _try_expand_mapped_task(dag_run, task_id, session)
+                or not _try_expand_mapped_task(dag_run, ti.task, session)
             ):
                 attempted.add((task_id, map_index))
             continue

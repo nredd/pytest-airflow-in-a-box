@@ -6,6 +6,9 @@ References:
 
 from __future__ import annotations
 
+import signal
+from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 from typing import Any
 
 import pytest
@@ -25,6 +28,7 @@ from airflow.sdk.execution_time.comms import (
 )
 from airflow.utils.state import TaskInstanceState
 
+from painbox._compat import in_process
 from painbox._compat.in_process import (
     FakeSupervisorComms,
     _dag_run_payload_extras,
@@ -777,3 +781,145 @@ def test_fill_declared_nones_completes_only_required_fields_by_alias() -> None:
     completed = _fill_declared_nones(newer, {"conn_id": "db", "port": 5432})
     assert completed == {"conn_id": "db", "schema": None, "port": 5432}
     assert _fill_declared_nones(older, {"conn_id": "db"}) == {"conn_id": "db"}
+
+
+@pytest.mark.requires_airflow3
+def test_unrestorable_handler_rejected_before_process_isolation(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Reject an unknown handler before process isolation opens the working directory.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch simulating an unknown handler and isolation failure.
+    """
+    monkeypatch.setattr(signal, "getsignal", lambda _signal: None)
+
+    def fail(*_args: Any) -> None:
+        raise AssertionError("process isolation began")
+
+    monkeypatch.setattr("painbox._process_state.os.open", fail)
+    with pytest.raises(RuntimeError, match="Cannot restore a SIGTERM handler"):
+        run_task_in_process(ReturnOperator(expression=0, task_id="native"), dag_id="native")
+
+
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("fails", [False, True])
+def test_runner_restores_handler_during_setup(
+    monkeypatch: pytest.MonkeyPatch, fails: bool
+) -> None:
+    """Restore the original handler even if context setup changes it or fails.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing task setup.
+        fails: bool selecting setup failure.
+    """
+    previous = signal.getsignal(signal.SIGTERM)
+    original = in_process._build_runtime_task_instance
+
+    def build(*args: Any, **kwargs: Any) -> Any:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        if fails:
+            raise RuntimeError("setup failed")
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(in_process, "_build_runtime_task_instance", build)
+    try:
+        if fails:
+            with pytest.raises(RuntimeError, match="setup failed"):
+                run_task_in_process(ReturnOperator(expression=0, task_id="setup"), dag_id="setup")
+        else:
+            run_task_in_process(ReturnOperator(expression=0, task_id="setup"), dag_id="setup")
+        assert signal.getsignal(signal.SIGTERM) == previous
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_preserves_sdk_thread_failure(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Propagate an SDK error without trying to install a handler from a worker thread.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the simulated SDK runner.
+    """
+
+    def fail(*_args: Any) -> None:
+        """Raise as Airflow does when signal registration fails in a worker thread.
+
+        Parameters:
+            *_args: Any containing SDK runner arguments.
+
+        Raises:
+            ValueError: The simulated signal registration failure.
+        """
+
+        raise ValueError("signal registration failed")
+
+    monkeypatch.setattr(import_module("airflow.sdk.execution_time.task_runner"), "run", fail)
+    with (
+        ThreadPoolExecutor(max_workers=1) as pool,
+        pytest.raises(ValueError, match="signal registration failed"),
+    ):
+        pool.submit(
+            run_task_in_process,
+            ReturnOperator(expression=0, task_id="thread"),
+            dag_id="thread_runner",
+        ).result()
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_preserves_unchanged_sigterm(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Leave an unchanged SIGTERM handler alone after a successful SDK run.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the SDK runner.
+    """
+    runner = import_module("airflow.sdk.execution_time.task_runner")
+    previous = signal.getsignal(signal.SIGTERM)
+    monkeypatch.setattr(runner, "run", lambda *_args: (TaskInstanceState.SUCCESS, None, None))
+    result = run_task_in_process(
+        ReturnOperator(expression=0, task_id="unchanged"),
+        dag_id="unchanged_handler",
+        run_callbacks=False,
+    )
+    assert result.state == TaskInstanceState.SUCCESS
+    assert signal.getsignal(signal.SIGTERM) == previous
+
+
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("installs_handler", [False, True])
+def test_public_runner_restores_sigterm_after_runner_error(
+    monkeypatch: pytest.MonkeyPatch, installs_handler: bool
+) -> None:
+    """Preserve the handler even when the SDK runner itself raises.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing a failing SDK runner.
+        installs_handler: bool indicating whether the SDK changed the handler first.
+    """
+
+    runner = import_module("airflow.sdk.execution_time.task_runner")
+    previous = signal.getsignal(signal.SIGTERM)
+
+    def fail(*_args: Any) -> None:
+        """Optionally install a handler and raise before returning a result.
+
+        Parameters:
+            *_args: Any containing SDK runner arguments.
+
+        Raises:
+            RuntimeError: The simulated SDK failure.
+        """
+
+        if installs_handler:
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        raise RuntimeError("runner failed")
+
+    monkeypatch.setattr(runner, "run", fail)
+    try:
+        with pytest.raises(RuntimeError, match="runner failed"):
+            run_task_in_process(
+                ReturnOperator(expression=0, task_id="error"), dag_id="runner_error"
+            )
+        assert signal.getsignal(signal.SIGTERM) == previous
+    finally:
+        signal.signal(signal.SIGTERM, previous)

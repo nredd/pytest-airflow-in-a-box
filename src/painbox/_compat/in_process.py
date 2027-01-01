@@ -506,6 +506,28 @@ def _installed_supervisor_comms(
         yield active_comms
 
 
+@contextlib.contextmanager
+def _preserved_sigterm() -> Generator[None]:
+    """Restore the caller's SIGTERM handler after task setup and execution.
+
+    Yields:
+        None while task execution owns the handler.
+
+    Raises:
+        RuntimeError: A non-Python handler cannot be restored safely.
+    """
+
+    previous = signal.getsignal(signal.SIGTERM)
+    if previous is None:
+        raise RuntimeError("Cannot restore a SIGTERM handler not installed by Python")
+    try:
+        yield
+    finally:
+        if signal.getsignal(signal.SIGTERM) != previous:
+            signal.signal(signal.SIGTERM, previous)
+
+
+@_preserved_sigterm()
 @isolated_process_state()
 def run_task_in_process(
     task: Any,
@@ -557,9 +579,6 @@ def run_task_in_process(
         RuntimeError: A non-Python SIGTERM handler cannot be restored safely.
     """
 
-    if signal.getsignal(signal.SIGTERM) is None:
-        raise RuntimeError("Cannot restore a SIGTERM handler not installed by Python")
-
     task_runner, runtime_ti = _build_runtime_task_instance(
         task,
         dag_id=dag_id,
@@ -577,14 +596,9 @@ def run_task_in_process(
     with _installed_supervisor_comms(task_runner, comms) as active_comms:
         context = runtime_ti.get_template_context()
         log = structlog.get_logger("painbox.run_task")
-        previous_sigterm = signal.getsignal(signal.SIGTERM)
-        try:
-            state, msg, error = task_runner.run(runtime_ti, context, log)
-            if run_callbacks:
-                task_runner.finalize(runtime_ti, state, context, log, error)
-        finally:
-            if signal.getsignal(signal.SIGTERM) != previous_sigterm:
-                signal.signal(signal.SIGTERM, previous_sigterm)
+        state, msg, error = task_runner.run(runtime_ti, context, log)
+        if run_callbacks:
+            task_runner.finalize(runtime_ti, state, context, log, error)
 
     return InProcessRunResult(
         state=state,
