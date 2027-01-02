@@ -315,7 +315,7 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         ((3, 2, 0), "DagSerialization", "deserialize_dag"),
     ],
 )
-def test_serializer_probe_rejects_a_missing_method(
+def test_serializer_resolution_rejects_a_missing_method(
     monkeypatch: pytest.MonkeyPatch, release: tuple[int, int, int], symbol: str, method: str
 ) -> None:
     """Reject a serializer class without one of its methods.
@@ -332,7 +332,7 @@ def test_serializer_probe_rejects_a_missing_method(
     monkeypatch.setattr(getattr(modules[module], symbol), method, None)
     monkeypatch.setattr(capability_module, "import_module", lambda name: modules[name])
     with pytest.raises(AirflowCompatibilityError, match=method):
-        capability_module._probe_serializer("fake", release)
+        capability_module._resolve_dag_serializer("fake", release)
 
 
 def _install_fake_environment(

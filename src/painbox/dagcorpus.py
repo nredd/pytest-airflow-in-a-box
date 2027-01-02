@@ -550,19 +550,23 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
 
 
 def _get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
-    """Load the unserialized corpus of a run that skips Dag serialization.
+    """Load the corpus of a run that skips Dag serialization.
 
-    It is cached apart from `get_dag_corpus`'s, which therefore never hands out an
-    unserialized corpus.
+    An unserialized corpus is cached apart from `get_dag_corpus`'s, which therefore never
+    hands one out. A serialized corpus this process already built, by a call made before the
+    selection was final, is reused: a second parse in one interpreter skips already imported
+    helper modules, losing the Dags and secrets lookups their import produced.
 
     Parameters:
         session: pytest.Session used to cache the decoded corpus.
         config: pytest.Config carrying the shared bootstrap run root.
 
     Returns:
-        DagCorpus whose ``serialized`` fields are all ``None``.
+        DagCorpus, unserialized unless this process had already serialized one.
     """
 
+    if DAG_CORPUS_KEY in session.stash:
+        return session.stash[DAG_CORPUS_KEY]
     if DAG_CORPUS_METADATA_KEY not in session.stash:
         session.stash[DAG_CORPUS_METADATA_KEY] = _shared_dag_corpus(
             session, config, serialize=False

@@ -97,6 +97,23 @@ def pytest_sessionfinish(session):
     assert "painbox-smoke" not in events["reports"]
 
 
+def test_malformed_parse_timeout_stays_a_usage_error(pytester: pytest.Pytester) -> None:
+    """Report it before collecting the catalog would turn it into a collection error.
+
+    Parameters:
+        pytester: pytest.Pytester running the catalog with a malformed ini value.
+    """
+
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    pytester.makepyfile("def test_regular(): pass")
+    result = pytester.runpytest_subprocess(
+        "--airflow-smoke", "--dag-folder", str(dag_folder), "-o", "airflow_dag_parse_timeout=nope"
+    )
+    assert result.ret == pytest.ExitCode.USAGE_ERROR
+    result.stderr.fnmatch_lines(["*`airflow_dag_parse_timeout` must be a number*"])
+
+
 def test_database_incompatibility_renders_as_usage_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:

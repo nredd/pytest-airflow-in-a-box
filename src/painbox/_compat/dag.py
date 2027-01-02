@@ -20,7 +20,7 @@ from painbox._compat.capabilities import (
     AirflowFamily,
     MappedExpansion,
     TaskInstanceStorage,
-    _dag_serializer_name,
+    _resolve_dag_serializer,
     resolve_capabilities,
 )
 from painbox._compat.components import _is_timetable
@@ -549,17 +549,15 @@ def _get_serialized_dag_class() -> Any:
 def _get_dag_serializer() -> Any:
     """Resolve the class exposing ``serialize_dag``/``deserialize_dag`` for the installed release.
 
-    Airflow 3.1 exposes both on ``serialized_objects.SerializedDAG``. Airflow 3.2 split the
-    scheduler-facing ``SerializedDAG`` data class into ``serialization.definitions.dag`` and kept
-    the encode/decode methods on a sibling ``serialized_objects.DagSerialization`` class.
-
     Returns:
         Any containing the release-specific class exposing ``serialize_dag``/``deserialize_dag``.
+
+    Raises:
+        AirflowCompatibilityError: The installed Airflow environment is unusable.
     """
 
     release = resolve_capabilities().release
-    module = import_module("airflow.serialization.serialized_objects")
-    return getattr(module, _dag_serializer_name(release))
+    return _resolve_dag_serializer(".".join(map(str, release)), release)
 
 
 def time_restriction_type() -> Any:

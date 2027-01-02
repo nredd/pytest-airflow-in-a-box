@@ -116,8 +116,6 @@ def _run_smoke_first(
 ) -> pytest.RunResult:
     """Run tests beside a smoke catalog whose serialization checks are both disabled.
 
-    The conftest makes every serializer lookup fail, so a run that passes never asked for one.
-
     Parameters:
         pytester: pytest.Pytester owning the project.
         test_source: str containing the test module.
@@ -158,9 +156,7 @@ _FORBID_SERIALIZER: Final[str] = """
 
     from painbox import dagcorpus
 
-    @pytest.fixture(autouse=True, scope="session")
-    def forbid_serializer():
-        dagcorpus._get_dag_serializer = lambda: pytest.fail("serializer resolved")
+    dagcorpus._get_dag_serializer = lambda: pytest.fail("serializer resolved")
 """
 
 
@@ -252,6 +248,68 @@ def test_static_corpus_consumer_makes_the_whole_run_serialize(
         first=("test_dynamic",),
     )
     result.assert_outcomes(passed=6)
+
+
+def test_collection_time_corpus_is_reused_by_a_run_that_skips_serialization(
+    pytester: pytest.Pytester,
+) -> None:
+    """Keep the Dags and lookups of a parse made before the selection was final.
+
+    A second parse in one interpreter would skip the already imported helper module.
+
+    Parameters:
+        pytester: pytest.Pytester building the corpus from `pytest_generate_tests`.
+    """
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text("import helper_module\n" + _ONE_DAG, encoding="utf-8")
+    (pytester.path / "helper_module.py").write_text(
+        'from airflow.sdk import Variable\nVALUE = Variable.get("k", default="x")\n',
+        encoding="utf-8",
+    )
+    pytester.makeini(
+        "[pytest]\npythonpath = .\nairflow_smoke_disable =\n"
+        "    test_dag_serialization_roundtrip\n    test_schedule_sanity\n"
+    )
+    pytester.makeconftest(
+        """
+        from painbox.dagcorpus import get_dag_corpus
+
+        def pytest_generate_tests(metafunc):
+            corpus = get_dag_corpus(metafunc.definition.session, metafunc.config)
+            metafunc.parametrize("dag_id", sorted(corpus.dags))
+        """
+    )
+    pytester.makepyfile("def test_one(dag_id): pass")
+
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder)
+    )
+
+    result.assert_outcomes(passed=4, failed=1)
+    result.stdout.fnmatch_lines(["*fetched variable 'k'*"])
+
+
+def test_selecting_only_dag_import_items_does_not_skip_serialization(
+    pytester: pytest.Pytester,
+) -> None:
+    """Serve a dynamic request when only per-file import items survive beside it.
+
+    Parameters:
+        pytester: pytest.Pytester deselecting every catalog check of a recording run.
+    """
+    result = _run_smoke_first(
+        pytester,
+        """
+        def test_dynamic(request):
+            assert request.getfixturevalue("dag_corpus").dags["some_dag"].serialized
+        """,
+        "--airflow-record",
+        "record.json",
+        "-k",
+        "dag-import or test_dynamic",
+    )
+    result.assert_outcomes(passed=2, deselected=4)
 
 
 def test_dag_bag_first_restores_timeout_before_corpus_serialization(

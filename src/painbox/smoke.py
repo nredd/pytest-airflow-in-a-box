@@ -708,11 +708,16 @@ def _serialization_skipped(session: pytest.Session) -> bool:
         session: pytest.Session whose selected items are inspected.
 
     Returns:
-        bool reporting that catalog items are selected, none of them reads serialized Dags
-        and no selected test declares `dag_corpus`.
+        bool reporting that `SMOKE_CATALOG` checks are selected, none of them reads
+        serialized Dags and no selected test declares `dag_corpus`. Per-file `dag-import`
+        items read no corpus and do not count.
     """
 
-    catalog = [item for item in session.items if isinstance(item, _CatalogItem)]
+    catalog = [
+        item
+        for item in session.items
+        if isinstance(item, _CatalogItem) and item.name in _SMOKE_ITEM_NAMES
+    ]
     return bool(catalog) and not (
         any(item.reads_serialized for item in catalog)
         or any(requires_dag_corpus(item) for item in session.items)
@@ -1511,10 +1516,15 @@ class SmokeCollector(pytest.Collector):
 
         Parameters:
             **kwargs: Any forwarded to the pytest collector.
+
+        Raises:
+            pytest.UsageError: A smoke catalog ini value is malformed.
         """
 
         super().__init__(**kwargs)
         disabled = _disabled_smoke_items(self.config)
+        # Every item's timeout reads the parse timeout; validate it before collection.
+        _smoke_item_timeout(self.config)
         self.enabled_checks = []
         for check in SMOKE_CATALOG:
             payload = check.enable(self.config)
