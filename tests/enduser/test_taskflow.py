@@ -185,7 +185,11 @@ def test_nested_task_group_ids_survive_persistence(dag_maker: DagMaker) -> None:
 
 @pytest.mark.db_test
 def test_direct_expansion_over_upstream_values_runs(dag_maker: DagMaker) -> None:
-    """Expand and run a directly mapped task whose inputs arrive through XCom."""
+    """Expand and run a directly mapped task whose inputs arrive through XCom.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+    """
 
     with dag_maker(dag_id="compat_direct_expansion"):
 
@@ -315,7 +319,11 @@ def test_mapped_group_expands_plain_tasks(
 @pytest.mark.db_test
 @pytest.mark.requires_airflow3
 def test_mapped_group_instance_runs_alone(dag_maker: DagMaker) -> None:
-    """Select and run one expanded instance of a plain operator in a mapped group."""
+    """Select and run one expanded instance of a plain operator in a mapped group.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+    """
 
     task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
     with dag_maker(dag_id="compat_mapped_group_run_ti"):
@@ -436,7 +444,11 @@ def test_unsuccessful_mapping_source_never_expands(
 @pytest.mark.db_test
 @pytest.mark.requires_airflow3
 def test_mapped_group_index_runs_while_a_sibling_awaits_retry(dag_maker: DagMaker) -> None:
-    """Run one index of a mapped group chain while another index is not finished."""
+    """Run one index of a mapped group chain while another index is not finished.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+    """
 
     task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
     with dag_maker(dag_id="compat_mapped_group_retry"):
@@ -558,6 +570,76 @@ def test_unfinished_mapping_source_leaves_the_consumer_unexpanded(
     result = dag_maker.run()
 
     assert result.states == {"produce": "up_for_retry", "group.consume": None}
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("grouped", [False, True])
+def test_waiting_mapping_source_is_not_failed_by_a_satisfied_trigger_rule(
+    dag_maker: DagMaker, grouped: bool
+) -> None:
+    """Never run a failure branch while the mapping source only awaits a retry.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        grouped: bool selecting a plain operator in a mapped group over `.expand()`.
+    """
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id=f"compat_waiting_source_{grouped}"):
+
+        @task(retries=1)
+        def produce() -> list[int]:
+            """End without mapping inputs.
+
+            Returns:
+                list[int] that is never returned.
+
+            Raises:
+                ValueError: Always.
+            """
+
+            raise ValueError("retry me")
+
+        @task
+        def other() -> None:
+            """Satisfy `one_success`."""
+
+        @task(trigger_rule="one_success")
+        def consume(value: int) -> None:
+            """Accept one value.
+
+            Parameters:
+                value: int received per index.
+            """
+
+        @task(trigger_rule="one_failed")
+        def alarm() -> None:
+            """Stand for a failure branch."""
+
+        @task_group
+        def group(value: int) -> None:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
+            other.override(task_id="inner")() >> consume(value)
+
+        source = produce()
+        if grouped:
+            mapped = group.expand(value=source)
+        else:
+            mapped = consume.expand(value=source)
+            other() >> mapped
+        mapped >> alarm()
+
+    result = dag_maker.run()
+
+    task_id = "group.consume" if grouped else "consume"
+    assert result.states[task_id] != "success"
+    assert "alarm" not in result.order
 
 
 @pytest.mark.db_test

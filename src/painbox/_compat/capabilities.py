@@ -1667,10 +1667,10 @@ def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
 def _probe_scheduler_mapping(location: _SerializedDagLocation, version: str) -> None:
     """Require the 3.x scheduler surface that drives task mapping.
 
-    `_compat.dag.task_is_mapped` asks persisted operators ``get_needs_expansion``, and
-    `_compat.taskrun.dependencies_met` evaluates a placeholder with
-    ``DepContext(ignore_unmapped_tasks=True)``. Airflow 3.2 moved the scheduler
-    operator class next to ``SerializedDAG`` under ``definitions``.
+    `_compat.dag.task_is_mapped` and `mapping_source_ids` ask persisted operators and
+    mapped task groups, and `_compat.taskrun.dependencies_met` evaluates a placeholder
+    with ``DepContext(ignore_unmapped_tasks=True)``. Airflow 3.2 moved the scheduler
+    operator classes next to ``SerializedDAG`` under ``definitions``.
 
     Parameters:
         location: _SerializedDagLocation resolved for the installed release.
@@ -1682,22 +1682,32 @@ def _probe_scheduler_mapping(location: _SerializedDagLocation, version: str) -> 
     References:
         https://github.com/apache/airflow/blob/3.1.0/airflow-core/src/airflow/serialization/serialized_objects.py
         https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/serialization/definitions/baseoperator.py
+        https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/ti_deps/deps/mapped_task_upstream_dep.py
     """
 
-    module = (
-        location.value
-        if location is _SerializedDagLocation.SERIALIZED_OBJECTS
-        else "airflow.serialization.definitions.baseoperator"
+    legacy = location is _SerializedDagLocation.SERIALIZED_OBJECTS
+    operator = (
+        location.value if legacy else "airflow.serialization.definitions.baseoperator",
+        "SerializedBaseOperator",
     )
-    operator = _resolve_symbol(module, "SerializedBaseOperator", version)
-    if not callable(getattr(operator, "get_needs_expansion", None)):
-        error = TypeError("required method is not callable")
-        _raise_compatibility_error(
-            version,
-            "resolving required Airflow method",
-            f"{module}.SerializedBaseOperator.get_needs_expansion",
-            error,
-        )
+    mapped = (
+        ("airflow.models.mappedoperator", "MappedOperator")
+        if legacy
+        else ("airflow.serialization.definitions.mappedoperator", "SerializedMappedOperator")
+    )
+    group = ("airflow.serialization.definitions.taskgroup", "SerializedMappedTaskGroup")
+    for (module, symbol), method in (
+        (operator, "get_needs_expansion"),
+        (operator, "get_closest_mapped_task_group"),
+        (mapped, "iter_mapped_dependencies"),
+        (group, "iter_mapped_dependencies"),
+    ):
+        owner = _resolve_symbol(module, symbol, version)
+        if not callable(getattr(owner, method, None)):
+            error = TypeError("required method is not callable")
+            _raise_compatibility_error(
+                version, "resolving required Airflow method", f"{module}.{symbol}.{method}", error
+            )
     name = "airflow.ti_deps.dep_context.DepContext"
     context = _resolve_symbol("airflow.ti_deps.dep_context", "DepContext", version)
     if not _signature_has_parameter(context, name, "ignore_unmapped_tasks", version):

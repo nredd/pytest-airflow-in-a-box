@@ -46,6 +46,7 @@ from painbox._compat.capabilities import (
 from painbox._compat.dag import (
     _refresh_from_task,
     expand_mapped_task_instances,
+    mapping_source_ids,
     task_is_mapped,
 )
 from painbox._compat.registry import lookup_authoring_dag
@@ -762,24 +763,34 @@ def _settle_dag_run(dag_run: DagRun, dag: Any, session: Session | None) -> None:
     )
 
 
-def _upstreams_settled(dag_run: DagRun, dag: Any, task_id: str, session: Session | None) -> bool:
-    """Report whether every direct upstream of one task reached a terminal state.
+def _upstreams_settled(
+    dag_run: DagRun,
+    dag: Any,
+    task_id: str,
+    session: Session | None,
+    upstream_ids: set[str] | None = None,
+) -> bool:
+    """Report whether every instance a mapped task waits on reached a terminal state.
 
-    The 2.x readiness gate. Mapped expansion reads upstream XCom values, and Airflow persists
+    Mapped expansion reads upstream XCom values, and Airflow persists
     ``upstream_failed`` on the placeholder when they are missing, so expansion
-    must wait for upstreams the way the scheduler's readiness gate does.
+    must wait for them the way the scheduler's readiness gate does. 2.x waits on
+    every direct upstream; 3.x waits on the mapping sources only.
 
     Parameters:
         dag_run: airflow.models.dagrun.DagRun owning the task instances.
         dag: Any containing the authoring Dag with the task graph.
         task_id: str identifying the downstream task.
         session: sqlalchemy.orm.Session | None used to fetch task instances.
+        upstream_ids: set[str] | None naming the tasks to wait on, or ``None`` for
+            every direct upstream.
 
     Returns:
-        bool reporting whether every direct upstream instance is terminal.
+        bool reporting whether every instance of those tasks is terminal.
     """
 
-    upstream_ids = set(dag.get_task(task_id).upstream_task_ids)
+    if upstream_ids is None:
+        upstream_ids = set(dag.get_task(task_id).upstream_task_ids)
     if not upstream_ids:
         return True
     return all(
@@ -915,8 +926,8 @@ def drive_dag_run(
     and upstream failures before dispatch, without counting them as execution.
     Mapped tasks expand mid-run. On 2.x that is once every direct upstream settled.
     On 3.x the persisted scheduler task decides whether a task is mapped (including
-    through a mapped task group) and it expands once its dependencies are met, as the
-    scheduler decides it, so one index of a mapped group can run while a sibling
+    through a mapped task group), and it expands once its mapping sources settled and
+    its dependencies are met, so one index of a mapped group can run while a sibling
     still awaits a retry.
 
     Parameters:
@@ -941,7 +952,6 @@ def drive_dag_run(
     executed: list[str] = []
     attempted: set[tuple[str, int]] = set()
     expansion_attempted: set[str] = set()
-    legacy = resolve_capabilities().family is AirflowFamily.V2
     while (ti := _next_pending_task_instance(dag_run, dag, session, attempted)) is not None:
         task_id, map_index = _task_identity(ti)
         state = ti.state
@@ -951,19 +961,19 @@ def drive_dag_run(
             continue
         persisted: tuple[DagRun, Any] | None = None
         if map_index < 0 and task_id not in expansion_attempted:
-            if not legacy:
+            if resolve_capabilities().family is not AirflowFamily.V2:
                 persisted = _scheduler_task(ti, session)
             if task_is_mapped(persisted[1] if persisted else dag.get_task(task_id)):
                 expansion_attempted.add(task_id)
-                ready = (
-                    _upstreams_settled(dag_run, dag, task_id, session)
-                    if persisted is None
-                    else dependencies_met(
-                        ti, session=session, persisted=persisted, unexpanded=True
-                    )
-                )
+                sources = None if persisted is None else mapping_source_ids(persisted[1])
                 if not (
-                    ready
+                    _upstreams_settled(dag_run, dag, task_id, session, sources)
+                    and (
+                        persisted is None
+                        or dependencies_met(
+                            ti, session=session, persisted=persisted, unexpanded=True
+                        )
+                    )
                     and _try_expand_mapped_task(
                         dag_run, task_id, session, persisted[1] if persisted else None
                     )

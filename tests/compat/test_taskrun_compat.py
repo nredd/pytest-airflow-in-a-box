@@ -9,6 +9,7 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
+from airflow.sdk import DAG, TaskGroup, task, task_group
 from airflow.utils.state import TaskInstanceState
 
 from painbox._compat import taskrun
@@ -1170,6 +1171,7 @@ def test_execute_dag_run_expands_mapped_placeholders(
         [placeholder],
         settle=lambda run: setattr(run, "state", "success"),
     )
+    monkeypatch.setattr(taskrun, "mapping_source_ids", lambda _task: set())
     dag = _execution_dag(
         monkeypatch,
         SimpleNamespace(
@@ -1183,6 +1185,18 @@ def test_execute_dag_run_expands_mapped_placeholders(
     ]
 
     def fake_expand(run: Any, task_id: str, expand_session: Any, scheduler_task: Any) -> bool:
+        """Replace the placeholder with two instances.
+
+        Parameters:
+            run: Any containing the fake DagRun.
+            task_id: str naming the mapped task.
+            expand_session: Any containing the fake session.
+            scheduler_task: Any containing the persisted task.
+
+        Returns:
+            bool reporting success.
+        """
+
         del task_id, expand_session
         assert scheduler_task is dag.get_task("double")
         run.tis = expanded
@@ -1215,6 +1229,7 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
         [placeholder],
         settle=lambda _run: setattr(placeholder, "state", "upstream_failed"),
     )
+    monkeypatch.setattr(taskrun, "mapping_source_ids", lambda _task: set())
     dag = _execution_dag(
         monkeypatch,
         SimpleNamespace(
@@ -1294,6 +1309,16 @@ def test_execute_dag_run_on_v2_expands_from_the_authoring_task_without_a_gate(
     dag = _execution_dag(monkeypatch, authoring)
 
     def unexpected(*_args: Any, **_kwargs: Any) -> Any:
+        """Fail on any 3.x-only step.
+
+        Parameters:
+            *_args: Any ignored.
+            **_kwargs: Any ignored.
+
+        Raises:
+            AssertionError: Always.
+        """
+
         raise AssertionError("2.x expansion must not consult the persisted task")
 
     calls: list[Any] = []
@@ -1492,10 +1517,11 @@ def test_dependencies_met_without_a_session_commits_nothing(
 
 @pytest.mark.db_test
 def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: Any) -> None:
-    """Expand what was persisted even when the authoring task no longer looks mapped."""
+    """Expand what was persisted even when the authoring task no longer looks mapped.
 
-    # Imported here: only this test in the module authors a Dag.
-    from airflow.sdk import DAG, TaskGroup, task, task_group
+    Parameters:
+        dag_maker: Any persisting and running the Dag.
+    """
 
     with dag_maker(dag_id="compat_persisted_mapping") as dag:
 

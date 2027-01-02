@@ -97,11 +97,25 @@ def test_public_runner_in_a_spawned_process_handles_sigterm(tmp_path: Path) -> N
 
 
         class Waiting(BaseOperator):
+            '''Block until signalled.'''
+
             def execute(self, context: Context) -> None:
+                '''Mark readiness, then wait.
+
+                Parameters:
+                    context: Context of the running task.
+                '''
+
                 ready.touch()
                 signal.pause()
 
             def on_kill(self) -> None:
+                '''Record the kill and fail the task.
+
+                Raises:
+                    RuntimeError: Always.
+                '''
+
                 killed.touch()
                 raise RuntimeError("terminated")
 

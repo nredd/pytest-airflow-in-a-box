@@ -1408,6 +1408,23 @@ def task_is_mapped(task: Any) -> bool:
     return bool(task.get_needs_expansion())
 
 
+def mapping_source_ids(task: Any) -> set[str]:
+    """Name the tasks whose XComs a persisted 3.x task expands over.
+
+    Follows Airflow's ``MappedTaskUpstreamDep``.
+
+    Parameters:
+        task: Any containing a serialized operator that needs expansion.
+
+    Returns:
+        set[str] containing source task ids, empty for literal inputs.
+    """
+
+    mapped = getattr(task, "is_mapped", False)
+    owner = task if mapped else task.get_closest_mapped_task_group()
+    return {str(source.task_id) for source in owner.iter_mapped_dependencies()}
+
+
 def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> None:
     """Expand a persisted mapped task for one DagRun when mapping applies.
 
@@ -1729,6 +1746,7 @@ __all__ = (
     "expand_mapped_task_instances",
     "get_dag_model",
     "is_custom_timetable_instance",
+    "mapping_source_ids",
     "open_dag_session",
     "persist_dag",
     "resync_dag",
