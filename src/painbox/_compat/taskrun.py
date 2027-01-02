@@ -712,6 +712,7 @@ def _try_expand_mapped_task(
         raise ValueError(f"Mapped task '{task_id}' requires a metadata `session` to expand")
     try:
         if scheduler_task is None:
+            # Deferred: importing Airflow models is costly and needs a bootstrapped home.
             from airflow.models.serialized_dag import SerializedDagModel
 
             scheduler_dag = SerializedDagModel.get_dag(str(dag_run.dag_id), session=session)
@@ -1035,7 +1036,8 @@ def execute_dag_run(
     Raises:
         ValueError: On 2.x a mapped task must expand but no ``session`` was supplied,
             or a fetched task instance is absent from the supplied Dag graph.
-        TaskResolutionError: No executable task can be resolved for an instance.
+        TaskResolutionError: No executable task can be resolved for an instance, or on
+            3.x the run or its persisted scheduler metadata cannot be loaded.
         TriggerExecutionError: ``run_triggerer`` cannot drive a persisted trigger
             to an event; the plugin-contract failure propagates instead of being
             recorded as a task outcome.
