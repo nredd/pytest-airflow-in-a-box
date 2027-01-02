@@ -49,6 +49,8 @@ LOGGER = logging.getLogger(__name__)
 
 DAG_CORPUS_KEY = pytest.StashKey["DagCorpus"]()
 DAG_CORPUS_METADATA_KEY = pytest.StashKey["DagCorpus"]()
+SERIALIZATION_SKIPPED_KEY = pytest.StashKey[bool]()
+"""Set once the selection is final; unset means serialize."""
 DAG_CORPUS_VERSION = 3
 DAG_CORPUS_ARTIFACT_NAME = ".airflow-dag-corpus.json"
 DAG_CORPUS_METADATA_ARTIFACT_NAME = ".airflow-dag-corpus-metadata.json"
@@ -484,8 +486,8 @@ def _shared_dag_corpus(
     Parameters:
         session: pytest.Session used to reach a DagBag already parsed by `dag_bag`.
         config: pytest.Config carrying the shared bootstrap run root.
-        serialize: bool selecting the serialized artifact or the unserialized one. The two
-            are separate files, so neither request is satisfied by the other's.
+        serialize: bool requiring serialized Dags. ``False`` also accepts the serialized
+            artifact, so a process never parses again what one already published.
 
     Returns:
         DagCorpus loaded from or published to the shared run root.
@@ -497,12 +499,12 @@ def _shared_dag_corpus(
 
     root = get_bootstrap_state(config).root
     lock_path = root / DAG_CORPUS_LOCK_NAME
-    artifact = root / (
-        DAG_CORPUS_ARTIFACT_NAME if serialize else DAG_CORPUS_METADATA_ARTIFACT_NAME
-    )
     with lock_path.open("ab") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
+            artifact = root / DAG_CORPUS_ARTIFACT_NAME
+            if not serialize and not artifact.is_file():
+                artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
             if artifact.is_file():
                 payload = json.loads(artifact.read_text(encoding="utf-8"))
                 return _dag_corpus_from_payload(payload)
@@ -534,10 +536,7 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
             can run into.
     """
 
-    # Deferred: `smoke.py` imports this module.
-    from painbox.smoke import _serialization_skipped
-
-    if _serialization_skipped(session):
+    if session.stash.get(SERIALIZATION_SKIPPED_KEY, False):
         raise pytest.UsageError(
             "`dag_corpus` is unavailable to `request.getfixturevalue` and `get_dag_corpus` "
             "in this run, which skips Dag serialization: no selected smoke check reads "
@@ -552,21 +551,19 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
 def _get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
     """Load the corpus of a run that skips Dag serialization.
 
-    An unserialized corpus is cached apart from `get_dag_corpus`'s, which therefore never
-    hands one out. A serialized corpus this process already built, by a call made before the
-    selection was final, is reused: a second parse in one interpreter skips already imported
-    helper modules, losing the Dags and secrets lookups their import produced.
+    It is cached apart from `get_dag_corpus`'s, which therefore never hands out an
+    unserialized corpus. A serialized corpus published by a call made before the selection
+    was final is reused: a second parse in one interpreter skips already imported helper
+    modules, losing the Dags and secrets lookups their import produced.
 
     Parameters:
         session: pytest.Session used to cache the decoded corpus.
         config: pytest.Config carrying the shared bootstrap run root.
 
     Returns:
-        DagCorpus, unserialized unless this process had already serialized one.
+        DagCorpus, unserialized unless a serialized one was already published.
     """
 
-    if DAG_CORPUS_KEY in session.stash:
-        return session.stash[DAG_CORPUS_KEY]
     if DAG_CORPUS_METADATA_KEY not in session.stash:
         session.stash[DAG_CORPUS_METADATA_KEY] = _shared_dag_corpus(
             session, config, serialize=False

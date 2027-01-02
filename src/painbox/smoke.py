@@ -38,6 +38,7 @@ from painbox.antipatterns import (
     parse_dag_module,
 )
 from painbox.dagcorpus import (
+    SERIALIZATION_SKIPPED_KEY,
     CorpusDag,
     DagCorpus,
     _get_metadata_corpus,
@@ -701,8 +702,8 @@ def _smoke_item_timeout(config: pytest.Config) -> float:
 def _serialization_skipped(session: pytest.Session) -> bool:
     """Report whether this run skips Dag serialization.
 
-    Decided from the final selection alone, so every xdist worker and every test order
-    agrees.
+    `plugin.py` asks once, at `pytest_collection_finish`: the final selection alone decides,
+    so every xdist worker and every test order agrees.
 
     Parameters:
         session: pytest.Session whose selected items are inspected.
@@ -710,7 +711,7 @@ def _serialization_skipped(session: pytest.Session) -> bool:
     Returns:
         bool reporting that `SMOKE_CATALOG` checks are selected, none of them reads
         serialized Dags and no selected test declares `dag_corpus`. Per-file `dag-import`
-        items read no corpus and do not count.
+        items are not `SMOKE_CATALOG` checks and do not count; they read only import errors.
     """
 
     catalog = [
@@ -1310,13 +1311,13 @@ class SmokeContext:
     def corpus(self) -> DagCorpus:
         """Return the process-cached portable Dag corpus.
 
-        It is unserialized only when `_serialization_skipped` says so.
+        It is unserialized only in a run that skips serialization.
 
         Returns:
             DagCorpus containing every parsed Dag's portable smoke-check data.
         """
 
-        if _serialization_skipped(self.session):
+        if self.session.stash.get(SERIALIZATION_SKIPPED_KEY, False):
             return _get_metadata_corpus(self.session, self.config)
         return get_dag_corpus(self.session, self.config)
 
@@ -1523,13 +1524,14 @@ class SmokeCollector(pytest.Collector):
 
         super().__init__(**kwargs)
         disabled = _disabled_smoke_items(self.config)
-        # Every item's timeout reads the parse timeout; validate it before collection.
-        _smoke_item_timeout(self.config)
         self.enabled_checks = []
         for check in SMOKE_CATALOG:
             payload = check.enable(self.config)
             if check.name not in disabled and payload is not None:
                 self.enabled_checks.append((check, payload))
+        if self.enabled_checks:
+            # Every item's timeout reads the parse timeout; validate it before collection.
+            _smoke_item_timeout(self.config)
 
     def collect(self) -> Iterator[pytest.Item]:
         """Yield one item per enabled `SMOKE_CATALOG` entry.
@@ -1555,16 +1557,16 @@ class SmokeCollector(pytest.Collector):
 class _DagFileCollector(pytest.Collector):
     """Collect one Dag-file import check through pytest's normal lifecycle."""
 
-    def __init__(self, *, path: Path, **kwargs: Any) -> None:
+    def __init__(self, *, dag_path: Path, **kwargs: Any) -> None:
         """Store the Dag file for this collector.
 
         Parameters:
-            path: Path containing the Dag file.
+            dag_path: Path containing the Dag file.
             **kwargs: Any forwarded to the pytest collector.
         """
 
         super().__init__(**kwargs)
-        self.dag_path = path
+        self.dag_path = dag_path
 
     def collect(self) -> Iterator[pytest.Item]:
         """Yield the Dag-file import check.
@@ -1634,7 +1636,7 @@ def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[
         rootpath = config.rootpath.resolve()
         relative = path.relative_to(rootpath) if path.is_relative_to(rootpath) else path
         collector = _DagFileCollector.from_parent(
-            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke", path=path
+            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke", dag_path=path
         )
         yield from session.genitems(collector)
 

@@ -290,6 +290,40 @@ def test_collection_time_corpus_is_reused_by_a_run_that_skips_serialization(
     result.stdout.fnmatch_lines(["*fetched variable 'k'*"])
 
 
+@pytest.mark.parametrize("args", [(), ("-k", "test_one")], ids=["all", "catalog-deselected"])
+def test_corpus_call_before_the_selection_is_final_is_served(
+    pytester: pytest.Pytester, args: tuple[str, ...]
+) -> None:
+    """Serve `modifyitems`, which sees the catalog appended but not yet deselected.
+
+    Parameters:
+        pytester: pytest.Pytester calling `get_dag_corpus` from a conftest hook.
+        args: tuple[str, ...] containing the selection.
+    """
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    (dag_folder / "sample.py").write_text(_ONE_DAG, encoding="utf-8")
+    pytester.makeini(
+        "[pytest]\nairflow_smoke_disable =\n"
+        "    test_dag_serialization_roundtrip\n    test_schedule_sanity\n"
+    )
+    pytester.makeconftest(
+        """
+        from painbox.dagcorpus import get_dag_corpus
+
+        def pytest_collection_modifyitems(session, config, items):
+            assert get_dag_corpus(session, config).dags["some_dag"].serialized
+        """
+    )
+    pytester.makepyfile("def test_one(): pass")
+
+    result = pytester.runpytest_subprocess(
+        "-q", "--airflow-smoke", "--dag-folder", str(dag_folder), *args
+    )
+
+    result.assert_outcomes(passed=1 if args else 5, deselected=4 if args else 0)
+
+
 def test_selecting_only_dag_import_items_does_not_skip_serialization(
     pytester: pytest.Pytester,
 ) -> None:

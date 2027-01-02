@@ -120,6 +120,6 @@ Serializing on demand was rejected. Reparsing loses the Dags and secrets lookups
 imported helper modules, and keeping the live parse holds its objects (compare issue #85) and
 still needs a second parse, with reconciliation, on any xdist worker that did not build it.
 The decision comes from the selection rather than from what has been built, so no test order
-or worker can change the outcome. Only a `get_dag_corpus` call made during collection, before
-the selection is final, can build a serialized corpus in a skipping run; smoke then reuses it
-rather than parsing twice in one interpreter.
+or worker can change the outcome. It is made once, at `pytest_collection_finish`. An earlier
+`get_dag_corpus` call gets a serialized corpus, and smoke reuses its published artifact rather
+than parsing twice in one interpreter.

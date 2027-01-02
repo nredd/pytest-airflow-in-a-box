@@ -654,7 +654,7 @@ def _counting_builder(builds: list[bool]) -> Any:
 def test_metadata_corpus_never_satisfies_a_serialized_request(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
-    """Keep the two corpora apart, within a session and across the shared artifacts.
+    """Never satisfy a serialized request with the unserialized corpus.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
@@ -677,6 +677,12 @@ def test_metadata_corpus_never_satisfies_a_serialized_request(
 
     assert dagcorpus.get_dag_corpus(first, config) is not metadata
     dagcorpus.get_dag_corpus(second, config)
+    assert builds == [False, True]
+
+    # The reverse is fine: a published serialized corpus spares a second parse.
+    (tmp_path / dagcorpus.DAG_CORPUS_METADATA_ARTIFACT_NAME).unlink()
+    third: Any = SimpleNamespace(stash=pytest.Stash())
+    dagcorpus._get_metadata_corpus(third, config)
     assert builds == [False, True]
 
 

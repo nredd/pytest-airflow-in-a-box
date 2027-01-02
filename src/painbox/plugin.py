@@ -33,6 +33,7 @@ from painbox.bootstrap import (
     warn_if_worker_env_repaired,
 )
 from painbox.certification import warn_if_airflow_uncertified
+from painbox.dagcorpus import SERIALIZATION_SKIPPED_KEY
 from painbox.defaults import (
     apply_bootstrap_warning_filters,
     apply_default_filterwarnings,
@@ -923,6 +924,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     ``store_batches`` runs against the final deselected item list and aborts the
     session on a malformed `airflow_isolated` marker before any test runs.
+    Whether the run skips Dag serialization is decided from that same list.
 
     The migration-strict mutation runs first and unconditionally with respect to the
     worker check below it: pytest re-reads the `filterwarnings` ini list per warning
@@ -950,6 +952,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     apply_migration_strict_filterwarnings(session.config)
     store_batches(session)
+    session.stash[SERIALIZATION_SKIPPED_KEY] = smoke._serialization_skipped(session)
     if (
         session.config.option.collectonly
         or os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None

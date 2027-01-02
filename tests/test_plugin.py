@@ -114,6 +114,26 @@ def test_malformed_parse_timeout_stays_a_usage_error(pytester: pytest.Pytester) 
     result.stderr.fnmatch_lines(["*`airflow_dag_parse_timeout` must be a number*"])
 
 
+def test_parse_timeout_is_not_read_when_every_check_is_disabled(
+    pytester: pytest.Pytester,
+) -> None:
+    """Leave a run without catalog items as it was.
+
+    Parameters:
+        pytester: pytest.Pytester running a fully disabled catalog.
+    """
+
+    dag_folder = pytester.path / "dags"
+    dag_folder.mkdir()
+    pytester.makepyfile("def test_regular(): pass")
+    disabled = "".join(f"\n    {name}" for name in sorted(smoke._SMOKE_ITEM_NAMES))
+    pytester.makeini(
+        f"[pytest]\nairflow_dag_parse_timeout = nope\nairflow_smoke_disable ={disabled}\n"
+    )
+    result = pytester.runpytest_subprocess("--airflow-smoke", "--dag-folder", str(dag_folder))
+    result.assert_outcomes(passed=1)
+
+
 def test_database_incompatibility_renders_as_usage_error(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
