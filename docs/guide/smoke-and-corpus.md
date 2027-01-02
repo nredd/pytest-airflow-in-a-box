@@ -58,7 +58,7 @@ If your Dags follow Airflow best practices and perform no import-time metastore 
 
 ## Writing repo-specific whole-corpus policies
 
-Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag usually without paying for a second parse (see [when the corpus is serialized](../reference/fixtures.md#dag_corpus) for the exception). `dag_corpus` shares the `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
+Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag usually without paying for a second parse. `dag_corpus` shares the `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
 
 ### Team tags, naming, and owner policy
 
@@ -112,7 +112,7 @@ def test_serialized_dag_json_is_deterministic(dag_corpus):
         assert dag_id in encoded
 ```
 
-Running the catalog without its serialization checks? See [when the corpus is serialized](../reference/fixtures.md#dag_corpus) before requesting `dag_corpus` dynamically.
+Running the catalog without its serialization checks? Declare `dag_corpus` as a test argument: a [dynamic request raises](../reference/fixtures.md#dag_corpus) there.
 
 Treat `dag.serialized` as read-only: it is a plain `dict` shared by reference across every consumer of `dag_corpus` in the same worker process, including the bundled smoke catalog.
 

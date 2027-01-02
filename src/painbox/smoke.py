@@ -698,6 +698,27 @@ def _smoke_item_timeout(config: pytest.Config) -> float:
     return _corpus_timeout(config) + _serialization_timeout(config)
 
 
+def _serialization_skipped(session: pytest.Session) -> bool:
+    """Report whether this run skips Dag serialization.
+
+    Decided from the final selection alone, so every xdist worker and every test order
+    agrees.
+
+    Parameters:
+        session: pytest.Session whose selected items are inspected.
+
+    Returns:
+        bool reporting that catalog items are selected, none of them reads serialized Dags
+        and no selected test declares `dag_corpus`.
+    """
+
+    catalog = [item for item in session.items if isinstance(item, _CatalogItem)]
+    return bool(catalog) and not (
+        any(item.reads_serialized for item in catalog)
+        or any(requires_dag_corpus(item) for item in session.items)
+    )
+
+
 def _serialized_dag_cache(
     session: pytest.Session, config: pytest.Config
 ) -> dict[str, SerializedDagEntry]:
@@ -1284,19 +1305,15 @@ class SmokeContext:
     def corpus(self) -> DagCorpus:
         """Return the process-cached portable Dag corpus.
 
-        Serialization is skipped only when no selected check reads it and no selected test
-        requests `dag_corpus`.
+        It is unserialized only when `_serialization_skipped` says so.
 
         Returns:
             DagCorpus containing every parsed Dag's portable smoke-check data.
         """
 
-        if any(
-            (isinstance(item, _CatalogItem) and item.reads_serialized) or requires_dag_corpus(item)
-            for item in self.session.items
-        ):
-            return get_dag_corpus(self.session, self.config)
-        return _get_metadata_corpus(self.session, self.config)
+        if _serialization_skipped(self.session):
+            return _get_metadata_corpus(self.session, self.config)
+        return get_dag_corpus(self.session, self.config)
 
     @cached_property
     def dag_folder(self) -> Path:
