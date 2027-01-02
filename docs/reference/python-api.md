@@ -64,6 +64,12 @@ Frozen dataclass (`eq=False`) representing one executed `DagRun`:
   - `task_key(task_id: str, map_index: int) -> str`: Returns `task_id` when `map_index < 0`, else `f"{task_id}[{map_index}]"`.
   - `assertrepr_compare(op: str, left: object, right: object) -> list[str] | None`: Hooked via `pytest_assertrepr_compare` to render per-task diffs for failed `DagRunResult == Mapping` assertions.
 
+## `painbox.dag`
+
+`get_dag_serializer()` returns the installed Airflow release's serializer class, exposing
+`serialize_dag(dag)` and `deserialize_dag(payload)` across the supported Airflow 2.x
+and 3.x compatibility tiers.
+
 ## `painbox.taskinstance`
 
 Direct task-instance, trigger, and Dag-run execution helpers.

@@ -1477,6 +1477,42 @@ def _resolve_symbol(module_name: str, symbol_name: str, installed_version: str) 
         )
 
 
+def _dag_serializer_name(release: tuple[int, int, int]) -> str:
+    """Select the Airflow serializer class for a parsed release.
+
+    Parameters:
+        release: tuple[int, int, int] containing the parsed Airflow release.
+
+    Returns:
+        str naming the serializer class in ``serialized_objects``.
+    """
+
+    return "SerializedDAG" if release < (3, 2, 0) else "DagSerialization"
+
+
+def _probe_serializer(version: str, release: tuple[int, int, int]) -> None:
+    """Require the Dag serializer methods.
+
+    Parameters:
+        version: str reported by package metadata.
+        release: tuple[int, int, int] containing the parsed release.
+
+    Raises:
+        AirflowCompatibilityError: The serializer class or one of its methods is absent or
+            not callable.
+    """
+
+    module = "airflow.serialization.serialized_objects"
+    symbol = _dag_serializer_name(release)
+    owner = _resolve_symbol(module, symbol, version)
+    for name in ("serialize_dag", "deserialize_dag"):
+        if not callable(getattr(owner, name, None)):
+            error = TypeError("required method is not callable")
+            _raise_compatibility_error(
+                version, "resolving required Airflow method", f"{module}.{symbol}.{name}", error
+            )
+
+
 def _signature_has_parameter(
     symbol: object, qualified_name: str, parameter: str, version: str
 ) -> bool:
@@ -2017,6 +2053,7 @@ def _resolve_uncached(
 
     if tier is CertificationTier.CERTIFIED:
         _verify_contract(observed, serialized_dag_location, installed_version)
+    _probe_serializer(installed_version, release)
     return observed
 
 

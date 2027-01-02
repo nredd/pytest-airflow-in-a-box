@@ -40,6 +40,9 @@ if TYPE_CHECKING:
         config as config,
     )
     from painbox import (
+        dag as dag,
+    )
+    from painbox import (
         dagcorpus as dagcorpus,
     )
     from painbox import (
