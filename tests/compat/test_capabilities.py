@@ -311,22 +311,9 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         if release[:2] == (3, 1)
         else "airflow.serialization.definitions.baseoperator"
     )
-    mapped_module, mapped_symbol = (
-        ("airflow.models.mappedoperator", "MappedOperator")
-        if release[:2] == (3, 1)
-        else ("airflow.serialization.definitions.mappedoperator", "SerializedMappedOperator")
-    )
-    for module_name, symbol_name in (
-        (operator_module, "SerializedBaseOperator"),
-        (mapped_module, mapped_symbol),
-        ("airflow.serialization.definitions.taskgroup", "SerializedMappedTaskGroup"),
-    ):
-        methods = dict.fromkeys(
-            ("get_needs_expansion", "get_closest_mapped_task_group", "iter_mapped_dependencies"),
-            _callable_symbol,
-        )
-        module = modules.setdefault(module_name, SimpleNamespace())
-        setattr(module, symbol_name, type("FakeSchedulerSymbol", (), methods))
+    operator = type("FakeOperator", (), {"get_needs_expansion": _callable_symbol})
+    module = modules.setdefault(operator_module, SimpleNamespace())
+    module.SerializedBaseOperator = operator
     modules["airflow.ti_deps.dep_context"] = SimpleNamespace(DepContext=_DepContext)
     executor_by_minor = {(3, 1): _V31Executor, (3, 2): _V32Executor}
     modules["airflow.executors.base_executor"] = SimpleNamespace(
@@ -2116,53 +2103,29 @@ def test_mapped_expansion_probe_rejects_unusable_shapes(
 
 
 @pytest.mark.parametrize(
-    ("version", "module", "symbol", "method"),
+    ("version", "module"),
     [
-        (
-            "3.1.0",
-            "airflow.serialization.serialized_objects",
-            "SerializedBaseOperator",
-            "get_needs_expansion",
-        ),
-        (
-            "3.1.0",
-            "airflow.models.mappedoperator",
-            "MappedOperator",
-            "iter_mapped_dependencies",
-        ),
-        (
-            "3.3.0",
-            "airflow.serialization.definitions.baseoperator",
-            "SerializedBaseOperator",
-            "get_closest_mapped_task_group",
-        ),
-        (
-            "3.3.0",
-            "airflow.serialization.definitions.taskgroup",
-            "SerializedMappedTaskGroup",
-            "iter_mapped_dependencies",
-        ),
+        ("3.1.0", "airflow.serialization.serialized_objects"),
+        ("3.3.0", "airflow.serialization.definitions.baseoperator"),
     ],
 )
-def test_scheduler_mapping_probe_rejects_a_missing_method(
-    monkeypatch: pytest.MonkeyPatch, version: str, module: str, symbol: str, method: str
+def test_needs_expansion_probe_rejects_a_missing_method(
+    monkeypatch: pytest.MonkeyPatch, version: str, module: str
 ) -> None:
-    """Fail resolution when the scheduler surface cannot report its mapping.
+    """Fail resolution when the scheduler operator cannot report its mapping.
 
     Parameters:
         monkeypatch: pytest.MonkeyPatch installing the fake environment.
         version: str naming the certified release.
-        module: str naming the module declaring the class.
-        symbol: str naming the class.
-        method: str naming the missing method.
+        module: str naming the module declaring `SerializedBaseOperator`.
     """
 
     release = (int(version[0]), int(version[2]), int(version[4]))
     modules = _fake_modules(release)
-    setattr(getattr(modules[module], symbol), method, None)
+    modules[module].SerializedBaseOperator.get_needs_expansion = None
     _install_fake_environment(monkeypatch, version, modules)
 
-    with pytest.raises(AirflowCompatibilityError, match=method):
+    with pytest.raises(AirflowCompatibilityError, match="get_needs_expansion"):
         capability_module.resolve_capabilities()
 
 

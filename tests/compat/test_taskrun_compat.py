@@ -1171,7 +1171,6 @@ def test_execute_dag_run_expands_mapped_placeholders(
         [placeholder],
         settle=lambda run: setattr(run, "state", "success"),
     )
-    monkeypatch.setattr(taskrun, "mapping_source_ids", lambda _task: set())
     dag = _execution_dag(
         monkeypatch,
         SimpleNamespace(
@@ -1229,7 +1228,6 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
         [placeholder],
         settle=lambda _run: setattr(placeholder, "state", "upstream_failed"),
     )
-    monkeypatch.setattr(taskrun, "mapping_source_ids", lambda _task: set())
     dag = _execution_dag(
         monkeypatch,
         SimpleNamespace(
@@ -1255,7 +1253,11 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
 def test_execute_dag_run_waits_for_upstreams_before_expanding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Leave a 2.x mapped placeholder untouched while a direct upstream is unsettled."""
+    """Leave a 2.x mapped placeholder untouched while a direct upstream is unsettled.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch selecting the 2.x family and failing expansion.
+    """
 
     producer = _ExecutionTaskInstance("produce")
     placeholder = _ExecutionTaskInstance("double")
@@ -1419,7 +1421,11 @@ def test_try_expand_mapped_task_expands_the_scheduler_task(
 def test_settle_dag_run_bounds_states_that_never_stabilize(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Stop settling after the bounded pass count when states keep changing."""
+    """Stop settling after the bounded pass count when states keep changing.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch standing in for the persisted lookup.
+    """
 
     wobble = _ExecutionTaskInstance("wobble")
     dag_run: Any = _ExecutionDagRun(
@@ -1538,6 +1544,16 @@ def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: Any) -> None:
 
             return value
 
+        @task
+        def produce() -> list[int]:
+            """Produce the mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
+            return [10, 20]
+
         @task_group
         def group(value: int) -> None:
             """Wire the mapped group.
@@ -1548,7 +1564,7 @@ def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: Any) -> None:
 
             tick(value)
 
-        group.expand(value=[10, 20])
+        group.expand(value=produce())
 
     # Swap the live task for one in an unmapped group; the persisted Dag keeps the mapping.
     with DAG(dag_id="compat_persisted_mapping", schedule=None) as twin, TaskGroup("group"):
@@ -1568,4 +1584,4 @@ def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: Any) -> None:
     result = dag_maker.run()
 
     # Only the expansion is asserted: dispatch still uses the swapped authoring task.
-    assert set(result.states) == {"group.tick[0]", "group.tick[1]"}
+    assert set(result.states) == {"produce", "group.tick[0]", "group.tick[1]"}

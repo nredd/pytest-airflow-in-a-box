@@ -133,7 +133,7 @@ execute_dag_run(
 ) -> DagRunResult
 ```
 
-Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion and trigger rules) and returns `DagRunResult`. On Airflow 3.x this includes plain operators inside mapped task groups, and a mapped task expands once its mapping sources finished and its dependencies are met, so a skipped mapping source settles it `skipped` and a failed one `upstream_failed`. On 2.x only mapped operators expand.
+Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion and trigger rules) and returns `DagRunResult`. On Airflow 3.x this includes plain operators inside mapped task groups (also nested ones whose inputs are independent; Airflow itself rejects expanding over an enclosing group's value, and `.expand()` on an operator inside a mapped group), and a mapped task expands once Airflow's scheduler dependencies are met, so a skipped mapping source settles it `skipped` and a failed one `upstream_failed`. As under Airflow's scheduler, a satisfied `one_success` rule also settles it `upstream_failed` while its mapping source still awaits a retry. On 2.x only mapped operators expand.
 
 ```python
 execute_dag_run_via_executor(
