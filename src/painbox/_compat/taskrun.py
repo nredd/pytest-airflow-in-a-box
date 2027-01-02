@@ -917,9 +917,8 @@ def drive_dag_run(
     Mapped tasks expand mid-run. On 2.x that is once every direct upstream settled.
     On 3.x the persisted scheduler task decides whether a task is mapped (including
     through a mapped task group), and it expands once its dependencies are met, as
-    the scheduler decides it. So one index of a mapped group can run while a sibling
-    still awaits a retry, and a satisfied ``one_success`` rule marks a task whose
-    mapping source awaits a retry ``upstream_failed``.
+    the scheduler decides it, so one index of a mapped group can run while a sibling
+    still awaits a retry. ``docs/reference/python-api.md`` lists the resulting states.
 
     Parameters:
         dag_run: airflow.models.dagrun.DagRun whose task instances are executed.
