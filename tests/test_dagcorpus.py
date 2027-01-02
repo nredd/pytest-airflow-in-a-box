@@ -881,9 +881,7 @@ def test_second_parse_supplies_only_serialization_results(
     )
     reparse = dataclasses.replace(
         sample,
-        dags=MappingProxyType(
-            {"sample": dataclasses.replace(sample.dags["sample"], tags=frozenset({"later"}))}
-        ),
+        dags=MappingProxyType({"sample": sample.dags["sample"]}),
         import_errors=MappingProxyType({}),
         dagbag_stats=(),
         runtime_lookups=(),
@@ -892,6 +890,30 @@ def test_second_parse_supplies_only_serialization_results(
     corpus = _publish_metadata_then_serialize(monkeypatch, tmp_path, metadata, reparse)
 
     assert corpus == sample
+
+
+def test_second_parse_with_other_definitions_publishes_nothing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refuse a reparse whose Dag keeps its ID but changes its definition.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    sample = _sample_corpus()
+    reparse = dataclasses.replace(
+        sample,
+        dags=MappingProxyType(
+            {"sample": dataclasses.replace(sample.dags["sample"], tags=frozenset({"later"}))}
+        ),
+    )
+
+    with pytest.raises(pytest.UsageError, match=r"changed \['sample'\]"):
+        _publish_metadata_then_serialize(monkeypatch, tmp_path, sample, reparse)
+
+    assert not (tmp_path / dagcorpus.DAG_CORPUS_ARTIFACT_NAME).exists()
 
 
 def test_second_parse_with_other_dags_publishes_nothing(

@@ -70,6 +70,10 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
     Returns:
         painbox.dagcorpus.DagCorpus containing every parsed Dag's
         portable metadata.
+
+    Raises:
+        pytest.UsageError: A dynamic request under xdist parsed the Dag folder again and
+            found Dags that differ from those the smoke catalog read.
     """
 
     # Deferred: `dagcorpus.py` imports `fixtures.dagbag` at module level, which runs

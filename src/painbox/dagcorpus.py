@@ -487,7 +487,7 @@ def _serialization_onto(first: DagCorpus, later: DagCorpus) -> DagCorpus:
     """Add a later parse's serialization results to the corpus smoke already read.
 
     Another xdist worker's interpreter may have imported a helper module before parsing,
-    and so found different Dags.
+    and so found different Dags, and a definition may depend on the worker.
 
     Parameters:
         first: DagCorpus holding the published unserialized snapshot.
@@ -497,16 +497,27 @@ def _serialization_onto(first: DagCorpus, later: DagCorpus) -> DagCorpus:
         DagCorpus equal to `first` plus each Dag's serialization outcome from `later`.
 
     Raises:
-        pytest.UsageError: The two parses found different Dag IDs.
+        pytest.UsageError: The two parses found different Dag IDs or Dag metadata.
     """
 
     missing = sorted(first.dags.keys() - later.dags.keys())
     extra = sorted(later.dags.keys() - first.dags.keys())
-    if missing or extra:
+    changed = sorted(
+        dag_id
+        for dag_id in first.dags.keys() & later.dags.keys()
+        if first.dags[dag_id]
+        != replace(
+            later.dags[dag_id],
+            serialized=first.dags[dag_id].serialized,
+            serialization_error=first.dags[dag_id].serialization_error,
+            serialization_seconds=first.dags[dag_id].serialization_seconds,
+        )
+    )
+    if missing or extra or changed:
         raise pytest.UsageError(
             "`dag_corpus` cannot serialize the Dags the smoke catalog parsed, because this "
-            f"process's parse differs: missing {missing}, extra {extra}. Declare "
-            "`dag_corpus` as a test argument so one parse serves both"
+            f"process's parse differs: missing {missing}, extra {extra}, changed {changed}. "
+            "Declare `dag_corpus` as a test argument so one parse serves both"
         )
     return replace(
         first,
@@ -541,8 +552,8 @@ def _shared_dag_corpus(
         DagCorpus loaded from or published to the shared run root.
 
     Raises:
-        pytest.UsageError: The serializing parse found other Dags than the published
-            unserialized one.
+        pytest.UsageError: The serializing parse found Dags that differ from the
+            published unserialized ones.
     """
 
     # Deferred because Airflow only supports POSIX platforms and the plugin's
@@ -591,8 +602,8 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
         DagCorpus containing every parsed Dag's portable metadata.
 
     Raises:
-        pytest.UsageError: This worker's parse found other Dags than the one the smoke
-            catalog read.
+        pytest.UsageError: This worker's parse found Dags that differ from those the
+            smoke catalog read.
     """
 
     if DAG_CORPUS_KEY not in session.stash:

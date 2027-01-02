@@ -58,7 +58,7 @@ If your Dags follow Airflow best practices and perform no import-time metastore 
 
 ## Writing repo-specific whole-corpus policies
 
-Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag without paying for a second parse. `dag_corpus` shares the exact same `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
+Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag usually without paying for a second parse (see [when the corpus is serialized](../reference/fixtures.md#dag_corpus) for the exception). `dag_corpus` shares the `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
 
 ### Team tags, naming, and owner policy
 
