@@ -1390,11 +1390,14 @@ def select_task_instance(
 def task_is_mapped(task: Any) -> bool:
     """Report whether one task participates in dynamic task mapping.
 
+    On 3.x this covers mapped operators and plain operators inside mapped task
+    groups. On 2.x it covers mapped operators only.
+
     Parameters:
         task: Any containing an authoring or serialized operator.
 
     Returns:
-        bool marking the task as a mapped operator on the installed family.
+        bool marking the task as needing expansion on the installed family.
     """
 
     if _is_v2():
@@ -1402,7 +1405,7 @@ def task_is_mapped(task: Any) -> bool:
         # probe is always False there; detect by class instead.
         mapped_module = import_module("airflow.models.mappedoperator")
         return isinstance(task, mapped_module.MappedOperator)
-    return bool(getattr(task, "is_mapped", False))
+    return bool(task.get_needs_expansion())
 
 
 def expand_mapped_task_instances(task: Any, run_id: str, session: Session) -> None:

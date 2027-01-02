@@ -856,7 +856,8 @@ def test_mapped_expansion_is_a_noop_for_regular_tasks() -> None:
 
     session: Any = _Session()
 
-    dag_compat.expand_mapped_task_instances(object(), "run", session)
+    task = SimpleNamespace(get_needs_expansion=lambda: False)
+    dag_compat.expand_mapped_task_instances(task, "run", session)
 
     assert session.commits == 0
 
@@ -883,7 +884,7 @@ def test_mapped_expansion_commits_scheduler_instances(
             family=AirflowFamily.V3, mapped_expansion=MappedExpansion.TASK_MAP
         ),
     )
-    task = SimpleNamespace(is_mapped=True)
+    task = SimpleNamespace(get_needs_expansion=lambda: True)
     session: Any = _Session()
 
     dag_compat.expand_mapped_task_instances(task, "mapped_run", session)
@@ -918,7 +919,7 @@ def test_mapped_expansion_expands_from_the_first_task_instance(
     monkeypatch.setattr("sqlalchemy.select", MagicMock())
     session = MagicMock()
     session.scalars.return_value.first.return_value = first if persisted else None
-    task = SimpleNamespace(is_mapped=True, dag_id="mapped_dag", task_id="mapped")
+    task = SimpleNamespace(get_needs_expansion=lambda: True, dag_id="mapped_dag", task_id="mapped")
 
     dag_compat.expand_mapped_task_instances(task, "mapped_run", session)
 

@@ -10,8 +10,13 @@ need the Task SDK's `run_task` runner, so they alone carry `requires_airflow3`.
 
 from __future__ import annotations
 
+import signal
+import subprocess
+import sys
+import time
 from importlib import import_module
 from pathlib import Path
+from textwrap import dedent
 from typing import Any, ClassVar
 
 import pytest
@@ -19,6 +24,7 @@ from airflow.models.renderedtifields import RenderedTaskInstanceFields
 from airflow.utils.state import TaskInstanceState
 
 from painbox.matchers import rendered
+from painbox.taskinstance import run_task_in_process
 from painbox.types import DagMaker, RenderTask, RunTask
 
 pytestmark = pytest.mark.compat
@@ -33,6 +39,113 @@ DAG = _authoring.DAG
 BaseOperator = _authoring.BaseOperator
 AirflowException = _resolve_exception("AirflowException")
 AirflowSkipException = _resolve_exception("AirflowSkipException")
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_takes_seeded_state_without_a_fixture() -> None:
+    """Seed XComs, Variables, and connections through the public runner."""
+
+    sdk = import_module("airflow.sdk")
+
+    class SeededOperator(BaseOperator):
+        """Combine one value from each seeded source."""
+
+        def execute(self, context: Any) -> str:
+            """Return the seeded values.
+
+            Parameters:
+                context: Any containing task context.
+
+            Returns:
+                str joining the XCom, Variable, and connection values.
+            """
+
+            pulled = context["ti"].xcom_pull(key="greeting")
+            return f"{pulled} {sdk.Variable.get('name')} {sdk.Connection.get('db').host}"
+
+    result = run_task_in_process(
+        SeededOperator(task_id="read"),
+        dag_id="compat_public_runner",
+        xcoms={"greeting": "hello"},
+        variables={"name": "world"},
+        connections={"db": {"conn_type": "generic", "host": "example.invalid"}},
+    )
+
+    assert result.state == TaskInstanceState.SUCCESS
+    assert result.error is None
+    assert result.xcoms["return_value"] == "hello world example.invalid"
+
+
+@pytest.mark.requires_airflow3
+def test_public_runner_in_a_spawned_process_handles_sigterm(tmp_path: Path) -> None:
+    """Signal a child running one task, then observe `on_kill` and the failed state.
+
+    Parameters:
+        tmp_path: Path holding the child's marker files.
+    """
+
+    script = dedent("""
+        import signal
+        import sys
+        from pathlib import Path
+
+        from airflow.sdk import BaseOperator, Context
+
+        from painbox.taskinstance import run_task_in_process
+
+        ready, killed, state = map(Path, sys.argv[1:])
+
+
+        class Waiting(BaseOperator):
+            '''Block until signalled.'''
+
+            def execute(self, context: Context) -> None:
+                '''Mark readiness, then wait.
+
+                Parameters:
+                    context: Context of the running task.
+                '''
+
+                ready.touch()
+                signal.pause()
+
+            def on_kill(self) -> None:
+                '''Record the kill and fail the task.
+
+                Raises:
+                    RuntimeError: Always.
+                '''
+
+                killed.touch()
+                raise RuntimeError("terminated")
+
+
+        result = run_task_in_process(Waiting(task_id="wait"), dag_id="sigterm")
+        state.write_text(str(result.state.value))
+    """)
+    ready, killed, state = (tmp_path / name for name in ("ready", "killed", "state"))
+    log = tmp_path / "child.log"
+    with log.open("wb") as output:
+        process = subprocess.Popen(
+            [sys.executable, "-c", script, str(ready), str(killed), str(state)],
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline = time.monotonic() + 60
+            while not ready.exists() and process.poll() is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+            assert ready.exists(), log.read_text(errors="replace")
+            process.send_signal(signal.SIGTERM)
+            returncode = process.wait(timeout=60)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+    assert returncode == 0, log.read_text(errors="replace")
+    assert killed.exists()
+    assert state.read_text() == "failed"
 
 
 class ContextOperator(BaseOperator):
