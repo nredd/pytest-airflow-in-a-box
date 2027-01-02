@@ -1728,7 +1728,7 @@ def test_smoke_disable_still_validates_the_disabled_checks_own_ini(
 ) -> None:
     """Reject a disabled check's own malformed ini value instead of skipping it silently.
 
-    `SmokeCollector.collect()` calls `check.enable(config)` for every catalog entry before
+    `SmokeCollector.__init__()` calls `check.enable(config)` for every catalog entry before
     testing whether it's disabled: `enable` is also a check's only ini validation, and a
     malformed value must be rejected even when `airflow_smoke_disable` names it -- looping in
     disabled-check order would silently accept `airflow_pools = malformed` (or any other

@@ -1381,7 +1381,7 @@ class _CatalogItem(pytest.Item):
         self,
         *,
         name: str,
-        parent: SmokeCollector,
+        parent: pytest.Collector,
         marks: frozenset[str],
         run: Callable[[SmokeContext, Any], None],
         payload: Any,
@@ -1391,7 +1391,7 @@ class _CatalogItem(pytest.Item):
 
         Parameters:
             name: str containing the pytest item name.
-            parent: SmokeCollector that collected this item.
+            parent: pytest.Collector that collected this item.
             marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
             run: Callable[[SmokeContext, Any], None] executing the check.
             payload: Any containing the value handed to `run`.
@@ -1506,24 +1506,32 @@ _SMOKE_ITEM_MARK_SETS: frozenset[frozenset[str]] = frozenset(
 class SmokeCollector(pytest.Collector):
     """Collect the bundled smoke catalog directly on the pytest session."""
 
+    def __init__(self, **kwargs: Any) -> None:
+        """Validate options before pytest converts collector failures to reports.
+
+        Parameters:
+            **kwargs: Any forwarded to the pytest collector.
+        """
+
+        super().__init__(**kwargs)
+        disabled = _disabled_smoke_items(self.config)
+        self.enabled_checks = []
+        for check in SMOKE_CATALOG:
+            payload = check.enable(self.config)
+            if check.name not in disabled and payload is not None:
+                self.enabled_checks.append((check, payload))
+
     def collect(self) -> Iterator[pytest.Item]:
         """Yield one item per enabled `SMOKE_CATALOG` entry.
 
-        `enable` runs before the `disabled` check, not after, even though its result is
-        about to be discarded for a disabled entry: `enable` is also this check's only ini
-        validation, and a malformed value must be rejected even for a check the user has
-        named in `airflow_smoke_disable` -- silently accepting it there would be a worse
-        surprise than the wasted read.
+        Initialization validates every check, including disabled ones, before pytest
+        enters the collector lifecycle so invalid configuration stays a usage error.
 
         Returns:
             Iterator[pytest.Item] containing the collected smoke items.
         """
 
-        disabled = _disabled_smoke_items(self.config)
-        for check in SMOKE_CATALOG:
-            payload = check.enable(self.config)
-            if check.name in disabled or payload is None:
-                continue
+        for check, payload in self.enabled_checks:
             yield _CatalogItem.from_parent(
                 self,
                 name=check.name,
@@ -1532,6 +1540,36 @@ class SmokeCollector(pytest.Collector):
                 payload=payload,
                 reads_serialized=check.reads_serialized,
             )
+
+
+class _DagFileCollector(pytest.Collector):
+    """Collect one Dag-file import check through pytest's normal lifecycle."""
+
+    def __init__(self, *, path: Path, **kwargs: Any) -> None:
+        """Store the Dag file for this collector.
+
+        Parameters:
+            path: Path containing the Dag file.
+            **kwargs: Any forwarded to the pytest collector.
+        """
+
+        super().__init__(**kwargs)
+        self.dag_path = path
+
+    def collect(self) -> Iterator[pytest.Item]:
+        """Yield the Dag-file import check.
+
+        Returns:
+            Iterator[pytest.Item] containing the import check.
+        """
+
+        yield _CatalogItem.from_parent(
+            self,
+            name="dag-import",
+            marks=frozenset({"db_test"}),
+            run=_run_dag_file_import,
+            payload=self.dag_path,
+        )
 
 
 def _candidate_dag_files(location: Path) -> list[Path]:
@@ -1585,16 +1623,10 @@ def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[
     for path in _candidate_dag_files(_dag_folder(config)):
         rootpath = config.rootpath.resolve()
         relative = path.relative_to(rootpath) if path.is_relative_to(rootpath) else path
-        collector = SmokeCollector.from_parent(
-            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke"
+        collector = _DagFileCollector.from_parent(
+            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke", path=path
         )
-        yield _CatalogItem.from_parent(
-            collector,
-            name="dag-import",
-            marks=frozenset({"db_test"}),
-            run=_run_dag_file_import,
-            payload=path,
-        )
+        yield from session.genitems(collector)
 
 
 def collect_smoke_items(
@@ -1622,7 +1654,7 @@ def collect_smoke_items(
     collector = SmokeCollector.from_parent(
         session, name="smoke", nodeid=f"{source.as_posix()}::smoke"
     )
-    items.extend(collector.collect())
+    items.extend(session.genitems(collector))
     if _is_recording_active(config) and "test_dag_bag_integrity" not in disabled:
         items.extend(_dag_file_items(session, config))
 

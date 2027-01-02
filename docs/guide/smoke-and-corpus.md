@@ -14,6 +14,8 @@ airflow_smoke = true
 
 When disabled (the default), the catalog adds zero collection cost. When enabled, `painbox` synthesizes up to seven `smoke`-marked tests covering your configured Dag folder: import/parse integrity (`test_dag_bag_integrity`), serialization round-trip (`test_dag_serialization_roundtrip`), timetable schedule sanity (`test_schedule_sanity`), metastore pool validation (`test_pool_references_exist`), import-time secret-lookup detection (`test_no_top_level_variable_access`), import-time network/DB I/O detection (`test_no_top_level_io`), and opt-in catchup rejection (`test_forbid_catchup`).
 
+Smoke items are collected like any other test: they run the collector and item collection hooks and count towards pytest's collection summary.
+
 See [CLI and INI options](../reference/cli-and-ini.md#bundled-airflow-smoke-check-catalog) for the complete check table, extra markers, defaults, and controlling INI options.
 
 ### Seeding pools, tuning parse budgets, and disabling checks
