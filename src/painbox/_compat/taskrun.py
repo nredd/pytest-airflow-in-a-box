@@ -765,7 +765,7 @@ def _settle_dag_run(dag_run: DagRun, dag: Any, session: Session | None) -> None:
 def _upstreams_settled(dag_run: DagRun, dag: Any, task_id: str, session: Session | None) -> bool:
     """Report whether every direct upstream of one task reached a terminal state.
 
-    Mapped expansion reads upstream XCom values, and Airflow persists
+    The 2.x readiness gate. Mapped expansion reads upstream XCom values, and Airflow persists
     ``upstream_failed`` on the placeholder when they are missing, so expansion
     must wait for upstreams the way the scheduler's readiness gate does.
 
@@ -913,9 +913,11 @@ def drive_dag_run(
     topological order, one attempt each; a raising task body is captured and
     execution continues, scheduler-shaped. Dependency evaluation propagates skips
     and upstream failures before dispatch, without counting them as execution.
-    Mapped tasks expand mid-run once every direct upstream settled. On 3.x the
-    persisted scheduler task decides whether a task is mapped (including through a
-    mapped task group), and its dependencies are checked before it expands.
+    Mapped tasks expand mid-run. On 2.x that is once every direct upstream settled.
+    On 3.x the persisted scheduler task decides whether a task is mapped (including
+    through a mapped task group) and it expands once its dependencies are met, as the
+    scheduler decides it, so one index of a mapped group can run while a sibling
+    still awaits a retry.
 
     Parameters:
         dag_run: airflow.models.dagrun.DagRun whose task instances are executed.
@@ -953,14 +955,15 @@ def drive_dag_run(
                 persisted = _scheduler_task(ti, session)
             if task_is_mapped(persisted[1] if persisted else dag.get_task(task_id)):
                 expansion_attempted.add(task_id)
-                if not (
+                ready = (
                     _upstreams_settled(dag_run, dag, task_id, session)
-                    and (
-                        persisted is None
-                        or dependencies_met(
-                            ti, session=session, persisted=persisted, unexpanded=True
-                        )
+                    if persisted is None
+                    else dependencies_met(
+                        ti, session=session, persisted=persisted, unexpanded=True
                     )
+                )
+                if not (
+                    ready
                     and _try_expand_mapped_task(
                         dag_run, task_id, session, persisted[1] if persisted else None
                     )
@@ -1011,9 +1014,9 @@ def execute_dag_run(
     ``upstream_failed`` and ``success`` reports ``False``. The DagRun state
     keeps Airflow's leaf-task semantics, so a run whose failures are absorbed
     by an ``all_done``-style leaf still settles ``success``; assert
-    ``result.errors`` for "no task raised". Mapped tasks expand mid-run once
-    every direct upstream settled. A deferring task settles ``deferred``
-    unless ``run_triggerer`` resumes it inline. One attempt means task
+    ``result.errors`` for "no task raised". Mapped tasks expand mid-run. A
+    deferring task settles ``deferred`` unless ``run_triggerer`` resumes it
+    inline. One attempt means task
     ``retries`` are never re-attempted: a retrying task settles
     ``up_for_retry``, the DagRun stays non-terminal, and a warning names the
     stranded instances.

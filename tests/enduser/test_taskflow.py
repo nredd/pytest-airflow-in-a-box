@@ -191,10 +191,25 @@ def test_direct_expansion_over_upstream_values_runs(dag_maker: DagMaker) -> None
 
         @task
         def produce() -> list[int]:
+            """Produce the mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
             return [10, 20]
 
         @task
         def double(value: int) -> int:
+            """Double one value.
+
+            Parameters:
+                value: int to double.
+
+            Returns:
+                int containing twice the value.
+            """
+
             return value * 2
 
         double.expand(value=produce())
@@ -226,22 +241,61 @@ def test_mapped_group_expands_plain_tasks(
 
         @task
         def produce() -> list[int]:
+            """Produce the mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
             return [10, 20]
 
         @task
         def double(value: int) -> int:
+            """Double one value.
+
+            Parameters:
+                value: int to double.
+
+            Returns:
+                int containing twice the value.
+            """
+
             return value * 2
 
         @task
         def increment(value: int) -> int:
+            """Add one.
+
+            Parameters:
+                value: int to increment.
+
+            Returns:
+                int containing the successor.
+            """
+
             return value + 1
 
         @task
         def total(values: list[int]) -> int:
+            """Sum the group's outputs.
+
+            Parameters:
+                values: list[int] to add.
+
+            Returns:
+                int containing the sum.
+            """
+
             return sum(values)
 
         @task_group
         def group(value: int) -> Any:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
             if nested:
                 with TaskGroup("inner"):
                     return increment(double(value))
@@ -268,14 +322,35 @@ def test_mapped_group_instance_runs_alone(dag_maker: DagMaker) -> None:
 
         @task
         def produce() -> list[int]:
+            """Produce the mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
             return [10, 20]
 
         @task
         def double(value: int) -> int:
+            """Double one value.
+
+            Parameters:
+                value: int to double.
+
+            Returns:
+                int containing twice the value.
+            """
+
             return value * 2
 
         @task_group
         def group(value: int) -> None:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
             double(value)
 
         group.expand(value=produce())
@@ -313,16 +388,40 @@ def test_unsuccessful_mapping_source_never_expands(
 
         @task
         def produce() -> list[int]:
+            """End without mapping inputs.
+
+            Returns:
+                list[int] that is never returned.
+
+            Raises:
+                Exception: Always.
+            """
+
             if source == "skipped":
                 raise AirflowSkipException("no inputs")
             raise ValueError("no inputs")
 
         @task(trigger_rule=trigger_rule)
         def consume(value: int) -> int:
+            """Echo one value.
+
+            Parameters:
+                value: int to echo.
+
+            Returns:
+                int containing the value.
+            """
+
             return value
 
         @task_group
         def group(value: int) -> None:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
             consume(value)
 
         (group if grouped else consume).expand(value=produce())
@@ -336,38 +435,129 @@ def test_unsuccessful_mapping_source_never_expands(
 
 @pytest.mark.db_test
 @pytest.mark.requires_airflow3
-def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: DagMaker) -> None:
-    """Expand what was persisted even when the authoring task no longer looks mapped."""
+def test_mapped_group_index_runs_while_a_sibling_awaits_retry(dag_maker: DagMaker) -> None:
+    """Run one index of a mapped group chain while another index is not finished."""
 
     task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
-    TaskGroup = _resolve("airflow.sdk", "airflow.utils.task_group").TaskGroup
-    with dag_maker(dag_id="compat_persisted_mapping") as dag:
+    with dag_maker(dag_id="compat_mapped_group_retry"):
 
         @task
-        def tick(value: int) -> int:
+        def produce() -> list[int]:
+            """Produce the mapping inputs.
+
+            Returns:
+                list[int] containing the mapping inputs.
+            """
+
+            return [1, 2]
+
+        @task(retries=1)
+        def first(value: int) -> int:
+            """Fail the first index.
+
+            Parameters:
+                value: int to pass on.
+
+            Returns:
+                int containing the value.
+
+            Raises:
+                ValueError: The value is one.
+            """
+
+            if value == 1:
+                raise ValueError("retry me")
+            return value
+
+        @task
+        def second(value: int) -> int:
+            """Echo one value.
+
+            Parameters:
+                value: int to echo.
+
+            Returns:
+                int containing the value.
+            """
+
             return value
 
         @task_group
         def group(value: int) -> None:
-            tick(value)
+            """Wire the mapped group.
 
-        group.expand(value=[10, 20])
+            Parameters:
+                value: int received per index.
+            """
 
-    # Swap the live task for one in an unmapped group; the persisted Dag keeps the mapping.
-    with DAG(dag_id="compat_persisted_mapping", schedule=None) as twin, TaskGroup("group"):
+            second(first(value))
 
-        @task(task_id="tick")
-        def replacement() -> int:
-            return 2
-
-        replacement()
-    dag.task_dict["group.tick"] = twin.get_task("group.tick")
-    assert not dag.get_task("group.tick").get_needs_expansion()
+        group.expand(value=produce())
 
     result = dag_maker.run()
 
-    # Only the expansion is asserted: dispatch still uses the swapped authoring task.
-    assert set(result.states) == {"group.tick[0]", "group.tick[1]"}
+    assert result.states["group.first[0]"] == "up_for_retry"
+    assert result.states["group.second[0]"] is None
+    assert result.states["group.second[1]"] == "success"
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("trigger_rule", ["all_success", "all_done"])
+def test_unfinished_mapping_source_leaves_the_consumer_unexpanded(
+    dag_maker: DagMaker, trigger_rule: str
+) -> None:
+    """Keep a grouped consumer waiting while its mapping source awaits a retry.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        trigger_rule: str selecting the consumer's trigger rule.
+    """
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id=f"compat_unfinished_source_{trigger_rule}"):
+
+        @task(retries=1)
+        def produce() -> list[int]:
+            """End without mapping inputs.
+
+            Returns:
+                list[int] that is never returned.
+
+            Raises:
+                Exception: Always.
+            """
+
+            raise ValueError("retry me")
+
+        @task(trigger_rule=trigger_rule)
+        def consume(value: int) -> int:
+            """Echo one value.
+
+            Parameters:
+                value: int to echo.
+
+            Returns:
+                int containing the value.
+            """
+
+            return value
+
+        @task_group
+        def group(value: int) -> None:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
+            consume(value)
+
+        group.expand(value=produce())
+
+    result = dag_maker.run()
+
+    assert result.states == {"produce": "up_for_retry", "group.consume": None}
 
 
 @pytest.mark.db_test

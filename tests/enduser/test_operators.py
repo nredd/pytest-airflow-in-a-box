@@ -89,7 +89,7 @@ def test_public_runner_in_a_spawned_process_handles_sigterm(tmp_path: Path) -> N
         import sys
         from pathlib import Path
 
-        from airflow.sdk import BaseOperator
+        from airflow.sdk import BaseOperator, Context
 
         from painbox.taskinstance import run_task_in_process
 
@@ -97,11 +97,11 @@ def test_public_runner_in_a_spawned_process_handles_sigterm(tmp_path: Path) -> N
 
 
         class Waiting(BaseOperator):
-            def execute(self, context):
+            def execute(self, context: Context) -> None:
                 ready.touch()
                 signal.pause()
 
-            def on_kill(self):
+            def on_kill(self) -> None:
                 killed.touch()
                 raise RuntimeError("terminated")
 

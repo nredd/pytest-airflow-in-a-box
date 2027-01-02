@@ -1240,7 +1240,7 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
 def test_execute_dag_run_waits_for_upstreams_before_expanding(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Leave a mapped placeholder untouched while a direct upstream is unsettled."""
+    """Leave a 2.x mapped placeholder untouched while a direct upstream is unsettled."""
 
     producer = _ExecutionTaskInstance("produce")
     placeholder = _ExecutionTaskInstance("double")
@@ -1253,6 +1253,11 @@ def test_execute_dag_run_waits_for_upstreams_before_expanding(
         ),
     )
     session: Any = _ExecutionSession()
+
+    monkeypatch.setattr(
+        taskrun, "resolve_capabilities", lambda: SimpleNamespace(family=AirflowFamily.V2)
+    )
+    monkeypatch.setattr(taskrun, "task_is_mapped", lambda task: task.get_needs_expansion())
 
     def fake_run(ti: Any, task: Any, **kwargs: Any) -> Any:
         del task, kwargs
@@ -1483,3 +1488,58 @@ def test_dependencies_met_without_a_session_commits_nothing(
     ti: Any = SimpleNamespace(are_dependencies_met=lambda **_kwargs: False)
 
     assert taskrun.dependencies_met(ti, session=None) is False
+
+
+@pytest.mark.db_test
+def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: Any) -> None:
+    """Expand what was persisted even when the authoring task no longer looks mapped."""
+
+    # Imported here: only this test in the module authors a Dag.
+    from airflow.sdk import DAG, TaskGroup, task, task_group
+
+    with dag_maker(dag_id="compat_persisted_mapping") as dag:
+
+        @task
+        def tick(value: int) -> int:
+            """Echo one value.
+
+            Parameters:
+                value: int to echo.
+
+            Returns:
+                int containing the value.
+            """
+
+            return value
+
+        @task_group
+        def group(value: int) -> None:
+            """Wire the mapped group.
+
+            Parameters:
+                value: int received per index.
+            """
+
+            tick(value)
+
+        group.expand(value=[10, 20])
+
+    # Swap the live task for one in an unmapped group; the persisted Dag keeps the mapping.
+    with DAG(dag_id="compat_persisted_mapping", schedule=None) as twin, TaskGroup("group"):
+
+        @task(task_id="tick")
+        def replacement() -> int:
+            """Stand in for the live task.
+
+            Returns:
+                int containing a constant.
+            """
+
+            return 2
+
+        replacement()
+    dag.task_dict["group.tick"] = twin.get_task("group.tick")
+    result = dag_maker.run()
+
+    # Only the expansion is asserted: dispatch still uses the swapped authoring task.
+    assert set(result.states) == {"group.tick[0]", "group.tick[1]"}

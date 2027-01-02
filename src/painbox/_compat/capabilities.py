@@ -1664,18 +1664,20 @@ def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
     return _SerializedDagLocation.DEFINITIONS
 
 
-def _probe_needs_expansion(location: _SerializedDagLocation, version: str) -> None:
-    """Require the 3.x scheduler operator method that drives task mapping.
+def _probe_scheduler_mapping(location: _SerializedDagLocation, version: str) -> None:
+    """Require the 3.x scheduler surface that drives task mapping.
 
-    `_compat.dag.task_is_mapped` calls it on persisted operators. Airflow 3.2 moved
-    the scheduler operator class next to ``SerializedDAG`` under ``definitions``.
+    `_compat.dag.task_is_mapped` asks persisted operators ``get_needs_expansion``, and
+    `_compat.taskrun.dependencies_met` evaluates a placeholder with
+    ``DepContext(ignore_unmapped_tasks=True)``. Airflow 3.2 moved the scheduler
+    operator class next to ``SerializedDAG`` under ``definitions``.
 
     Parameters:
         location: _SerializedDagLocation resolved for the installed release.
         version: str reported by package metadata.
 
     Raises:
-        AirflowCompatibilityError: The class or its method is absent or not callable.
+        AirflowCompatibilityError: A class, method, or parameter is absent.
 
     References:
         https://github.com/apache/airflow/blob/3.1.0/airflow-core/src/airflow/serialization/serialized_objects.py
@@ -1696,6 +1698,11 @@ def _probe_needs_expansion(location: _SerializedDagLocation, version: str) -> No
             f"{module}.SerializedBaseOperator.get_needs_expansion",
             error,
         )
+    name = "airflow.ti_deps.dep_context.DepContext"
+    context = _resolve_symbol("airflow.ti_deps.dep_context", "DepContext", version)
+    if not _signature_has_parameter(context, name, "ignore_unmapped_tasks", version):
+        error = TypeError("missing parameter 'ignore_unmapped_tasks'")
+        _raise_compatibility_error(version, "probing parameters of", name, error)
 
 
 def _probe_asset_unique_key_location(version: str) -> AssetUniqueKeyLocation:
@@ -2083,7 +2090,7 @@ def _resolve_uncached(
         _verify_contract(observed, serialized_dag_location, installed_version)
     _resolve_dag_serializer(installed_version, release)
     if is_v3:
-        _probe_needs_expansion(serialized_dag_location, installed_version)
+        _probe_scheduler_mapping(serialized_dag_location, installed_version)
     return observed
 
 
