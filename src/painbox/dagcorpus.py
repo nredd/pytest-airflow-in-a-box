@@ -55,6 +55,11 @@ DAG_CORPUS_VERSION = 3
 DAG_CORPUS_ARTIFACT_NAME = ".airflow-dag-corpus.json"
 DAG_CORPUS_METADATA_ARTIFACT_NAME = ".airflow-dag-corpus-metadata.json"
 DAG_CORPUS_LOCK_NAME = ".airflow-dag-corpus.lock"
+_UNSERIALIZED_RUN_MESSAGE = (
+    "`dag_corpus` is unavailable to `request.getfixturevalue` and `get_dag_corpus` in this "
+    "run, which skips Dag serialization: no selected smoke check reads serialized Dags and "
+    "no selected test declares `dag_corpus`. Declare `dag_corpus` as a test argument"
+)
 
 
 @dataclass(frozen=True)
@@ -491,6 +496,10 @@ def _shared_dag_corpus(
 
     Returns:
         DagCorpus loaded from or published to the shared run root.
+
+    Raises:
+        pytest.UsageError: Serialized Dags are required and only the unserialized artifact
+            exists, so providing them would take a second parse.
     """
 
     # Deferred because Airflow only supports POSIX platforms and the plugin's
@@ -503,8 +512,13 @@ def _shared_dag_corpus(
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             artifact = root / DAG_CORPUS_ARTIFACT_NAME
-            if not serialize and not artifact.is_file():
-                artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
+            if not artifact.is_file():
+                metadata = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
+                if not serialize:
+                    artifact = metadata
+                elif metadata.is_file():
+                    # A process without a selection yet, such as a replacement xdist worker.
+                    raise pytest.UsageError(_UNSERIALIZED_RUN_MESSAGE)
             if artifact.is_file():
                 payload = json.loads(artifact.read_text(encoding="utf-8"))
                 return _dag_corpus_from_payload(payload)
@@ -532,17 +546,11 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
         DagCorpus containing every parsed Dag's portable metadata.
 
     Raises:
-        pytest.UsageError: The run skips Dag serialization, which only a dynamic request
-            can run into.
+        pytest.UsageError: The run skips Dag serialization.
     """
 
     if session.stash.get(SERIALIZATION_SKIPPED_KEY, False):
-        raise pytest.UsageError(
-            "`dag_corpus` is unavailable to `request.getfixturevalue` and `get_dag_corpus` "
-            "in this run, which skips Dag serialization: no selected smoke check reads "
-            "serialized Dags and no selected test declares `dag_corpus`. Declare "
-            "`dag_corpus` as a test argument"
-        )
+        raise pytest.UsageError(_UNSERIALIZED_RUN_MESSAGE)
     if DAG_CORPUS_KEY not in session.stash:
         session.stash[DAG_CORPUS_KEY] = _shared_dag_corpus(session, config)
     return session.stash[DAG_CORPUS_KEY]
@@ -564,6 +572,8 @@ def _get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagC
         DagCorpus, unserialized unless a serialized one was already published.
     """
 
+    if DAG_CORPUS_KEY in session.stash:
+        return session.stash[DAG_CORPUS_KEY]
     if DAG_CORPUS_METADATA_KEY not in session.stash:
         session.stash[DAG_CORPUS_METADATA_KEY] = _shared_dag_corpus(
             session, config, serialize=False
