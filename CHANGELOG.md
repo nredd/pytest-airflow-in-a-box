@@ -8,6 +8,20 @@ All notable changes to this project will be documented in this file. The format 
 
 <!-- towncrier release notes start -->
 
+## [0.15.0] - 2027-01-02
+
+### Added
+
+- Expose `painbox.dag.get_dag_serializer` across supported Airflow releases.
+  ([#442](https://github.com/nredd/pytest-airflow-in-a-box/issues/442)).
+
+### Fixed
+
+- Count smoke catalog items in pytest's collection summary, so deselecting them no longer reports a negative selected count. They now pass through pytest's normal collector and item collection hooks; node IDs are unchanged.
+  ([#443](https://github.com/nredd/pytest-airflow-in-a-box/issues/443)).
+- Skip Dag serialization in `--airflow-smoke` when smoke checks are selected, none of them reads serialized Dags and no selected test declares `dag_corpus`, for example with `test_dag_serialization_roundtrip` and `test_schedule_sanity` both in `airflow_smoke_disable`. In such a run `request.getfixturevalue("dag_corpus")` and `get_dag_corpus` raise a `pytest.UsageError`; declare `dag_corpus` as a test argument instead.
+  ([#444](https://github.com/nredd/pytest-airflow-in-a-box/issues/444)).
+
 ## [0.14.0] - 2026-12-24
 
 ### Added
