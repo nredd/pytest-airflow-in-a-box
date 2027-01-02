@@ -578,7 +578,13 @@ def ordered_task_instances(
     return sorted(task_instances, key=lambda ti: (ranks[ti.task_id], ti.map_index))
 
 
-def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:
+def dependencies_met(
+    ti: TaskInstance,
+    *,
+    session: Session | None,
+    persisted: tuple[DagRun, Any] | None = None,
+    unexpanded: bool = False,
+) -> bool:
     """Report whether Airflow's own dependency rules currently allow an instance to run.
 
     The shared DagRun walk asks this before either runner dispatches a task, so
@@ -591,10 +597,15 @@ def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:
     in-process runner performs. `flag_upstream_failed` is enabled so a blocked
     downstream is marked ``upstream_failed`` or ``skipped`` here, exactly as the
     scheduler marks it, rather than being left for the closing `update_state` pass.
+    A 3.x placeholder awaiting expansion is evaluated as the scheduler evaluates it:
+    the "not yet expanded" dependency is ignored.
 
     Parameters:
         ti: airflow.models.taskinstance.TaskInstance being evaluated.
         session: sqlalchemy.orm.Session | None owning the persisted metadata.
+        persisted: tuple[DagRun, Any] | None already loaded by `_scheduler_task`,
+            or ``None`` to load it here.
+        unexpanded: bool marking ``ti`` as a mapped placeholder about to expand.
 
     Returns:
         bool reporting whether every dependency is met and the instance remains pending.
@@ -605,16 +616,19 @@ def dependencies_met(ti: TaskInstance, *, session: Session | None) -> bool:
 
     from airflow.ti_deps.dep_context import DepContext
 
-    dag_run, scheduler_task = _scheduler_task(ti, session)
+    dag_run, scheduler_task = persisted or _scheduler_task(ti, session)
     capabilities = resolve_capabilities()
     if capabilities.refresh_from_task_supports_dag_run:
         _refresh_from_task(ti, scheduler_task, dag_run)
     else:
         _refresh_from_task(ti, scheduler_task)
     instance: Any = ti
+    dep_context = DepContext(flag_upstream_failed=True)
+    if unexpanded:
+        dep_context = DepContext(flag_upstream_failed=True, ignore_unmapped_tasks=True)
     met = bool(
         instance.are_dependencies_met(
-            dep_context=DepContext(flag_upstream_failed=True),
+            dep_context=dep_context,
             **_session_kwargs(session),
         )
     )
@@ -668,7 +682,12 @@ def _next_pending_task_instance(
     return None
 
 
-def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | None) -> bool:
+def _try_expand_mapped_task(
+    dag_run: DagRun,
+    task_id: str,
+    session: Session | None,
+    scheduler_task: Any = None,
+) -> bool:
     """Expand one persisted mapped task once its upstream values exist.
 
     Expansion failure is expected when an upstream the mapping depends on did
@@ -679,6 +698,8 @@ def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | No
         dag_run: airflow.models.dagrun.DagRun owning the mapped placeholder.
         task_id: str identifying the mapped task.
         session: sqlalchemy.orm.Session | None owning the persisted metadata.
+        scheduler_task: Any containing the persisted 3.x task already used for
+            dependency evaluation, or ``None`` (2.x) to load it here.
 
     Returns:
         bool reporting whether expansion succeeded.
@@ -690,12 +711,14 @@ def _try_expand_mapped_task(dag_run: DagRun, task_id: str, session: Session | No
     if session is None:
         raise ValueError(f"Mapped task '{task_id}' requires a metadata `session` to expand")
     try:
-        from airflow.models.serialized_dag import SerializedDagModel
+        if scheduler_task is None:
+            from airflow.models.serialized_dag import SerializedDagModel
 
-        scheduler_dag = SerializedDagModel.get_dag(str(dag_run.dag_id), session=session)
-        if scheduler_dag is None:
-            raise RuntimeError("Airflow did not return the persisted scheduler Dag")
-        expand_mapped_task_instances(scheduler_dag.get_task(task_id), str(dag_run.run_id), session)
+            scheduler_dag = SerializedDagModel.get_dag(str(dag_run.dag_id), session=session)
+            if scheduler_dag is None:
+                raise RuntimeError("Airflow did not return the persisted scheduler Dag")
+            scheduler_task = scheduler_dag.get_task(task_id)
+        expand_mapped_task_instances(scheduler_task, str(dag_run.run_id), session)
     except Exception as error:
         LOGGER.warning(
             f"Could not expand mapped task '{task_id}' for DagRun '{dag_run.run_id}': {error}"
@@ -890,7 +913,9 @@ def drive_dag_run(
     topological order, one attempt each; a raising task body is captured and
     execution continues, scheduler-shaped. Dependency evaluation propagates skips
     and upstream failures before dispatch, without counting them as execution.
-    Mapped tasks expand mid-run once every direct upstream settled.
+    Mapped tasks expand mid-run once every direct upstream settled. On 3.x the
+    persisted scheduler task decides whether a task is mapped (including through a
+    mapped task group), and its dependencies are checked before it expands.
 
     Parameters:
         dag_run: airflow.models.dagrun.DagRun whose task instances are executed.
@@ -903,8 +928,8 @@ def drive_dag_run(
         painbox.results.DagRunResult containing the settled outcome.
 
     Raises:
-        ValueError: A mapped task must expand but no `session` was supplied, or a
-            fetched task instance is absent from the supplied Dag graph.
+        ValueError: On 2.x a mapped task must expand but no `session` was supplied,
+            or a fetched task instance is absent from the supplied Dag graph.
         DagRunDriveError: `settle` reported a plugin-contract failure rather than a
             Dag outcome -- an unresolvable task, an undriveable trigger, or an
             executor that never reported.
@@ -914,6 +939,7 @@ def drive_dag_run(
     executed: list[str] = []
     attempted: set[tuple[str, int]] = set()
     expansion_attempted: set[str] = set()
+    legacy = resolve_capabilities().family is AirflowFamily.V2
     while (ti := _next_pending_task_instance(dag_run, dag, session, attempted)) is not None:
         task_id, map_index = _task_identity(ti)
         state = ti.state
@@ -921,21 +947,30 @@ def drive_dag_run(
             # Pre-settled instances (for example branch-skipped downstreams) never run.
             attempted.add((task_id, map_index))
             continue
-        if (
-            map_index < 0
-            and task_id not in expansion_attempted
-            and task_is_mapped(dag.get_task(task_id))
-        ):
-            expansion_attempted.add(task_id)
-            if not _upstreams_settled(dag_run, dag, task_id, session) or not (
-                _try_expand_mapped_task(dag_run, task_id, session)
-            ):
-                attempted.add((task_id, map_index))
-            continue
+        persisted: tuple[DagRun, Any] | None = None
+        if map_index < 0 and task_id not in expansion_attempted:
+            if not legacy:
+                persisted = _scheduler_task(ti, session)
+            if task_is_mapped(persisted[1] if persisted else dag.get_task(task_id)):
+                expansion_attempted.add(task_id)
+                if not (
+                    _upstreams_settled(dag_run, dag, task_id, session)
+                    and (
+                        persisted is None
+                        or dependencies_met(
+                            ti, session=session, persisted=persisted, unexpanded=True
+                        )
+                    )
+                    and _try_expand_mapped_task(
+                        dag_run, task_id, session, persisted[1] if persisted else None
+                    )
+                ):
+                    attempted.add((task_id, map_index))
+                continue
         attempted.add((task_id, map_index))
         key = task_key(task_id, map_index)
         try:
-            if not dependencies_met(ti, session=session):
+            if not dependencies_met(ti, session=session, persisted=persisted):
                 # Propagate scheduler-owned skips/failures before visiting downstreams,
                 # without counting a dependency-only transition as body execution.
                 continue
@@ -995,8 +1030,8 @@ def execute_dag_run(
         painbox.results.DagRunResult containing the settled outcome.
 
     Raises:
-        ValueError: A mapped task must expand but no ``session`` was supplied, or a
-            fetched task instance is absent from the supplied Dag graph.
+        ValueError: On 2.x a mapped task must expand but no ``session`` was supplied,
+            or a fetched task instance is absent from the supplied Dag graph.
         TaskResolutionError: No executable task can be resolved for an instance.
         TriggerExecutionError: ``run_triggerer`` cannot drive a persisted trigger
             to an event; the plugin-contract failure propagates instead of being

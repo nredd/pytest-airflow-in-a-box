@@ -1664,6 +1664,40 @@ def _probe_serialized_dag(version: str) -> _SerializedDagLocation:
     return _SerializedDagLocation.DEFINITIONS
 
 
+def _probe_needs_expansion(location: _SerializedDagLocation, version: str) -> None:
+    """Require the 3.x scheduler operator method that drives task mapping.
+
+    `_compat.dag.task_is_mapped` calls it on persisted operators. Airflow 3.2 moved
+    the scheduler operator class next to ``SerializedDAG`` under ``definitions``.
+
+    Parameters:
+        location: _SerializedDagLocation resolved for the installed release.
+        version: str reported by package metadata.
+
+    Raises:
+        AirflowCompatibilityError: The class or its method is absent or not callable.
+
+    References:
+        https://github.com/apache/airflow/blob/3.1.0/airflow-core/src/airflow/serialization/serialized_objects.py
+        https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/serialization/definitions/baseoperator.py
+    """
+
+    module = (
+        location.value
+        if location is _SerializedDagLocation.SERIALIZED_OBJECTS
+        else "airflow.serialization.definitions.baseoperator"
+    )
+    operator = _resolve_symbol(module, "SerializedBaseOperator", version)
+    if not callable(getattr(operator, "get_needs_expansion", None)):
+        error = TypeError("required method is not callable")
+        _raise_compatibility_error(
+            version,
+            "resolving required Airflow method",
+            f"{module}.SerializedBaseOperator.get_needs_expansion",
+            error,
+        )
+
+
 def _probe_asset_unique_key_location(version: str) -> AssetUniqueKeyLocation:
     """Resolve the canonical asset-condition unique-key location by capability.
 
@@ -2048,6 +2082,8 @@ def _resolve_uncached(
     if tier is CertificationTier.CERTIFIED:
         _verify_contract(observed, serialized_dag_location, installed_version)
     _resolve_dag_serializer(installed_version, release)
+    if is_v3:
+        _probe_needs_expansion(serialized_dag_location, installed_version)
     return observed
 
 

@@ -24,6 +24,7 @@ pytestmark = pytest.mark.compat
 
 # Shared with the six sibling contract modules; see `tests/enduser/_authoring.py`.
 _resolve = import_module("_authoring")._resolve
+_resolve_exception = import_module("_authoring")._resolve_exception
 
 
 DAG = _resolve("airflow.sdk", "airflow.models").DAG
@@ -180,6 +181,193 @@ def test_nested_task_group_ids_survive_persistence(dag_maker: DagMaker) -> None:
 
     assert ti.state == TaskInstanceState.SUCCESS
     assert ti.xcom_pull(task_ids="outer.inner.grouped", session=dag_maker.session) == 42
+
+
+@pytest.mark.db_test
+def test_direct_expansion_over_upstream_values_runs(dag_maker: DagMaker) -> None:
+    """Expand and run a directly mapped task whose inputs arrive through XCom."""
+
+    with dag_maker(dag_id="compat_direct_expansion"):
+
+        @task
+        def produce() -> list[int]:
+            return [10, 20]
+
+        @task
+        def double(value: int) -> int:
+            return value * 2
+
+        double.expand(value=produce())
+
+    result = dag_maker.run()
+
+    assert result.success
+    assert result.xcoms == {"produce": [10, 20], "double": [20, 40]}
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("from_xcom", [False, True])
+@pytest.mark.parametrize("nested", [False, True])
+def test_mapped_group_expands_plain_tasks(
+    dag_maker: DagMaker, from_xcom: bool, nested: bool
+) -> None:
+    """Expand plain operators inside a mapped group, including through a nested group.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        from_xcom: bool selecting upstream XCom inputs over literal ones.
+        nested: bool nesting the operators in a further plain group.
+    """
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    TaskGroup = _resolve("airflow.sdk", "airflow.utils.task_group").TaskGroup
+    with dag_maker(dag_id=f"compat_mapped_group_{from_xcom}_{nested}"):
+
+        @task
+        def produce() -> list[int]:
+            return [10, 20]
+
+        @task
+        def double(value: int) -> int:
+            return value * 2
+
+        @task
+        def increment(value: int) -> int:
+            return value + 1
+
+        @task
+        def total(values: list[int]) -> int:
+            return sum(values)
+
+        @task_group
+        def group(value: int) -> Any:
+            if nested:
+                with TaskGroup("inner"):
+                    return increment(double(value))
+            return increment(double(value))
+
+        total(group.expand(value=produce() if from_xcom else [10, 20]))
+
+    result = dag_maker.run()
+
+    prefix = "group.inner" if nested else "group"
+    assert result.success
+    assert result.xcoms[f"{prefix}.double"] == [20, 40]
+    assert result.xcoms[f"{prefix}.increment"] == [21, 41]
+    assert result.xcoms["total"] == 62
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+def test_mapped_group_instance_runs_alone(dag_maker: DagMaker) -> None:
+    """Select and run one expanded instance of a plain operator in a mapped group."""
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id="compat_mapped_group_run_ti"):
+
+        @task
+        def produce() -> list[int]:
+            return [10, 20]
+
+        @task
+        def double(value: int) -> int:
+            return value * 2
+
+        @task_group
+        def group(value: int) -> None:
+            double(value)
+
+        group.expand(value=produce())
+
+    dag_run = dag_maker.create_dagrun()
+    dag_maker.run_ti("produce", dag_run)
+    ti = dag_maker.run_ti("group.double", dag_run, map_index=1)
+
+    assert ti.xcom_pull(task_ids="group.double", map_indexes=1, session=dag_maker.session) == 40
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+@pytest.mark.parametrize("trigger_rule", ["all_success", "all_done"])
+@pytest.mark.parametrize(
+    ("source", "expected"), [("skipped", "skipped"), ("failed", "upstream_failed")]
+)
+@pytest.mark.parametrize("grouped", [False, True])
+def test_unsuccessful_mapping_source_never_expands(
+    dag_maker: DagMaker, grouped: bool, source: str, expected: str, trigger_rule: str
+) -> None:
+    """Settle a mapped consumer from its source's outcome, as the scheduler does.
+
+    Parameters:
+        dag_maker: DagMaker providing the persisted Dag and runner.
+        grouped: bool selecting a plain operator in a mapped group over `.expand()`.
+        source: str selecting how the mapping source ends.
+        expected: str containing the consumer's expected state.
+        trigger_rule: str selecting the consumer's trigger rule.
+    """
+
+    AirflowSkipException = _resolve_exception("AirflowSkipException")
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    with dag_maker(dag_id=f"compat_mapping_source_{grouped}_{source}_{trigger_rule}"):
+
+        @task
+        def produce() -> list[int]:
+            if source == "skipped":
+                raise AirflowSkipException("no inputs")
+            raise ValueError("no inputs")
+
+        @task(trigger_rule=trigger_rule)
+        def consume(value: int) -> int:
+            return value
+
+        @task_group
+        def group(value: int) -> None:
+            consume(value)
+
+        (group if grouped else consume).expand(value=produce())
+
+    result = dag_maker.run()
+
+    task_id = "group.consume" if grouped else "consume"
+    assert result.states[task_id] == expected
+    assert result.order == ["produce"]
+
+
+@pytest.mark.db_test
+@pytest.mark.requires_airflow3
+def test_persisted_dag_decides_whether_a_task_is_mapped(dag_maker: DagMaker) -> None:
+    """Expand what was persisted even when the authoring task no longer looks mapped."""
+
+    task_group = _resolve("airflow.sdk", "airflow.decorators").task_group
+    TaskGroup = _resolve("airflow.sdk", "airflow.utils.task_group").TaskGroup
+    with dag_maker(dag_id="compat_persisted_mapping") as dag:
+
+        @task
+        def tick(value: int) -> int:
+            return value
+
+        @task_group
+        def group(value: int) -> None:
+            tick(value)
+
+        group.expand(value=[10, 20])
+
+    # Swap the live task for one in an unmapped group; the persisted Dag keeps the mapping.
+    with DAG(dag_id="compat_persisted_mapping", schedule=None) as twin, TaskGroup("group"):
+
+        @task(task_id="tick")
+        def replacement() -> int:
+            return 2
+
+        replacement()
+    dag.task_dict["group.tick"] = twin.get_task("group.tick")
+    assert not dag.get_task("group.tick").get_needs_expansion()
+
+    result = dag_maker.run()
+
+    # Only the expansion is asserted: dispatch still uses the swapped authoring task.
+    assert set(result.states) == {"group.tick[0]", "group.tick[1]"}
 
 
 @pytest.mark.db_test

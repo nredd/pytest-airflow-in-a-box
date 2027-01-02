@@ -1019,17 +1019,25 @@ class _ExecutionSession:
         self.commits += 1
 
 
-def _execution_dag(*tasks: SimpleNamespace) -> SimpleNamespace:
+def _execution_dag(monkeypatch: pytest.MonkeyPatch, *tasks: SimpleNamespace) -> SimpleNamespace:
     """Build one Dag fake exposing graph order and task lookup.
 
+    The same fakes stand in for the persisted scheduler tasks.
+
     Parameters:
-        tasks: SimpleNamespace entries carrying ``task_id`` and ``is_mapped``.
+        monkeypatch: pytest.MonkeyPatch replacing the persisted-task lookup.
+        tasks: SimpleNamespace entries carrying ``task_id`` and ``get_needs_expansion``.
 
     Returns:
         types.SimpleNamespace exposing ``topological_sort`` and ``get_task``.
     """
 
     by_id = {task.task_id: task for task in tasks}
+    monkeypatch.setattr(
+        taskrun,
+        "_scheduler_task",
+        lambda ti, _session: (SimpleNamespace(), by_id[ti.task_id]),
+    )
     return SimpleNamespace(
         dag_id="execute_dag",
         topological_sort=lambda: list(by_id.values()),
@@ -1055,8 +1063,9 @@ def test_drive_dag_run_runs_every_instance_and_snapshots(
         settle=lambda run: setattr(run, "state", "success"),
     )
     dag = _execution_dag(
-        SimpleNamespace(task_id="produce", is_mapped=False),
-        SimpleNamespace(task_id="consume", is_mapped=False),
+        monkeypatch,
+        SimpleNamespace(task_id="produce", get_needs_expansion=lambda: False),
+        SimpleNamespace(task_id="consume", get_needs_expansion=lambda: False),
     )
     session: Any = _ExecutionSession() if with_session else None
     executed: list[str] = []
@@ -1101,8 +1110,9 @@ def test_execute_dag_run_captures_failures_and_leaves_blocked_instances(
 
     dag_run: Any = _ExecutionDagRun([boom, consume], settle=settle)
     dag = _execution_dag(
-        SimpleNamespace(task_id="boom", is_mapped=False),
-        SimpleNamespace(task_id="consume", is_mapped=False),
+        monkeypatch,
+        SimpleNamespace(task_id="boom", get_needs_expansion=lambda: False),
+        SimpleNamespace(task_id="consume", get_needs_expansion=lambda: False),
     )
 
     def fake_run(ti: Any, task: Any, **kwargs: Any) -> Any:
@@ -1132,7 +1142,9 @@ def test_execute_dag_run_never_reruns_presettled_instances(
 
     skipped_ti = _ExecutionTaskInstance("branch_dropped", state="skipped")
     dag_run: Any = _ExecutionDagRun([skipped_ti])
-    dag = _execution_dag(SimpleNamespace(task_id="branch_dropped", is_mapped=False))
+    dag = _execution_dag(
+        monkeypatch, SimpleNamespace(task_id="branch_dropped", get_needs_expansion=lambda: False)
+    )
 
     def fail_run(ti: Any, task: Any, **kwargs: Any) -> Any:
         del ti, task, kwargs
@@ -1159,7 +1171,10 @@ def test_execute_dag_run_expands_mapped_placeholders(
         settle=lambda run: setattr(run, "state", "success"),
     )
     dag = _execution_dag(
-        SimpleNamespace(task_id="double", is_mapped=True, upstream_task_ids=set())
+        monkeypatch,
+        SimpleNamespace(
+            task_id="double", get_needs_expansion=lambda: True, upstream_task_ids=set()
+        ),
     )
     session: Any = _ExecutionSession()
     expanded = [
@@ -1167,8 +1182,9 @@ def test_execute_dag_run_expands_mapped_placeholders(
         _ExecutionTaskInstance("double", map_index=1, xcom=20),
     ]
 
-    def fake_expand(run: Any, task_id: str, expand_session: Any) -> bool:
+    def fake_expand(run: Any, task_id: str, expand_session: Any, scheduler_task: Any) -> bool:
         del task_id, expand_session
+        assert scheduler_task is dag.get_task("double")
         run.tis = expanded
         return True
 
@@ -1200,7 +1216,10 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
         settle=lambda _run: setattr(placeholder, "state", "upstream_failed"),
     )
     dag = _execution_dag(
-        SimpleNamespace(task_id="double", is_mapped=True, upstream_task_ids=set())
+        monkeypatch,
+        SimpleNamespace(
+            task_id="double", get_needs_expansion=lambda: True, upstream_task_ids=set()
+        ),
     )
     session: Any = _ExecutionSession()
 
@@ -1208,6 +1227,7 @@ def test_execute_dag_run_leaves_unexpandable_placeholders_to_settle(
         del ti, task, kwargs
         raise AssertionError("unexpandable placeholders must not run")
 
+    monkeypatch.setattr(taskrun, "dependencies_met", lambda *_args, **_kwargs: True)
     monkeypatch.setattr(taskrun, "_try_expand_mapped_task", lambda *_args: False)
     monkeypatch.setattr(taskrun, "run_task_instance", fail_run)
 
@@ -1226,8 +1246,11 @@ def test_execute_dag_run_waits_for_upstreams_before_expanding(
     placeholder = _ExecutionTaskInstance("double")
     dag_run: Any = _ExecutionDagRun([producer, placeholder])
     dag = _execution_dag(
-        SimpleNamespace(task_id="produce", is_mapped=False),
-        SimpleNamespace(task_id="double", is_mapped=True, upstream_task_ids={"produce"}),
+        monkeypatch,
+        SimpleNamespace(task_id="produce", get_needs_expansion=lambda: False),
+        SimpleNamespace(
+            task_id="double", get_needs_expansion=lambda: True, upstream_task_ids={"produce"}
+        ),
     )
     session: Any = _ExecutionSession()
 
@@ -1251,13 +1274,49 @@ def test_execute_dag_run_waits_for_upstreams_before_expanding(
     assert not result.success
 
 
+def test_execute_dag_run_on_v2_expands_from_the_authoring_task_without_a_gate(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Keep the 2.x path free of persisted lookups and pre-expansion dependency checks.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch selecting the 2.x family and failing either step.
+    """
+
+    placeholder = _ExecutionTaskInstance("double")
+    dag_run: Any = _ExecutionDagRun([placeholder])
+    authoring = SimpleNamespace(task_id="double", upstream_task_ids=set())
+    dag = _execution_dag(monkeypatch, authoring)
+
+    def unexpected(*_args: Any, **_kwargs: Any) -> Any:
+        raise AssertionError("2.x expansion must not consult the persisted task")
+
+    calls: list[Any] = []
+    monkeypatch.setattr(
+        taskrun, "resolve_capabilities", lambda: SimpleNamespace(family=AirflowFamily.V2)
+    )
+    monkeypatch.setattr(taskrun, "task_is_mapped", lambda task: task is authoring)
+    monkeypatch.setattr(taskrun, "_scheduler_task", unexpected)
+    monkeypatch.setattr(taskrun, "dependencies_met", unexpected)
+    monkeypatch.setattr(
+        taskrun, "_try_expand_mapped_task", lambda *args: bool(calls.append(args[3]))
+    )
+
+    session: Any = _ExecutionSession()
+    execute_dag_run(dag_run, dag, session=session)
+
+    assert calls == [None]
+
+
 def test_execute_dag_run_propagates_plugin_contract_failures(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     """Surface task-resolution failures instead of recording them as Dag outcomes."""
 
     dag_run: Any = _ExecutionDagRun([_ExecutionTaskInstance("orphan")])
-    dag = _execution_dag(SimpleNamespace(task_id="orphan", is_mapped=False))
+    dag = _execution_dag(
+        monkeypatch, SimpleNamespace(task_id="orphan", get_needs_expansion=lambda: False)
+    )
 
     def fail_run(ti: Any, task: Any, **kwargs: Any) -> Any:
         del ti, task, kwargs
@@ -1327,7 +1386,9 @@ def test_try_expand_mapped_task_expands_the_scheduler_task(
     assert session.rollbacks == 0
 
 
-def test_settle_dag_run_bounds_states_that_never_stabilize() -> None:
+def test_settle_dag_run_bounds_states_that_never_stabilize(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     """Stop settling after the bounded pass count when states keep changing."""
 
     wobble = _ExecutionTaskInstance("wobble")
@@ -1335,7 +1396,9 @@ def test_settle_dag_run_bounds_states_that_never_stabilize() -> None:
         [wobble],
         settle=lambda run: setattr(wobble, "state", run.update_calls),
     )
-    dag = _execution_dag(SimpleNamespace(task_id="wobble", is_mapped=False))
+    dag = _execution_dag(
+        monkeypatch, SimpleNamespace(task_id="wobble", get_needs_expansion=lambda: False)
+    )
 
     taskrun._settle_dag_run(dag_run, dag, None)
 

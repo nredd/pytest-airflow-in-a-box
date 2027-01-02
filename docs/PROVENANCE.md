@@ -328,6 +328,18 @@ Upstream's `qualname()` helper (`airflow/_shared/module_loading.py`, installed 3
 No proprietary source code, credentials, hostnames, internal paths, or private repository history
 may be included in this project.
 
+## Mapped expansion on 3.x
+
+`_compat/taskrun.py::drive_dag_run` and `dependencies_met` follow the expansion pass of
+Airflow's `DagRun._get_ready_tis`: an unexpanded placeholder's dependencies are evaluated
+with `ignore_unmapped_tasks=True`, then it expands. `_compat/dag.py::task_is_mapped` asks
+the persisted operator `get_needs_expansion`, which covers mapped task groups. The bodies
+are independently authored. Sources:
+[dagrun.py (3.1.0)](https://github.com/apache/airflow/blob/3.1.0/airflow-core/src/airflow/models/dagrun.py),
+[dagrun.py (3.4.1)](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/models/dagrun.py),
+[serialized_objects.py (3.1.0)](https://github.com/apache/airflow/blob/3.1.0/airflow-core/src/airflow/serialization/serialized_objects.py),
+[baseoperator.py (3.4.1)](https://github.com/apache/airflow/blob/3.4.1/airflow-core/src/airflow/serialization/definitions/baseoperator.py).
+
 ## Airflow 3.4 adaptations
 
 - `_compat/dag.py::expand_mapped_task_instances` follows
