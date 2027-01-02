@@ -153,6 +153,8 @@ def test_run_task_captures_retry_and_runs_callbacks(run_task):
     assert seen_callbacks == ["retry", "success"]
 ```
 
+Outside a test function, such as in a spawned child process for a `SIGTERM` -> `on_kill()` test, call [`painbox.taskinstance.run_task_in_process`](../reference/python-api.md#painboxtaskinstance) instead.
+
 `run_task` never re-raises task exceptions: it captures the exception in `result.error` and computes `result.state` from `try_number` vs `task.retries` (`UP_FOR_RETRY` while `try_number <= task.retries`, `FAILED` once retries are exhausted).
 
 ## Rung 3 -- Custom triggers and deferrable operators (2.x and 3.x)

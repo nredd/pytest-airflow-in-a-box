@@ -134,6 +134,19 @@ def _callable_symbol() -> None:
     """Provide a callable placeholder for required functions."""
 
 
+class _DepContext:
+    """Fake dependency context accepting the scheduler's expansion flag."""
+
+    def __init__(self, ignore_unmapped_tasks: bool = False) -> None:
+        """Store the flag.
+
+        Parameters:
+            ignore_unmapped_tasks: bool skipping the "not yet expanded" dependency.
+        """
+
+        self.ignore_unmapped_tasks = ignore_unmapped_tasks
+
+
 def _model(*fields: str) -> type:
     """Create a fake Pydantic model exposing selected field names.
 
@@ -293,6 +306,15 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         modules["airflow.serialization.definitions.assets"] = SimpleNamespace(
             SerializedAssetUniqueKey=generic_class
         )
+    operator_module = (
+        "airflow.serialization.serialized_objects"
+        if release[:2] == (3, 1)
+        else "airflow.serialization.definitions.baseoperator"
+    )
+    operator = type("FakeOperator", (), {"get_needs_expansion": _callable_symbol})
+    module = modules.setdefault(operator_module, SimpleNamespace())
+    module.SerializedBaseOperator = operator
+    modules["airflow.ti_deps.dep_context"] = SimpleNamespace(DepContext=_DepContext)
     executor_by_minor = {(3, 1): _V31Executor, (3, 2): _V32Executor}
     modules["airflow.executors.base_executor"] = SimpleNamespace(
         BaseExecutor=executor_by_minor.get(release[:2], _V33Executor)
@@ -2077,6 +2099,50 @@ def test_mapped_expansion_probe_rejects_unusable_shapes(
     _install_fake_environment(monkeypatch, "3.3.0", modules)
 
     with pytest.raises(AirflowCompatibilityError, match="expand_mapped_task"):
+        capability_module.resolve_capabilities()
+
+
+@pytest.mark.parametrize(
+    ("version", "module"),
+    [
+        ("3.1.0", "airflow.serialization.serialized_objects"),
+        ("3.3.0", "airflow.serialization.definitions.baseoperator"),
+    ],
+)
+def test_needs_expansion_probe_rejects_a_missing_method(
+    monkeypatch: pytest.MonkeyPatch, version: str, module: str
+) -> None:
+    """Fail resolution when the scheduler operator cannot report its mapping.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+        version: str naming the certified release.
+        module: str naming the module declaring `SerializedBaseOperator`.
+    """
+
+    release = (int(version[0]), int(version[2]), int(version[4]))
+    modules = _fake_modules(release)
+    modules[module].SerializedBaseOperator.get_needs_expansion = None
+    _install_fake_environment(monkeypatch, version, modules)
+
+    with pytest.raises(AirflowCompatibilityError, match="get_needs_expansion"):
+        capability_module.resolve_capabilities()
+
+
+def test_dep_context_probe_rejects_a_missing_parameter(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Fail resolution when a placeholder cannot be evaluated before expansion.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake environment.
+    """
+
+    modules = _fake_modules((3, 3, 0))
+    modules["airflow.ti_deps.dep_context"] = SimpleNamespace(DepContext=_OldDagBag)
+    _install_fake_environment(monkeypatch, "3.3.0", modules)
+
+    with pytest.raises(AirflowCompatibilityError, match="ignore_unmapped_tasks"):
         capability_module.resolve_capabilities()
 
 

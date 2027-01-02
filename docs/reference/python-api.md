@@ -78,6 +78,28 @@ Direct task-instance, trigger, and Dag-run execution helpers.
 - `DEFAULT_EXECUTOR_TIMEOUT: float = 300.0`
 
 ```python
+run_task_in_process(
+    task: Any,
+    *,
+    dag_id: str | None = None,
+    fileloc: str | None = None,
+    run_id: str = "in-process-test",
+    logical_date: datetime | None = None,
+    params: dict[str, Any] | None = None,
+    xcoms: dict[str, Any] | None = None,
+    variables: dict[str, str] | None = None,
+    connections: dict[str, dict[str, Any]] | None = None,
+    map_index: int = -1,
+    try_number: int = 1,
+    run_callbacks: bool = False,
+) -> TaskRunResult
+```
+
+The fixture-free form of [`run_task`](../guide/fidelity-ladder.md), for code that cannot request a fixture, such as a spawned child process. It returns a `painbox.types.TaskRunResult`. An unbound `task` is bound in place to a synthetic Dag named by `dag_id`, which is then required. Airflow 3 only: on 2.x it raises `AirflowCompatibilityError`.
+
+Airflow's Task SDK runner may replace the process's `SIGTERM` handler, and the handler is not restored. Test `SIGTERM` -> `on_kill()` behaviour in a spawned process, and own its timeout and cleanup there.
+
+```python
 run_trigger(trigger: Any, *, timeout: float = 10.0) -> Any
 ```
 
@@ -111,7 +133,7 @@ execute_dag_run(
 ) -> DagRunResult
 ```
 
-Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion and trigger rules) and returns `DagRunResult`.
+Drives every task instance of `dag_run` in dependency-safe topological order in-process (handling dynamic task mapping expansion and trigger rules) and returns `DagRunResult`. On Airflow 3.x this includes plain operators inside mapped task groups (also nested ones whose inputs are independent; Airflow itself rejects expanding over an enclosing group's value, and `.expand()` on an operator inside a mapped group), and a mapped task expands once Airflow's scheduler dependencies are met, so a skipped mapping source settles it `skipped` and a failed one `upstream_failed`. As under Airflow's scheduler, a satisfied `one_success` rule also settles it `upstream_failed` while its mapping source still awaits a retry. On 2.x only mapped operators expand.
 
 ```python
 execute_dag_run_via_executor(

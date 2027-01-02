@@ -212,6 +212,7 @@ def test_public_surface_is_explicit() -> None:
         "execute_dag_run",
         "execute_dag_run_via_executor",
         "ordered_task_instances",
+        "run_task_in_process",
         "run_task_instance",
         "run_trigger",
     )
@@ -297,6 +298,18 @@ def test_public_surface_is_explicit() -> None:
         "validate_connections",
         "validate_variables",
     )
+
+
+def test_public_in_process_runner_rejects_v2(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Give direct 2.x callers an actionable error rather than a missing SDK import.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch simulating the Airflow 2.x gate.
+    """
+
+    monkeypatch.setattr(taskinstance, "v2_gate_message", lambda *_args: "unavailable on 2.x")
+    with pytest.raises(_compat.AirflowCompatibilityError, match=r"unavailable on 2\.x"):
+        taskinstance.run_task_in_process(object())
 
 
 def test_pytest_entry_point_loads_plugin() -> None:
