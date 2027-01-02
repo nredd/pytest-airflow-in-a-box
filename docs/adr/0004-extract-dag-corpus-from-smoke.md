@@ -105,3 +105,21 @@ carrying.
 ## Amendment (issue #416)
 
 Parse fan-out is removed: `parallel_dagbag.py`, its child script and their payload merge are gone, and the corpus is one in-process parse. The portable codec now lives in `dagcorpus.py`. `CorpusTask` no longer carries mapping fields and `DAG_CORPUS_VERSION` is 3. The extraction decision above still holds; read its fan-out references as historical.
+
+## Amendment (issue #444)
+
+Serializing for every catalog run made `airflow_smoke_disable` useless on large Dag folders.
+Serialization now follows the final selection (`SmokeCheck.reads_serialized` and declared
+`dag_corpus` arguments); the resulting contract is in the
+[fixture reference](../reference/fixtures.md#dag_corpus). The #406 guarantee stays because an
+unserialized corpus has its own cache key and artifact, neither of which can satisfy
+`get_dag_corpus`.
+
+A run that skips serialization never serializes later: a dynamic `dag_corpus` request raises.
+Serializing on demand was rejected. Reparsing loses the Dags and secrets lookups of already
+imported helper modules, and keeping the live parse holds its objects (compare issue #85) and
+still needs a second parse, with reconciliation, on any xdist worker that did not build it.
+The decision comes from the selection rather than from what has been built, so no test order
+or worker can change the outcome. It is made once, at `pytest_collection_finish`. An earlier
+`get_dag_corpus` call gets a serialized corpus, and smoke reuses its published artifact rather
+than parsing twice in one interpreter.

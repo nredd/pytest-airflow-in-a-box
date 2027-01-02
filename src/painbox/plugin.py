@@ -33,6 +33,7 @@ from painbox.bootstrap import (
     warn_if_worker_env_repaired,
 )
 from painbox.certification import warn_if_airflow_uncertified
+from painbox.dagcorpus import SERIALIZATION_SKIPPED_KEY
 from painbox.defaults import (
     apply_bootstrap_warning_filters,
     apply_default_filterwarnings,
@@ -70,6 +71,7 @@ from painbox.fixtures.dagbag import (
 from painbox.fixtures.dagcorpus import (
     DAG_CORPUS_FIXTURE_NAME,
     DAG_CORPUS_XDIST_GROUP,
+    requires_dag_corpus,
 )
 from painbox.ini_config import apply_ini_overrides, validate_smoke_conflict
 from painbox.isolated import (
@@ -478,20 +480,6 @@ def _requires_dag_bag(item: pytest.Item) -> bool:
     return DAG_BAG_FIXTURE_NAME in fixturenames
 
 
-def _requires_dag_corpus(item: pytest.Item) -> bool:
-    """Report whether one collected test consumes the `dag_corpus` fixture.
-
-    Parameters:
-        item: pytest.Item inspected for `dag_corpus` fixture usage.
-
-    Returns:
-        bool reporting whether the item requires `dag_corpus`.
-    """
-
-    fixturenames: tuple[str, ...] = tuple(getattr(item, "fixturenames", ()))
-    return DAG_CORPUS_FIXTURE_NAME in fixturenames
-
-
 def _survives_markexpr(item: pytest.Item, config: pytest.Config) -> bool:
     """Predict whether an active `-m` expression would keep one item selected.
 
@@ -717,13 +705,13 @@ def _colocate_dag_corpus_consumers(
         must never both claim the same smoke item.
     """
 
-    corpus_requested = any(_requires_dag_corpus(item) for item in items)
+    corpus_requested = any(requires_dag_corpus(item) for item in items)
     if not corpus_requested or not _loadgroup_dist_active(config):
         return False
     consumers: list[pytest.Item] = []
     disqualifications: list[str] = []
     for item in items:
-        if not _requires_dag_corpus(item):
+        if not requires_dag_corpus(item):
             continue
         reason = _anchor_disqualification(item, config)
         if reason is None:
@@ -936,6 +924,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     ``store_batches`` runs against the final deselected item list and aborts the
     session on a malformed `airflow_isolated` marker before any test runs.
+    Whether the run skips Dag serialization is decided from that same list.
 
     The migration-strict mutation runs first and unconditionally with respect to the
     worker check below it: pytest re-reads the `filterwarnings` ini list per warning
@@ -963,6 +952,7 @@ def pytest_collection_finish(session: pytest.Session) -> None:
 
     apply_migration_strict_filterwarnings(session.config)
     store_batches(session)
+    session.stash[SERIALIZATION_SKIPPED_KEY] = smoke._serialization_skipped(session)
     if (
         session.config.option.collectonly
         or os.environ.get(XDIST_WORKER_ENVIRONMENT_VARIABLE) is not None

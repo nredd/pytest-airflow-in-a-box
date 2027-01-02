@@ -154,7 +154,11 @@ def _base_modules() -> dict[str, SimpleNamespace]:
         dict[str, types.SimpleNamespace] keyed by private module path.
     """
 
-    generic_class = type("GenericAirflowSymbol", (), {})
+    generic_class = type(
+        "GenericAirflowSymbol",
+        (),
+        {"serialize_dag": _callable_symbol, "deserialize_dag": _callable_symbol},
+    )
     return {
         "airflow.sdk": SimpleNamespace(DAG=generic_class),
         "airflow.sdk.definitions.asset": SimpleNamespace(AssetUniqueKey=generic_class),
@@ -204,7 +208,11 @@ def _fake_v2_modules() -> dict[str, SimpleNamespace]:
         is uniform across all certified releases, so no release parameter exists.
     """
 
-    generic_class = type("GenericAirflowSymbol", (), {})
+    generic_class = type(
+        "GenericAirflowSymbol",
+        (),
+        {"serialize_dag": _callable_symbol, "deserialize_dag": _callable_symbol},
+    )
     return {
         "airflow.utils.db": SimpleNamespace(initdb=_callable_symbol),
         "airflow.utils.session": SimpleNamespace(create_session=_callable_symbol),
@@ -246,7 +254,12 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
     modules["airflow.models.taskmap"] = SimpleNamespace(
         TaskMap=SimpleNamespace(expand_mapped_task=_callable_symbol)
     )
-    generic_class = type("GenericGeneratedSymbol", (), {})
+    generic_class = type(
+        "GenericGeneratedSymbol",
+        (),
+        {"serialize_dag": _callable_symbol, "deserialize_dag": _callable_symbol},
+    )
+    modules["airflow.serialization.serialized_objects"].DagSerialization = generic_class
     generated_fields = ("queue",) if release[:2] == (3, 3) else ()
     modules["airflow.sdk.api.datamodels._generated"] = SimpleNamespace(
         DagRun=generic_class,
@@ -292,6 +305,34 @@ def _fake_modules(release: tuple[int, int, int]) -> dict[str, SimpleNamespace]:
         )
     )
     return modules
+
+
+@pytest.mark.parametrize(
+    ("release", "symbol", "method"),
+    [
+        ((2, 7, 3), "SerializedDAG", "serialize_dag"),
+        ((3, 1, 0), "SerializedDAG", "deserialize_dag"),
+        ((3, 2, 0), "DagSerialization", "deserialize_dag"),
+    ],
+)
+def test_serializer_resolution_rejects_a_missing_method(
+    monkeypatch: pytest.MonkeyPatch, release: tuple[int, int, int], symbol: str, method: str
+) -> None:
+    """Reject a serializer class without one of its methods.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch installing the fake Airflow surface.
+        release: tuple[int, int, int] containing the parsed release.
+        symbol: str naming the serializer class.
+        method: str naming the missing method.
+    """
+
+    modules = _fake_v2_modules() if release[0] == 2 else _fake_modules(release)
+    module = "airflow.serialization.serialized_objects"
+    monkeypatch.setattr(getattr(modules[module], symbol), method, None)
+    monkeypatch.setattr(capability_module, "import_module", lambda name: modules[name])
+    with pytest.raises(AirflowCompatibilityError, match=method):
+        capability_module._resolve_dag_serializer("fake", release)
 
 
 def _install_fake_environment(

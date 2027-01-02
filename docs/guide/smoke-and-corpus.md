@@ -14,6 +14,8 @@ airflow_smoke = true
 
 When disabled (the default), the catalog adds zero collection cost. When enabled, `painbox` synthesizes up to seven `smoke`-marked tests covering your configured Dag folder: import/parse integrity (`test_dag_bag_integrity`), serialization round-trip (`test_dag_serialization_roundtrip`), timetable schedule sanity (`test_schedule_sanity`), metastore pool validation (`test_pool_references_exist`), import-time secret-lookup detection (`test_no_top_level_variable_access`), import-time network/DB I/O detection (`test_no_top_level_io`), and opt-in catchup rejection (`test_forbid_catchup`).
 
+Smoke items are collected like any other test: they run the collector and item collection hooks and count towards pytest's collection summary.
+
 See [CLI and INI options](../reference/cli-and-ini.md#bundled-airflow-smoke-check-catalog) for the complete check table, extra markers, defaults, and controlling INI options.
 
 ### Seeding pools, tuning parse budgets, and disabling checks
@@ -58,7 +60,7 @@ If your Dags follow Airflow best practices and perform no import-time metastore 
 
 ## Writing repo-specific whole-corpus policies
 
-Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag without paying for a second parse. `dag_corpus` shares the exact same `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
+Request the session-scoped `dag_corpus` fixture to enforce your own organization-wide standards across every Dag usually without paying for a second parse. `dag_corpus` shares the `DagCorpus` snapshot that backs the bundled smoke catalog: one worker parses and serializes the Dag folder into a flock-guarded JSON artifact, every local xdist worker reuses it, and `--dist loadgroup` automatically co-locates `dag_corpus` consumers with the smoke catalog onto one worker.
 
 ### Team tags, naming, and owner policy
 
@@ -111,6 +113,8 @@ def test_serialized_dag_json_is_deterministic(dag_corpus):
         encoded = json.dumps(dag.serialized, sort_keys=True)
         assert dag_id in encoded
 ```
+
+Running the catalog without its serialization checks? Declare `dag_corpus` as a test argument: a [dynamic request raises](../reference/fixtures.md#dag_corpus) there.
 
 Treat `dag.serialized` as read-only: it is a plain `dict` shared by reference across every consumer of `dag_corpus` in the same worker process, including the bundled smoke catalog.
 

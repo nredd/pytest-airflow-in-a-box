@@ -64,6 +64,12 @@ Frozen dataclass (`eq=False`) representing one executed `DagRun`:
   - `task_key(task_id: str, map_index: int) -> str`: Returns `task_id` when `map_index < 0`, else `f"{task_id}[{map_index}]"`.
   - `assertrepr_compare(op: str, left: object, right: object) -> list[str] | None`: Hooked via `pytest_assertrepr_compare` to render per-task diffs for failed `DagRunResult == Mapping` assertions.
 
+## `painbox.dag`
+
+`get_dag_serializer()` returns the installed Airflow release's serializer class, exposing
+`serialize_dag(dag)` and `deserialize_dag(payload)` across the supported Airflow 2.x
+and 3.x compatibility tiers.
+
 ## `painbox.taskinstance`
 
 Direct task-instance, trigger, and Dag-run execution helpers.
@@ -207,7 +213,7 @@ Portable, cross-process Dag corpus backing the `dag_corpus` fixture and `--airfl
 - `SecretsLookup(kind: str, key: str, file: str | None, line: int | None)` (frozen)
 - `CorpusDag(dag_id: str, tags: frozenset[str], tasks: tuple[CorpusTask, ...], can_be_scheduled: bool, catchup: bool, fileloc: str, serialized: dict[str, Any] | None, serialization_error: str | None, serialization_seconds: float)` (frozen; treat `serialized` as read-only)
 - `DagCorpus(dags: Mapping[str, CorpusDag], import_errors: Mapping[str, str], dagbag_stats: tuple[CorpusDagFileStat, ...], runtime_lookups: tuple[SecretsLookup, ...] | None, producer_pid: int, producer_worker: str)` (frozen; `dags` and `import_errors` are `MappingProxyType`)
-- `get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus`: Loads and caches the shared corpus for the active worker session.
+- `get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus`: Loads and caches the shared, fully serialized corpus for the active worker session. Raises `pytest.UsageError` in a run that [skips serialization](fixtures.md#dag_corpus), except for a call made during collection, before the selection is final, which is served a serialized corpus unless only the unserialized one already exists.
 - `dags_under(corpus: DagCorpus, dag_folder: str | Path, subdir: str | Path) -> Mapping[str, CorpusDag]`: Pure in-memory filter returning a read-only `MappingProxyType` of Dags whose resolved `fileloc` lies under `Path(dag_folder) / subdir`.
 
 ## `painbox.components`

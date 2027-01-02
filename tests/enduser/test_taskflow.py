@@ -16,6 +16,7 @@ from typing import Any
 import pytest
 from airflow.utils.state import DagRunState, TaskInstanceState
 
+from painbox.dag import get_dag_serializer
 from painbox.types import DagMaker, RunTask
 
 pytestmark = pytest.mark.compat
@@ -27,6 +28,16 @@ _resolve = import_module("_authoring")._resolve
 
 DAG = _resolve("airflow.sdk", "airflow.models").DAG
 task = _resolve("airflow.sdk", "airflow.decorators").task
+
+
+def test_public_dag_serializer_round_trip() -> None:
+    """Resolve the installed Airflow serializer through the public interface."""
+
+    with DAG(dag_id="compat_serializer", schedule=None) as dag:
+        pass
+    serializer = get_dag_serializer()
+    restored = serializer.deserialize_dag(serializer.serialize_dag(dag))
+    assert restored.dag_id == dag.dag_id
 
 
 @pytest.mark.db_test

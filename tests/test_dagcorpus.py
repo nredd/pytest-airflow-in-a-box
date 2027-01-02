@@ -575,19 +575,141 @@ def test_dag_corpus_is_built_once_and_cached_per_process(
     monkeypatch.setattr(
         dagcorpus,
         "_build_dag_corpus",
-        lambda _session, config: (builds.append(config), corpus)[1],
+        lambda _session, config, **_kwargs: (builds.append(config), corpus)[1],
     )
-    first_session: Any = SimpleNamespace(stash=pytest.Stash())
+    first_session: Any = SimpleNamespace(stash=pytest.Stash(), items=[])
 
     assert dagcorpus.get_dag_corpus(first_session, config) is corpus
     assert dagcorpus.get_dag_corpus(first_session, config) is corpus
 
-    second_session: Any = SimpleNamespace(stash=pytest.Stash())
+    second_session: Any = SimpleNamespace(stash=pytest.Stash(), items=[])
     loaded = dagcorpus.get_dag_corpus(second_session, config)
 
     assert builds == [config]
     assert loaded == corpus
     assert loaded is not corpus
+
+
+def test_dag_corpus_build_without_serialization_never_resolves_the_serializer(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Build every metadata field while leaving each Dag unserialized (issue #444).
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the parse and serializer.
+    """
+
+    dag = SimpleNamespace(
+        tags={"team-a"},
+        tasks=[_task("only")],
+        timetable=SimpleNamespace(can_be_scheduled=True),
+    )
+    dag_bag = SimpleNamespace(dags={"only": dag}, import_errors={}, dagbag_stats=[])
+    monkeypatch.setattr(dagcorpus, "_dag_folder", lambda _config: Path("dags"))
+    monkeypatch.setattr(dagcorpus, "build_dag_bag", lambda _folder, **_kwargs: dag_bag)
+    monkeypatch.setattr(dagcorpus, "record_secrets_lookups", _fake_recorder([]))
+    monkeypatch.setattr(
+        "painbox.dagcorpus._get_dag_serializer",
+        lambda: pytest.fail("the serializer must not be resolved"),
+    )
+
+    session: Any = SimpleNamespace(stash=pytest.Stash())
+    corpus = dagcorpus._build_dag_corpus(session, _config(parse_timeout="1"), serialize=False)
+
+    built = corpus.dags["only"]
+    assert built.tags == frozenset({"team-a"})
+    assert built.tasks[0].task_id == "only"
+    assert built.serialized is None
+    assert built.serialization_error is None
+    assert built.serialization_seconds == 0.0
+
+
+def _counting_builder(builds: list[bool]) -> Any:
+    """Create a corpus builder double recording each requested `serialize` flag.
+
+    Parameters:
+        builds: list[bool] receiving one flag per build.
+
+    Returns:
+        Any containing the replacement for `dagcorpus._build_dag_corpus`.
+    """
+
+    def build(_session: object, _config: object, *, serialize: bool) -> dagcorpus.DagCorpus:
+        """Record one build and return a sample corpus.
+
+        Parameters:
+            _session: object, unused.
+            _config: object, unused.
+            serialize: bool containing the requested serialization flag.
+
+        Returns:
+            painbox.dagcorpus.DagCorpus containing one Dag.
+        """
+        builds.append(serialize)
+        return _sample_corpus()
+
+    return build
+
+
+def _shared_builds(monkeypatch: pytest.MonkeyPatch, root: Path) -> list[bool]:
+    """Share one run root between session doubles, recording each build.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        root: pathlib.Path containing the shared artifacts.
+
+    Returns:
+        list[bool] receiving one `serialize` flag per build.
+    """
+
+    builds: list[bool] = []
+    monkeypatch.setattr(
+        dagcorpus, "get_bootstrap_state", lambda _config: SimpleNamespace(root=root)
+    )
+    monkeypatch.setattr(dagcorpus, "_build_dag_corpus", _counting_builder(builds))
+    return builds
+
+
+def test_serialized_request_raises_after_a_metadata_build(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refuse a second parse for a process that has no selection yet, like a new xdist worker.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    builds = _shared_builds(monkeypatch, tmp_path)
+    producer: Any = SimpleNamespace(stash=pytest.Stash())
+    replacement: Any = SimpleNamespace(stash=pytest.Stash())
+    dagcorpus._get_metadata_corpus(producer, _config())
+
+    with pytest.raises(pytest.UsageError, match="Declare `dag_corpus` as a test argument"):
+        dagcorpus.get_dag_corpus(replacement, _config())
+
+    assert builds == [False]
+    assert not (tmp_path / dagcorpus.DAG_CORPUS_ARTIFACT_NAME).exists()
+
+
+def test_metadata_request_reuses_an_early_serialized_corpus(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Spare a second parse, and a second decoded copy in the process that parsed.
+
+    Parameters:
+        monkeypatch: pytest.MonkeyPatch replacing the builder and run root.
+        tmp_path: pathlib.Path containing the shared artifacts.
+    """
+
+    builds = _shared_builds(monkeypatch, tmp_path)
+    producer: Any = SimpleNamespace(stash=pytest.Stash())
+    other: Any = SimpleNamespace(stash=pytest.Stash())
+    early = dagcorpus.get_dag_corpus(producer, _config())
+
+    assert dagcorpus._get_metadata_corpus(producer, _config()) is early
+    assert dagcorpus._get_metadata_corpus(other, _config()) == early
+    assert builds == [True]
 
 
 def test_dags_under_filters_by_subdirectory(tmp_path: Path) -> None:
