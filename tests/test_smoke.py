@@ -624,30 +624,6 @@ def test_serialized_dag_cache_maps_the_corpus_once_per_session(
     assert first["fine"].payload() == {"dag_id": "fine"}
 
 
-@pytest.mark.parametrize(
-    ("fixturenames", "expected"),
-    [((), "metadata"), (("dag_corpus",), "serialized")],
-)
-def test_smoke_context_serializes_for_a_corpus_consumer(
-    monkeypatch: pytest.MonkeyPatch, fixturenames: tuple[str, ...], expected: str
-) -> None:
-    """Pick the serialized corpus for a selected `dag_corpus` consumer (issue #444).
-
-    Parameters:
-        monkeypatch: pytest.MonkeyPatch replacing both corpus lookups.
-        fixturenames: tuple[str, ...] containing one collected test's fixtures.
-        expected: str naming the lookup the context must use.
-    """
-
-    monkeypatch.setattr(smoke, "get_dag_corpus", lambda _session, _config: "serialized")
-    monkeypatch.setattr(smoke, "_get_metadata_corpus", lambda _session, _config: "metadata")
-    session: Any = SimpleNamespace(
-        stash=pytest.Stash(), items=[SimpleNamespace(fixturenames=fixturenames), object()]
-    )
-
-    assert smoke.SmokeContext(session=session, config=_config()).corpus == expected
-
-
 def test_corpus_timeout_scales_with_file_count(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
@@ -1752,7 +1728,7 @@ def test_smoke_disable_still_validates_the_disabled_checks_own_ini(
 ) -> None:
     """Reject a disabled check's own malformed ini value instead of skipping it silently.
 
-    `SmokeCollector.collect()` calls `check.enable(config)` for every catalog entry before
+    `SmokeCollector.__init__()` calls `check.enable(config)` for every catalog entry before
     testing whether it's disabled: `enable` is also a check's only ini validation, and a
     malformed value must be rejected even when `airflow_smoke_disable` names it -- looping in
     disabled-check order would silently accept `airflow_pools = malformed` (or any other

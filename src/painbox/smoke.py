@@ -38,6 +38,7 @@ from painbox.antipatterns import (
     parse_dag_module,
 )
 from painbox.dagcorpus import (
+    SERIALIZATION_SKIPPED_KEY,
     CorpusDag,
     DagCorpus,
     _get_metadata_corpus,
@@ -698,6 +699,32 @@ def _smoke_item_timeout(config: pytest.Config) -> float:
     return _corpus_timeout(config) + _serialization_timeout(config)
 
 
+def _serialization_skipped(session: pytest.Session) -> bool:
+    """Report whether this run skips Dag serialization.
+
+    `plugin.py` asks once, at `pytest_collection_finish`: the final selection alone decides,
+    so every xdist worker and every test order agrees.
+
+    Parameters:
+        session: pytest.Session whose selected items are inspected.
+
+    Returns:
+        bool reporting that `SMOKE_CATALOG` checks are selected, none of them reads
+        serialized Dags and no selected test declares `dag_corpus`. Per-file `dag-import`
+        items are not `SMOKE_CATALOG` checks and do not count; they read only import errors.
+    """
+
+    catalog = [
+        item
+        for item in session.items
+        if isinstance(item, _CatalogItem) and item.name in _SMOKE_ITEM_NAMES
+    ]
+    return bool(catalog) and not (
+        any(item.reads_serialized for item in catalog)
+        or any(requires_dag_corpus(item) for item in session.items)
+    )
+
+
 def _serialized_dag_cache(
     session: pytest.Session, config: pytest.Config
 ) -> dict[str, SerializedDagEntry]:
@@ -1284,19 +1311,15 @@ class SmokeContext:
     def corpus(self) -> DagCorpus:
         """Return the process-cached portable Dag corpus.
 
-        Serialization is skipped only when no selected check reads it and no selected test
-        requests `dag_corpus`.
+        It is unserialized only in a run that skips serialization.
 
         Returns:
             DagCorpus containing every parsed Dag's portable smoke-check data.
         """
 
-        if any(
-            (isinstance(item, _CatalogItem) and item.reads_serialized) or requires_dag_corpus(item)
-            for item in self.session.items
-        ):
-            return get_dag_corpus(self.session, self.config)
-        return _get_metadata_corpus(self.session, self.config)
+        if self.session.stash.get(SERIALIZATION_SKIPPED_KEY, False):
+            return _get_metadata_corpus(self.session, self.config)
+        return get_dag_corpus(self.session, self.config)
 
     @cached_property
     def dag_folder(self) -> Path:
@@ -1364,7 +1387,7 @@ class _CatalogItem(pytest.Item):
         self,
         *,
         name: str,
-        parent: SmokeCollector,
+        parent: pytest.Collector,
         marks: frozenset[str],
         run: Callable[[SmokeContext, Any], None],
         payload: Any,
@@ -1374,7 +1397,7 @@ class _CatalogItem(pytest.Item):
 
         Parameters:
             name: str containing the pytest item name.
-            parent: SmokeCollector that collected this item.
+            parent: pytest.Collector that collected this item.
             marks: frozenset[str] naming marks beyond the `smoke`/`timeout` pair.
             run: Callable[[SmokeContext, Any], None] executing the check.
             payload: Any containing the value handed to `run`.
@@ -1489,24 +1512,38 @@ _SMOKE_ITEM_MARK_SETS: frozenset[frozenset[str]] = frozenset(
 class SmokeCollector(pytest.Collector):
     """Collect the bundled smoke catalog directly on the pytest session."""
 
+    def __init__(self, **kwargs: Any) -> None:
+        """Validate options before pytest converts collector failures to reports.
+
+        Parameters:
+            **kwargs: Any forwarded to the pytest collector.
+
+        Raises:
+            pytest.UsageError: A smoke catalog ini value is malformed.
+        """
+
+        super().__init__(**kwargs)
+        disabled = _disabled_smoke_items(self.config)
+        self.enabled_checks = []
+        for check in SMOKE_CATALOG:
+            payload = check.enable(self.config)
+            if check.name not in disabled and payload is not None:
+                self.enabled_checks.append((check, payload))
+        if self.enabled_checks:
+            # Every item's timeout reads the parse timeout; validate it before collection.
+            _smoke_item_timeout(self.config)
+
     def collect(self) -> Iterator[pytest.Item]:
         """Yield one item per enabled `SMOKE_CATALOG` entry.
 
-        `enable` runs before the `disabled` check, not after, even though its result is
-        about to be discarded for a disabled entry: `enable` is also this check's only ini
-        validation, and a malformed value must be rejected even for a check the user has
-        named in `airflow_smoke_disable` -- silently accepting it there would be a worse
-        surprise than the wasted read.
+        Initialization validates every check, including disabled ones, before pytest
+        enters the collector lifecycle so invalid configuration stays a usage error.
 
         Returns:
             Iterator[pytest.Item] containing the collected smoke items.
         """
 
-        disabled = _disabled_smoke_items(self.config)
-        for check in SMOKE_CATALOG:
-            payload = check.enable(self.config)
-            if check.name in disabled or payload is None:
-                continue
+        for check, payload in self.enabled_checks:
             yield _CatalogItem.from_parent(
                 self,
                 name=check.name,
@@ -1515,6 +1552,36 @@ class SmokeCollector(pytest.Collector):
                 payload=payload,
                 reads_serialized=check.reads_serialized,
             )
+
+
+class _DagFileCollector(pytest.Collector):
+    """Collect one Dag-file import check through pytest's normal lifecycle."""
+
+    def __init__(self, *, dag_path: Path, **kwargs: Any) -> None:
+        """Store the Dag file for this collector.
+
+        Parameters:
+            dag_path: Path containing the Dag file.
+            **kwargs: Any forwarded to the pytest collector.
+        """
+
+        super().__init__(**kwargs)
+        self.dag_path = dag_path
+
+    def collect(self) -> Iterator[pytest.Item]:
+        """Yield the Dag-file import check.
+
+        Returns:
+            Iterator[pytest.Item] containing the import check.
+        """
+
+        yield _CatalogItem.from_parent(
+            self,
+            name="dag-import",
+            marks=frozenset({"db_test"}),
+            run=_run_dag_file_import,
+            payload=self.dag_path,
+        )
 
 
 def _candidate_dag_files(location: Path) -> list[Path]:
@@ -1568,16 +1635,10 @@ def _dag_file_items(session: pytest.Session, config: pytest.Config) -> Iterator[
     for path in _candidate_dag_files(_dag_folder(config)):
         rootpath = config.rootpath.resolve()
         relative = path.relative_to(rootpath) if path.is_relative_to(rootpath) else path
-        collector = SmokeCollector.from_parent(
-            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke"
+        collector = _DagFileCollector.from_parent(
+            session, name="smoke", nodeid=f"{relative.as_posix()}::smoke", dag_path=path
         )
-        yield _CatalogItem.from_parent(
-            collector,
-            name="dag-import",
-            marks=frozenset({"db_test"}),
-            run=_run_dag_file_import,
-            payload=path,
-        )
+        yield from session.genitems(collector)
 
 
 def collect_smoke_items(
@@ -1605,7 +1666,7 @@ def collect_smoke_items(
     collector = SmokeCollector.from_parent(
         session, name="smoke", nodeid=f"{source.as_posix()}::smoke"
     )
-    items.extend(collector.collect())
+    items.extend(session.genitems(collector))
     if _is_recording_active(config) and "test_dag_bag_integrity" not in disabled:
         items.extend(_dag_file_items(session, config))
 

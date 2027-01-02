@@ -20,7 +20,7 @@ from dataclasses import dataclass, fields
 from enum import Enum, StrEnum
 from importlib import import_module, metadata
 from inspect import signature
-from typing import NoReturn
+from typing import Any, NoReturn
 
 from packaging.version import InvalidVersion, Version
 
@@ -1477,6 +1477,36 @@ def _resolve_symbol(module_name: str, symbol_name: str, installed_version: str) 
         )
 
 
+def _resolve_dag_serializer(version: str, release: tuple[int, int, int]) -> Any:
+    """Resolve the class exposing ``serialize_dag``/``deserialize_dag``.
+
+    Airflow 3.1 and 2.x expose both on ``SerializedDAG``; 3.2 moved them to
+    ``DagSerialization``. Capability resolution and `_compat.dag` share this lookup.
+
+    Parameters:
+        version: str naming the Airflow release in error messages.
+        release: tuple[int, int, int] containing the parsed release.
+
+    Returns:
+        Any containing the validated serializer class.
+
+    Raises:
+        AirflowCompatibilityError: The serializer class or one of its methods is absent or
+            not callable.
+    """
+
+    module = "airflow.serialization.serialized_objects"
+    symbol = "SerializedDAG" if release < (3, 2, 0) else "DagSerialization"
+    owner = _resolve_symbol(module, symbol, version)
+    for name in ("serialize_dag", "deserialize_dag"):
+        if not callable(getattr(owner, name, None)):
+            error = TypeError("required method is not callable")
+            _raise_compatibility_error(
+                version, "resolving required Airflow method", f"{module}.{symbol}.{name}", error
+            )
+    return owner
+
+
 def _signature_has_parameter(
     symbol: object, qualified_name: str, parameter: str, version: str
 ) -> bool:
@@ -2017,6 +2047,7 @@ def _resolve_uncached(
 
     if tier is CertificationTier.CERTIFIED:
         _verify_contract(observed, serialized_dag_location, installed_version)
+    _resolve_dag_serializer(installed_version, release)
     return observed
 
 

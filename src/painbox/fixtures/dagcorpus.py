@@ -58,10 +58,9 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
     the underlying `get_dag_corpus` cross-worker cache is populated once and reused
     rather than rebuilt per worker.
 
-    Dynamic fixture requests also receive a fully serialized corpus, though they are not
-    visible to the collection-time co-location scan, nor to the catalog's decision to skip
-    serialization: after the catalog built an unserialized corpus, the first dynamic request
-    serializes it on demand.
+    Dynamic fixture requests are not visible to the collection-time co-location scan, nor
+    to the catalog's decision to skip serialization: in a run that skips it they raise
+    instead of returning an unserialized corpus.
 
     Parameters:
         request: pytest.FixtureRequest used to reach the session-scoped corpus cache.
@@ -72,8 +71,7 @@ def dag_corpus(request: pytest.FixtureRequest, pytestconfig: pytest.Config) -> D
         portable metadata.
 
     Raises:
-        pytest.UsageError: A dynamic request under xdist parsed the Dag folder again and
-            found Dags that differ from those the smoke catalog read.
+        pytest.UsageError: A dynamic request in a run that skips Dag serialization.
     """
 
     # Deferred: `dagcorpus.py` imports `fixtures.dagbag` at module level, which runs

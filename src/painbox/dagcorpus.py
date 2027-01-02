@@ -2,9 +2,9 @@
 
 Shared foundation for the public `dag_corpus` fixture and the bundled `smoke.py`
 catalog's corpus-wide checks. Both are built once per worker process and shared with local
-xdist workers through a flock-guarded JSON artifact. `get_dag_corpus` always returns a fully
-serialized corpus; `_get_metadata_corpus` skips serialization for catalog checks when nothing
-collected reads it.
+xdist workers through a flock-guarded JSON artifact. `get_dag_corpus` only ever returns a fully
+serialized corpus. A run whose selection reads no serialized Dag gets `_get_metadata_corpus`
+instead, and `get_dag_corpus` raises there.
 
 References:
     https://docs.pytest.org/en/stable/reference/reference.html#pytest.Session
@@ -19,7 +19,7 @@ import logging
 import math
 import os
 import time
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import timedelta
 from pathlib import Path
 from types import MappingProxyType
@@ -49,11 +49,17 @@ LOGGER = logging.getLogger(__name__)
 
 DAG_CORPUS_KEY = pytest.StashKey["DagCorpus"]()
 DAG_CORPUS_METADATA_KEY = pytest.StashKey["DagCorpus"]()
-_PARSE_KEY = pytest.StashKey[tuple[Any, tuple[SecretsLookup, ...] | None]]()
+SERIALIZATION_SKIPPED_KEY = pytest.StashKey[bool]()
+"""Set once the selection is final; unset means serialize."""
 DAG_CORPUS_VERSION = 3
 DAG_CORPUS_ARTIFACT_NAME = ".airflow-dag-corpus.json"
 DAG_CORPUS_METADATA_ARTIFACT_NAME = ".airflow-dag-corpus-metadata.json"
 DAG_CORPUS_LOCK_NAME = ".airflow-dag-corpus.lock"
+_UNSERIALIZED_RUN_MESSAGE = (
+    "`dag_corpus` is unavailable to `request.getfixturevalue` and `get_dag_corpus` in this "
+    "run, which skips Dag serialization: no selected smoke check reads serialized Dags and "
+    "no selected test declares `dag_corpus`. Declare `dag_corpus` as a test argument"
+)
 
 
 @dataclass(frozen=True)
@@ -295,10 +301,7 @@ def _build_dag_corpus(
     hard-kills any single file exceeding the configured timeout; the environment variable is read
     per lookup, not cached at import, so this stays safe to set late and per-run. Reuses a
     DagBag `dag_bag` already parsed for this process, if one exists, rather than parsing
-    the Dag folder a second time. The parse is kept privately on the session until
-    `get_dag_corpus` holds a serialized corpus, so an unserialized build can be serialized
-    later from the same objects: a second parse in one interpreter skips already imported
-    helper modules, losing the Dags and secrets lookups their import produced.
+    the Dag folder a second time.
 
     Parameters:
         session: pytest.Session used to reach a DagBag already parsed by `dag_bag`.
@@ -313,9 +316,7 @@ def _build_dag_corpus(
 
     timeout = _parse_timeout(config)
     runtime_lookups: tuple[SecretsLookup, ...] | None = None
-    if _PARSE_KEY in session.stash:
-        dag_bag, runtime_lookups = session.stash[_PARSE_KEY]
-    elif LIVE_DAG_BAG_KEY in session.stash:
+    if LIVE_DAG_BAG_KEY in session.stash:
         dag_bag = session.stash[LIVE_DAG_BAG_KEY]
         # `_cached_dag_bag` records lookups during its own parse whenever the catalog is
         # enabled, so reuse normally preserves runtime findings; `None` (uninstrumented)
@@ -335,7 +336,6 @@ def _build_dag_corpus(
         with _parse_timeout_override(timeout), record_secrets_lookups(dag_folder) as recorded:
             dag_bag = build_dag_bag(dag_folder, comms=comms)
         runtime_lookups = tuple(dict.fromkeys(recorded))
-    session.stash[_PARSE_KEY] = (dag_bag, runtime_lookups)
     payload = _encode_parse(
         dag_bag.dags,
         dag_bag.import_errors,
@@ -483,60 +483,6 @@ def _write_dag_corpus(path: Path, corpus: DagCorpus) -> None:
         temporary.unlink(missing_ok=True)
 
 
-def _serialization_onto(first: DagCorpus, later: DagCorpus) -> DagCorpus:
-    """Add a later parse's serialization results to the corpus smoke already read.
-
-    Another xdist worker's interpreter may have imported a helper module before parsing,
-    and so found different Dags, and a definition may depend on the worker.
-
-    Parameters:
-        first: DagCorpus holding the published unserialized snapshot.
-        later: DagCorpus produced by the serializing parse.
-
-    Returns:
-        DagCorpus equal to `first` plus each Dag's serialization outcome from `later`.
-
-    Raises:
-        pytest.UsageError: The two parses found different Dag IDs or Dag metadata.
-    """
-
-    missing = sorted(first.dags.keys() - later.dags.keys())
-    extra = sorted(later.dags.keys() - first.dags.keys())
-    changed = sorted(
-        dag_id
-        for dag_id in first.dags.keys() & later.dags.keys()
-        if first.dags[dag_id]
-        != replace(
-            later.dags[dag_id],
-            serialized=first.dags[dag_id].serialized,
-            serialization_error=first.dags[dag_id].serialization_error,
-            serialization_seconds=first.dags[dag_id].serialization_seconds,
-        )
-    )
-    if missing or extra or changed:
-        raise pytest.UsageError(
-            "`dag_corpus` cannot serialize the Dags the smoke catalog parsed, because this "
-            f"process's parse differs: missing {missing}, extra {extra}, changed {changed}. "
-            "Declare `dag_corpus` as a test argument so one parse serves both"
-        )
-    return replace(
-        first,
-        dags=MappingProxyType(
-            {
-                dag_id: replace(
-                    dag,
-                    serialized=later.dags[dag_id].serialized,
-                    serialization_error=later.dags[dag_id].serialization_error,
-                    serialization_seconds=later.dags[dag_id].serialization_seconds,
-                )
-                for dag_id, dag in first.dags.items()
-            }
-        ),
-        producer_pid=later.producer_pid,
-        producer_worker=later.producer_worker,
-    )
-
-
 def _shared_dag_corpus(
     session: pytest.Session, config: pytest.Config, *, serialize: bool = True
 ) -> DagCorpus:
@@ -546,14 +492,14 @@ def _shared_dag_corpus(
         session: pytest.Session used to reach a DagBag already parsed by `dag_bag`.
         config: pytest.Config carrying the shared bootstrap run root.
         serialize: bool requiring serialized Dags. ``False`` also accepts the serialized
-            artifact when one was already published.
+            artifact, so a process never parses again what one already published.
 
     Returns:
         DagCorpus loaded from or published to the shared run root.
 
     Raises:
-        pytest.UsageError: The serializing parse found Dags that differ from the
-            published unserialized ones.
+        pytest.UsageError: Serialized Dags are required and only the unserialized artifact
+            exists, so providing them would take a second parse.
     """
 
     # Deferred because Airflow only supports POSIX platforms and the plugin's
@@ -562,21 +508,21 @@ def _shared_dag_corpus(
 
     root = get_bootstrap_state(config).root
     lock_path = root / DAG_CORPUS_LOCK_NAME
-    metadata_artifact = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
     with lock_path.open("ab") as lock_file:
         fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
         try:
             artifact = root / DAG_CORPUS_ARTIFACT_NAME
-            if not serialize and not artifact.is_file():
-                artifact = metadata_artifact
+            if not artifact.is_file():
+                metadata = root / DAG_CORPUS_METADATA_ARTIFACT_NAME
+                if not serialize:
+                    artifact = metadata
+                elif metadata.is_file():
+                    # A process without a selection yet, such as a replacement xdist worker.
+                    raise pytest.UsageError(_UNSERIALIZED_RUN_MESSAGE)
             if artifact.is_file():
                 payload = json.loads(artifact.read_text(encoding="utf-8"))
                 return _dag_corpus_from_payload(payload)
             corpus = _build_dag_corpus(session, config, serialize=serialize)
-            # Only a serializing build can find it: otherwise it was loaded above.
-            if metadata_artifact.is_file():
-                payload = json.loads(metadata_artifact.read_text(encoding="utf-8"))
-                corpus = _serialization_onto(_dag_corpus_from_payload(payload), corpus)
             _write_dag_corpus(artifact, corpus)
             LOGGER.info(
                 f"Worker `{corpus.producer_worker}` PID {corpus.producer_pid} "
@@ -590,9 +536,7 @@ def _shared_dag_corpus(
 def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
     """Load and process-cache the serialized Dag corpus for one worker session.
 
-    Backs the public `dag_corpus` fixture and the bundled smoke catalog. A worker process
-    parses the Dag folder for it at most once: after `_get_metadata_corpus`, the producer
-    serializes the parse it kept. Another xdist worker asking first parses for itself.
+    Backs the public `dag_corpus` fixture and the bundled smoke catalog.
 
     Parameters:
         session: pytest.Session used to cache the decoded corpus.
@@ -602,31 +546,30 @@ def get_dag_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
         DagCorpus containing every parsed Dag's portable metadata.
 
     Raises:
-        pytest.UsageError: This worker's parse found Dags that differ from those the
-            smoke catalog read.
+        pytest.UsageError: The run skips Dag serialization.
     """
 
+    if session.stash.get(SERIALIZATION_SKIPPED_KEY, False):
+        raise pytest.UsageError(_UNSERIALIZED_RUN_MESSAGE)
     if DAG_CORPUS_KEY not in session.stash:
         session.stash[DAG_CORPUS_KEY] = _shared_dag_corpus(session, config)
-        # Nothing can need the live objects once a serialized corpus is held.
-        if _PARSE_KEY in session.stash:
-            del session.stash[_PARSE_KEY]
     return session.stash[DAG_CORPUS_KEY]
 
 
 def _get_metadata_corpus(session: pytest.Session, config: pytest.Config) -> DagCorpus:
-    """Load a corpus for a caller that never reads serialization results.
+    """Load the corpus of a run that skips Dag serialization.
 
-    Reuses a serialized corpus when one already exists, and otherwise builds one without
-    paying for serialization. It is cached apart from `get_dag_corpus`'s, which therefore
-    never hands out an unserialized corpus.
+    It is cached apart from `get_dag_corpus`'s, which therefore never hands out an
+    unserialized corpus. A serialized corpus published by a call made before the selection
+    was final is reused: a second parse in one interpreter skips already imported helper
+    modules, losing the Dags and secrets lookups their import produced.
 
     Parameters:
         session: pytest.Session used to cache the decoded corpus.
         config: pytest.Config carrying the shared bootstrap run root.
 
     Returns:
-        DagCorpus whose ``serialized`` fields may all be ``None``.
+        DagCorpus, unserialized unless a serialized one was already published.
     """
 
     if DAG_CORPUS_KEY in session.stash:
